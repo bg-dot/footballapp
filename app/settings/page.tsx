@@ -93,20 +93,16 @@ export default function SettingsPage() {
     let finalAvatarUrl: string | null | undefined = avatarFile ? null : undefined
 
     if (avatarFile) {
-      const ext = avatarFile.name.split('.').pop()
-      const path = `${userId}/avatar.${ext}`
-      const { error: uploadError } = await supabase.storage
-        .from('avatars')
-        .upload(path, avatarFile, { upsert: true })
-
-      if (uploadError) {
-        setError('Photo upload failed: ' + uploadError.message)
+      const fd = new FormData()
+      fd.append('file', avatarFile)
+      const uploadRes = await fetch('/api/upload-avatar', { method: 'POST', body: fd })
+      const uploadJson = await uploadRes.json()
+      if (!uploadRes.ok) {
+        setError('Photo upload failed: ' + uploadJson.error)
         setLoading(false)
         return
       }
-
-      const { data: { publicUrl } } = supabase.storage.from('avatars').getPublicUrl(path)
-      finalAvatarUrl = publicUrl + '?t=' + Date.now()
+      finalAvatarUrl = uploadJson.url
     }
 
     const body: Record<string, any> = { username, bio }
