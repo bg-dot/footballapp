@@ -1,6 +1,7 @@
 import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/supabase-server'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import FollowButton from '@/components/FollowButton'
 
 type MatchStats = { watchers: number; likes: number; avgRating: number | null }
 
@@ -29,6 +30,7 @@ async function getMemberProfile(username: string) {
     logsResult, reviewsResult, listsResult,
     logCountResult, reviewCountResult,
     ratingsResult, watchlistResult, likedResult,
+    followerCountResult, followingCountResult,
   ] = await Promise.all([
     supabase.from('user_match_logs')
       .select(`${matchSelect}, watched_at`)
@@ -55,6 +57,8 @@ async function getMemberProfile(username: string) {
     supabase.from('user_match_likes')
       .select(`${matchSelect}, created_at`)
       .eq('user_id', user.id).order('created_at', { ascending: false }).limit(12),
+    supabase.from('user_follows').select('id', { count: 'exact', head: true }).eq('following_id', user.id),
+    supabase.from('user_follows').select('id', { count: 'exact', head: true }).eq('follower_id', user.id),
   ])
 
   // Collect all unique match IDs for batch stat queries
@@ -104,6 +108,8 @@ async function getMemberProfile(username: string) {
     liked: (likedResult.data ?? []) as any[],
     logCount: logCountResult.count ?? 0,
     reviewCount: reviewCountResult.count ?? 0,
+    followerCount: followerCountResult.count ?? 0,
+    followingCount: followingCountResult.count ?? 0,
     ratingDist,
     ratingTotal,
     avgRating,
@@ -304,8 +310,20 @@ export default async function MemberProfilePage({
   const { data: { session } } = await serverClient.auth.getSession()
   const isOwn = session?.user?.id === profile.user.id
 
+  // Check if the logged-in user follows this profile
+  let isFollowing = false
+  if (session && !isOwn) {
+    const { data: followRow } = await serverClient
+      .from('user_follows')
+      .select('id')
+      .eq('follower_id', session.user.id)
+      .eq('following_id', profile.user.id)
+      .maybeSingle()
+    isFollowing = !!followRow
+  }
+
   const { user, logs, reviews, lists, watchlist, liked, logCount, reviewCount,
-          ratingDist, ratingTotal, avgRating, statsMap } = profile
+          followerCount, followingCount, ratingDist, ratingTotal, avgRating, statsMap } = profile
 
   const joinedDate = new Date(user.created_at).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
   const isEmpty = logs.length === 0 && reviews.length === 0 && lists.length === 0
@@ -330,16 +348,25 @@ export default async function MemberProfilePage({
             </div>
 
             <div style={{ flex: 1 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '6px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '6px', flexWrap: 'wrap' }}>
                 <h1 style={{ fontFamily: 'Georgia, serif', fontSize: '24px', fontWeight: 700, color: '#eee8dc', margin: 0 }}>
                   {user.username}
                 </h1>
-                {isOwn && (
+                {isOwn ? (
                   <Link href="/settings" style={{
                     fontSize: '11px', color: '#8a8278',
                     border: '1px solid #3a3a3a', borderRadius: '3px', padding: '3px 8px',
                   }}>
                     Edit profile
+                  </Link>
+                ) : session ? (
+                  <FollowButton userId={user.id} initialFollowing={isFollowing} />
+                ) : (
+                  <Link href="/login" style={{
+                    fontSize: '12px', fontWeight: 600, color: '#fff',
+                    background: '#c8782a', border: 'none', borderRadius: '4px', padding: '5px 14px',
+                  }}>
+                    Follow
                   </Link>
                 )}
               </div>
@@ -351,9 +378,17 @@ export default async function MemberProfilePage({
               <div style={{ fontSize: '13px', color: '#8a8278', display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
                 <span>Joined {joinedDate}</span>
                 <span style={{ color: '#3a3a3a' }}>·</span>
-                <span>{logCount.toLocaleString()} {logCount === 1 ? 'match' : 'matches'} logged</span>
+                <span>
+                  <span style={{ color: '#ddd8cc', fontWeight: 600 }}>{followerCount.toLocaleString()}</span>
+                  {' '}followers
+                </span>
                 <span style={{ color: '#3a3a3a' }}>·</span>
-                <span>{reviewCount.toLocaleString()} {reviewCount === 1 ? 'review' : 'reviews'}</span>
+                <span>
+                  <span style={{ color: '#ddd8cc', fontWeight: 600 }}>{followingCount.toLocaleString()}</span>
+                  {' '}following
+                </span>
+                <span style={{ color: '#3a3a3a' }}>·</span>
+                <span>{logCount.toLocaleString()} logged</span>
                 {ratingTotal > 0 && (
                   <>
                     <span style={{ color: '#3a3a3a' }}>·</span>
