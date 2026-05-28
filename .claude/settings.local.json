@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(Get-ChildItem -Path \"c:\\\\Users\\\\burki\\\\footlog\" -Recurse -Depth 2)",
+      "Bash(Select-Object FullName, PSIsContainer)",
+      "Bash(Format-Table -AutoSize)",
+      "Bash(Remove-Item \"C:\\\\Users\\\\burki\\\\footlog\\\\middleware.ts\" -Force)",
+      "Skill(claude-api)",
+      "Skill(claude-api:*)",
+      "Bash(python -c \"import anthropic; print\\('anthropic', anthropic.__version__\\)\")",
+      "Bash(pip install *)",
+      "Bash(python -c \"import anthropic; print\\('OK', anthropic.__version__\\)\")"
+    ]
+  }
+}

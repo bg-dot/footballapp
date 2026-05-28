@@ -1,0 +1,173 @@
+import { createSupabaseAdminClient } from '@/lib/supabase-server'
+import Link from 'next/link'
+
+async function getPublicLists(page: number) {
+  const supabase = createSupabaseAdminClient()
+  const perPage = 30
+  const offset = (page - 1) * perPage
+
+  const { data: lists, count } = await supabase
+    .from('user_lists')
+    .select(`
+      id, name, description, created_at,
+      user:users(username)
+    `, { count: 'exact' })
+    .eq('is_public', true)
+    .order('created_at', { ascending: false })
+    .range(offset, offset + perPage - 1)
+
+  if (!lists) return { lists: [], total: 0 }
+
+  // Get match counts per list
+  const listIds = lists.map(l => l.id)
+  const { data: matchRows } = await supabase
+    .from('user_list_matches')
+    .select('list_id')
+    .in('list_id', listIds)
+
+  const countMap: Record<string, number> = {}
+  for (const row of matchRows ?? []) {
+    countMap[row.list_id] = (countMap[row.list_id] ?? 0) + 1
+  }
+
+  return {
+    lists: lists.map(l => ({ ...l, match_count: countMap[l.id] ?? 0 })),
+    total: count ?? 0,
+  }
+}
+
+function formatDate(dateStr: string) {
+  return new Date(dateStr).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+export default async function ListsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string }>
+}) {
+  const { page: pageParam } = await searchParams
+  const page = Math.max(1, parseInt(pageParam ?? '1'))
+  const { lists, total } = await getPublicLists(page)
+  const totalPages = Math.ceil(total / 30)
+
+  return (
+    <div className="container" style={{ padding: '48px 20px' }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '36px', flexWrap: 'wrap', gap: '16px' }}>
+        <div>
+          <h1 style={{
+            fontFamily: 'Georgia, serif',
+            fontSize: '28px',
+            fontWeight: 700,
+            color: '#eee8dc',
+            marginBottom: '8px',
+          }}>
+            Lists
+          </h1>
+          <p style={{ fontSize: '14px', color: '#8a8278' }}>
+            Curated match collections by members
+          </p>
+        </div>
+        <Link href="/lists/create" style={{
+          background: '#c8782a',
+          color: '#fff',
+          padding: '9px 20px',
+          borderRadius: '4px',
+          fontSize: '13px',
+          fontWeight: 600,
+          textDecoration: 'none',
+        }}>
+          + New list
+        </Link>
+      </div>
+
+      <div style={{
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
+        gap: '14px',
+        marginBottom: '36px',
+      }}>
+        {lists.map((list: any) => (
+          <Link key={list.id} href={`/lists/${list.id}`} style={{ textDecoration: 'none' }}>
+            <div style={{
+              background: '#1e1e1e',
+              border: '1px solid #2e2e2e',
+              borderRadius: '6px',
+              padding: '18px 20px',
+              height: '100%',
+              boxSizing: 'border-box',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '8px',
+            }}>
+              <div style={{
+                fontFamily: 'Georgia, serif',
+                fontSize: '15px',
+                fontWeight: 700,
+                color: '#eee8dc',
+              }}>
+                {list.name}
+              </div>
+              {list.description && (
+                <div style={{
+                  fontSize: '13px',
+                  color: '#8a8278',
+                  lineHeight: 1.5,
+                  overflow: 'hidden',
+                  display: '-webkit-box',
+                  WebkitLineClamp: 2,
+                  WebkitBoxOrient: 'vertical' as const,
+                }}>
+                  {list.description}
+                </div>
+              )}
+              <div style={{ marginTop: 'auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <Link href={`/members/${list.user?.username}`} onClick={e => e.stopPropagation()} style={{
+                  fontSize: '12px',
+                  color: '#c8946a',
+                  textDecoration: 'none',
+                }}>
+                  {list.user?.username}
+                </Link>
+                <span style={{ fontSize: '12px', color: '#525050' }}>
+                  {list.match_count} {list.match_count === 1 ? 'match' : 'matches'} · {formatDate(list.created_at)}
+                </span>
+              </div>
+            </div>
+          </Link>
+        ))}
+
+        {lists.length === 0 && (
+          <div style={{ color: '#525050', fontSize: '14px', fontStyle: 'italic', gridColumn: '1 / -1', textAlign: 'center', padding: '40px 0' }}>
+            No lists yet.{' '}
+            <Link href="/lists/create" style={{ color: '#c8782a' }}>Create the first one →</Link>
+          </div>
+        )}
+      </div>
+
+      {/* Pagination */}
+      {totalPages > 1 && (
+        <div style={{ display: 'flex', gap: '8px', justifyContent: 'center' }}>
+          {page > 1 && (
+            <Link href={`/lists?page=${page - 1}`} style={{
+              padding: '6px 14px', fontSize: '13px', color: '#8a8278',
+              border: '1px solid #2e2e2e', borderRadius: '4px',
+            }}>
+              ← Prev
+            </Link>
+          )}
+          <span style={{ padding: '6px 14px', fontSize: '13px', color: '#525050' }}>
+            {page} / {totalPages}
+          </span>
+          {page < totalPages && (
+            <Link href={`/lists?page=${page + 1}`} style={{
+              padding: '6px 14px', fontSize: '13px', color: '#8a8278',
+              border: '1px solid #2e2e2e', borderRadius: '4px',
+            }}>
+              Next →
+            </Link>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}

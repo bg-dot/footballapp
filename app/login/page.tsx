@@ -1,0 +1,213 @@
+'use client'
+import { createBrowserClient } from '@supabase/ssr'
+import { useState } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
+import Link from 'next/link'
+
+const inputStyle: React.CSSProperties = {
+  width: '100%',
+  background: '#161616',
+  border: '1px solid #3a3a3a',
+  borderRadius: '4px',
+  padding: '10px 12px',
+  fontSize: '14px',
+  color: '#ddd8cc',
+  outline: 'none',
+  boxSizing: 'border-box',
+}
+
+const labelStyle: React.CSSProperties = {
+  display: 'block',
+  fontSize: '11px',
+  color: '#8a8278',
+  fontWeight: 700,
+  marginBottom: '6px',
+  textTransform: 'uppercase',
+  letterSpacing: '0.08em',
+}
+
+function GoogleIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+      <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
+      <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
+      <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/>
+      <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
+    </svg>
+  )
+}
+
+
+export default function LoginPage() {
+  const router = useRouter()
+  const searchParams = useSearchParams()
+  const nextPath = searchParams.get('next') ?? '/'
+  const [supabase] = useState(() => createBrowserClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+  ))
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [oauthLoading, setOauthLoading] = useState(false)
+
+  async function handleGoogle() {
+    setOauthLoading(true)
+    setError(null)
+    const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextPath)}`
+    const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo } })
+    if (error) {
+      setError(error.message)
+      setOauthLoading(false)
+    }
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    setLoading(true)
+    setError(null)
+
+    const { error } = await supabase.auth.signInWithPassword({ email, password })
+    if (error) {
+      setError(error.message)
+      setLoading(false)
+      return
+    }
+    router.push(nextPath)
+    router.refresh()
+  }
+
+  return (
+    <div style={{
+      minHeight: 'calc(100vh - 120px)',
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      padding: '40px 20px',
+    }}>
+      <div style={{ width: '100%', maxWidth: '380px' }}>
+        <h1 style={{
+          fontFamily: 'Georgia, serif',
+          fontSize: '22px',
+          fontWeight: 700,
+          color: '#eee8dc',
+          marginBottom: '28px',
+          textAlign: 'center',
+        }}>
+          Sign in to 90+ Archive
+        </h1>
+
+        <div style={{
+          background: '#222',
+          border: '1px solid #2e2e2e',
+          borderRadius: '6px',
+          padding: '28px 32px',
+        }}>
+          {error && (
+            <div style={{
+              background: 'rgba(168,52,40,0.15)',
+              border: '1px solid rgba(168,52,40,0.35)',
+              color: '#d06858',
+              padding: '10px 14px',
+              borderRadius: '4px',
+              marginBottom: '20px',
+              fontSize: '13px',
+            }}>
+              {error}
+            </div>
+          )}
+
+          {/* OAuth buttons */}
+          <div style={{ marginBottom: '20px' }}>
+            <button
+              type="button"
+              onClick={handleGoogle}
+              disabled={oauthLoading}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '10px',
+                width: '100%',
+                background: '#fff',
+                color: '#1a1a1a',
+                border: '1px solid #dadce0',
+                borderRadius: '4px',
+                padding: '10px',
+                fontSize: '14px',
+                fontWeight: 500,
+                cursor: oauthLoading ? 'not-allowed' : 'pointer',
+                opacity: oauthLoading ? 0.7 : 1,
+                transition: 'opacity 0.1s',
+              }}
+            >
+              <GoogleIcon />
+              {oauthLoading ? 'Redirecting…' : 'Continue with Google'}
+            </button>
+          </div>
+
+          {/* Divider */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '20px' }}>
+            <div style={{ flex: 1, height: '1px', background: '#2e2e2e' }} />
+            <span style={{ fontSize: '12px', color: '#525050' }}>or</span>
+            <div style={{ flex: 1, height: '1px', background: '#2e2e2e' }} />
+          </div>
+
+          <form onSubmit={handleSubmit}>
+            <div style={{ marginBottom: '16px' }}>
+              <label style={labelStyle}>Email address</label>
+              <input
+                type="email"
+                value={email}
+                onChange={e => setEmail(e.target.value)}
+                required
+                autoComplete="email"
+                style={inputStyle}
+              />
+            </div>
+
+            <div style={{ marginBottom: '24px' }}>
+              <label style={labelStyle}>Password</label>
+              <input
+                type="password"
+                value={password}
+                onChange={e => setPassword(e.target.value)}
+                required
+                autoComplete="current-password"
+                style={inputStyle}
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading || oauthLoading}
+              style={{
+                width: '100%',
+                background: '#c8782a',
+                color: '#fff',
+                border: 'none',
+                borderRadius: '4px',
+                padding: '11px',
+                fontSize: '14px',
+                fontWeight: 600,
+                cursor: loading || oauthLoading ? 'not-allowed' : 'pointer',
+                opacity: loading ? 0.7 : 1,
+                transition: 'background 0.1s',
+              }}
+            >
+              {loading ? 'Signing in…' : 'Sign in'}
+            </button>
+          </form>
+        </div>
+
+        <div style={{ textAlign: 'center', marginTop: '20px', fontSize: '13px', color: '#8a8278' }}>
+          Don&apos;t have an account?{' '}
+          <Link href="/signup" style={{ color: '#c8782a', fontWeight: 600 }}>
+            Create one free
+          </Link>
+        </div>
+      </div>
+    </div>
+  )
+}

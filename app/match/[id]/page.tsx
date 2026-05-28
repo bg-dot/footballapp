@@ -1,0 +1,653 @@
+import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/supabase-server'
+import Link from 'next/link'
+import { notFound } from 'next/navigation'
+import MatchActions, { SidebarLogButton } from '@/components/MatchActions'
+
+// Team keyword → stadium photo (checked against home team first, then away)
+const TEAM_PHOTOS: Record<string, string> = {
+  'alanyaspor':          '/stadiums/alanyaspor.jpeg',
+  'arsenal':             '/stadiums/arsenalstadium.jpg',
+  'aston villa':         '/stadiums/astonvilla.jpg',
+  'barcelona':           '/stadiums/barcelona.jpg',
+  'bayern':              '/stadiums/bayern.jpeg',
+  'besiktas':            '/stadiums/besiktas.jpeg',
+  'beşiktaş':            '/stadiums/besiktas.jpeg',
+  'bournemouth':         '/stadiums/bournemouth.jpg',
+  'chelsea':             '/stadiums/chelsea.jpg',
+  'dortmund':            '/stadiums/dortmund.jpg',
+  'fenerbah':            '/stadiums/fenerbahce2.jpg',
+  'fiorentina':          '/stadiums/fiorentinastadium.jpg',
+  'galatasaray':         '/stadiums/galatasaray.jpg',
+  'goztepe':             '/stadiums/goztepe.jpg',
+  'göztepe':             '/stadiums/goztepe.jpg',
+  'internazionale':      '/stadiums/interatmosphere.jpg',
+  'inter milan':         '/stadiums/interatmosphere.jpg',
+  'juventus':            '/stadiums/juventusstadium.jpg',
+  'kocaelispor':         '/stadiums/kocaelispor.jpg',
+  'liverpool':           '/stadiums/liverpoolatmosphere.jpg',
+  'manchester city':     '/stadiums/mancity.jpg',
+  'man city':            '/stadiums/mancity.jpg',
+  'marseille':           '/stadiums/marseille.jpg',
+  'ac milan':            '/stadiums/milansansiro.jpg',
+  'manchester united':   '/stadiums/oldtrafford.jpg',
+  'man united':          '/stadiums/oldtrafford.jpg',
+  'paris saint-germain': '/stadiums/psgstadium.jpg',
+  'real madrid':         '/stadiums/realmadrid.jpg',
+  'rennes':              '/stadiums/rennes.jpg',
+  'samsunspor':          '/stadiums/samsunspor.jpg',
+  'tottenham':           '/stadiums/tottenham.jpg',
+  'trabzonspor':         '/stadiums/trabzonspor.jpg',
+}
+
+// Competition fallback photos
+const COMPETITION_PHOTOS: Record<string, string> = {
+  'premier-league':    '/stadiums/oldtrafford.jpg',
+  'bundesliga':        '/stadiums/dortmund.jpg',
+  'serie-a':           '/stadiums/milansansiro.jpg',
+  'ligue-1':           '/stadiums/marseille.jpg',
+  'la-liga':           '/stadiums/barcelona.jpg',
+  'champions-league':  '/stadiums/ucl.jpg',
+  'europa-league':     '/stadiums/stadiumatmosphere.jpg',
+  'conference-league': '/stadiums/uecl.png',
+  'super-lig':         '/stadiums/superlig.jpeg',
+  'world-cup':         '/stadiums/worldcup.jpg',
+  'eredivisie':        '/stadiums/aestheticfootball2.jpg',
+  'liga-portugal':     '/stadiums/aestheticfootball3.jpg',
+}
+
+const AESTHETIC_FALLBACKS = [
+  '/stadiums/aestheticfootball.jpg',
+  '/stadiums/aestheticfootball2.jpg',
+  '/stadiums/aestheticfootball3.jpg',
+  '/stadiums/aestheticfootball5.jpg',
+  '/stadiums/generalaestheticball.jpg',
+  '/stadiums/stadiumatmosphere.jpg',
+  '/stadiums/worldcup2.jpg',
+]
+
+function getHeroPhoto(match: any): string {
+  const home = (match.home_team?.name ?? '').toLowerCase()
+  const away = (match.away_team?.name ?? '').toLowerCase()
+  const slug = match.season?.competition?.slug ?? ''
+
+  for (const [key, photo] of Object.entries(TEAM_PHOTOS)) {
+    if (home.includes(key)) return photo
+  }
+  for (const [key, photo] of Object.entries(TEAM_PHOTOS)) {
+    if (away.includes(key)) return photo
+  }
+
+  if (COMPETITION_PHOTOS[slug]) return COMPETITION_PHOTOS[slug]
+
+  // Deterministic pick from aesthetics using match ID so it's stable across renders
+  const hash = match.id.split('').reduce((acc: number, c: string) => acc + c.charCodeAt(0), 0)
+  return AESTHETIC_FALLBACKS[hash % AESTHETIC_FALLBACKS.length]
+}
+
+async function getMatch(id: string) {
+  const supabase = createSupabaseAdminClient()
+  const { data, error } = await supabase
+    .from('matches')
+    .select(`
+      *,
+      home_team:teams!matches_home_team_id_fkey(*),
+      away_team:teams!matches_away_team_id_fkey(*),
+      season:seasons(year, competition:competitions(*)),
+      live_state:live_match_state(*)
+    `)
+    .eq('id', id)
+    .single()
+
+  if (error || !data) return null
+  return data as any
+}
+
+async function getRatingSummary(matchId: string) {
+  const supabase = createSupabaseAdminClient()
+  const { data } = await supabase
+    .from('match_rating_summary')
+    .select('*')
+    .eq('match_id', matchId)
+    .single()
+  return data as any
+}
+
+async function getComments(matchId: string) {
+  const supabase = createSupabaseAdminClient()
+  const { data } = await supabase
+    .from('comments')
+    .select(`
+      id, body, created_at, likes_count, parent_id,
+      user:users(id, username, avatar_url)
+    `)
+    .eq('match_id', matchId)
+    .is('parent_id', null)
+    .order('created_at', { ascending: false })
+    .limit(20)
+  return data as any[] || []
+}
+
+async function getPrediction(matchId: string) {
+  const supabase = createSupabaseAdminClient()
+  const { data } = await supabase
+    .from('match_predictions')
+    .select('home_win_prob, draw_prob, away_win_prob, model_accuracy')
+    .eq('match_id', matchId)
+    .single()
+  return data as { home_win_prob: number; draw_prob: number; away_win_prob: number; model_accuracy: number } | null
+}
+
+async function getWatchCount(matchId: string) {
+  const supabase = createSupabaseAdminClient()
+  const { data } = await supabase
+    .from('match_watch_summary')
+    .select('total_watchers')
+    .eq('match_id', matchId)
+    .single()
+  return data?.total_watchers || 0
+}
+
+async function getLikeCount(matchId: string) {
+  const supabase = createSupabaseAdminClient()
+  const { count } = await supabase
+    .from('user_match_likes')
+    .select('id', { count: 'exact', head: true })
+    .eq('match_id', matchId)
+  return count || 0
+}
+
+async function getRatingDistribution(matchId: string) {
+  const supabase = createSupabaseAdminClient()
+  const { data } = await supabase
+    .from('user_match_ratings')
+    .select('rating')
+    .eq('match_id', matchId)
+  const dist: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }
+  for (const r of data ?? []) {
+    const star = Math.round(r.rating / 2)
+    if (star >= 1 && star <= 5) dist[star]++
+  }
+  return dist
+}
+
+
+async function getUserInteraction(matchId: string) {
+  try {
+    const supabase = await createSupabaseServerClient()
+    const { data: { session } } = await supabase.auth.getSession()
+    if (!session) return { session: null, rating: null, logged: false, watchlisted: false, liked: false, username: null }
+
+    const [ratingResult, logResult, watchlistResult, likeResult, userResult] = await Promise.all([
+      supabase.from('user_match_ratings').select('rating').eq('user_id', session.user.id).eq('match_id', matchId).maybeSingle(),
+      supabase.from('user_match_logs').select('id').eq('user_id', session.user.id).eq('match_id', matchId).maybeSingle(),
+      supabase.from('user_match_watchlist').select('id').eq('user_id', session.user.id).eq('match_id', matchId).maybeSingle(),
+      supabase.from('user_match_likes').select('id').eq('user_id', session.user.id).eq('match_id', matchId).maybeSingle(),
+      supabase.from('users').select('username').eq('id', session.user.id).single(),
+    ])
+
+    return {
+      session,
+      rating: ratingResult.data?.rating ?? null,
+      logged: !!logResult.data,
+      watchlisted: !!watchlistResult.data,
+      liked: !!likeResult.data,
+      username: userResult.data?.username ?? null,
+    }
+  } catch {
+    return { session: null, rating: null, logged: false, watchlisted: false, liked: false, username: null }
+  }
+}
+
+
+function StarDisplay({ rating, size = 16 }: { rating: number, size?: number }) {
+  return (
+    <span style={{ display: 'inline-flex', gap: '2px' }}>
+      {[1, 2, 3, 4, 5].map(i => (
+        <span key={i} style={{
+          fontSize: `${size}px`,
+          color: i <= Math.round(rating / 2) ? '#c8a040' : '#333',
+          lineHeight: 1,
+        }}>★</span>
+      ))}
+    </span>
+  )
+}
+
+function formatDate(dateStr: string) {
+  return new Date(dateStr).toLocaleDateString('en-GB', {
+    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
+  })
+}
+
+// Largest-remainder rounding: guarantees h + d + a === 100
+function toPercents(h: number, d: number, a: number): [number, number, number] {
+  const exact = [h * 100, d * 100, a * 100]
+  const floors = exact.map(Math.floor)
+  const remainder = 100 - floors.reduce((s, v) => s + v, 0)
+  const order = [0, 1, 2].sort((i, j) => (exact[j] - floors[j]) - (exact[i] - floors[i]))
+  for (let i = 0; i < remainder; i++) floors[order[i]]++
+  return floors as [number, number, number]
+}
+
+export default async function MatchPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  const match = await getMatch(id)
+  if (!match) notFound()
+
+  const [ratingData, comments, watchCount, likeCount, ratingDist, userInteraction, prediction] = await Promise.all([
+    getRatingSummary(match.id),
+    getComments(match.id),
+    getWatchCount(match.id),
+    getLikeCount(match.id),
+    getRatingDistribution(match.id),
+    getUserInteraction(match.id),
+    getPrediction(match.id),
+  ])
+
+  const isLive = match.status === 'live' || match.status === 'halftime'
+  const isFinished = match.status === 'finished'
+  const isScheduled = match.status === 'scheduled'
+  const kickoff = new Date(match.kickoff_at)
+
+  const liveState = match.live_state?.[0]
+  const homeScore = isLive ? (liveState?.home_score ?? match.home_score) : match.home_score
+  const awayScore = isLive ? (liveState?.away_score ?? match.away_score) : match.away_score
+  const minute = liveState?.minute
+
+  const isLoggedIn = !!userInteraction.session
+  const heroPhoto = getHeroPhoto(match)
+
+  return (
+    <div>
+      {/* ── Stadium Hero ── */}
+      <div style={{ position: 'relative', overflow: 'hidden', borderBottom: '1px solid #111' }}>
+        {/* Stadium photo */}
+        <div style={{
+          position: 'absolute',
+          inset: 0,
+          backgroundImage: `url(${heroPhoto})`,
+          backgroundSize: 'cover',
+          backgroundPosition: 'center 35%',
+        }} />
+        {/* Dark gradient overlay */}
+        <div style={{
+          position: 'absolute',
+          inset: 0,
+          background: 'linear-gradient(to bottom, rgba(15,15,15,0.65) 0%, rgba(15,15,15,0.78) 45%, rgba(20,20,20,0.95) 80%, #1a1a1a 100%)',
+        }} />
+
+        <div className="container" style={{ position: 'relative', zIndex: 1, padding: '32px 20px 52px' }}>
+
+          {/* Breadcrumb */}
+          <div style={{ fontSize: '12px', color: '#6a6460', marginBottom: '24px', display: 'flex', gap: '6px', alignItems: 'center' }}>
+            <Link href="/" style={{ color: '#6a6460' }}>Home</Link>
+            <span>›</span>
+            <Link href="/matches" style={{ color: '#6a6460' }}>Matches</Link>
+            <span>›</span>
+            <Link href="/leagues" style={{ color: '#6a6460' }}>
+              {match.season?.competition?.name}
+            </Link>
+          </div>
+
+          {/* Competition · date · round */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '32px', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: '13px', color: '#a09888' }}>{match.season?.competition?.name}</span>
+            <span style={{ color: '#3a3a3a' }}>·</span>
+            <span style={{ fontSize: '13px', color: '#a09888' }}>
+              {isScheduled
+                ? kickoff.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+                : formatDate(match.kickoff_at)}
+            </span>
+            {match.round && (
+              <>
+                <span style={{ color: '#3a3a3a' }}>·</span>
+                <span style={{ fontSize: '13px', color: '#a09888' }}>{match.round}</span>
+              </>
+            )}
+            {isLive && (
+              <>
+                <span style={{ color: '#3a3a3a' }}>·</span>
+                <span className="tag-red">
+                  <span className="live-dot" />
+                  {match.status === 'halftime' ? 'Half Time' : `${minute ?? 0}'`}
+                </span>
+              </>
+            )}
+          </div>
+
+          {/* Score block */}
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: '1fr auto 1fr',
+            alignItems: 'center',
+            gap: '24px',
+            maxWidth: '640px',
+          }}>
+            {/* Home team */}
+            <div style={{ textAlign: 'right' }}>
+              {match.home_team?.logo_url && (
+                <img
+                  src={match.home_team.logo_url}
+                  alt={match.home_team.name}
+                  style={{ height: '44px', width: '44px', objectFit: 'contain', marginBottom: '10px', display: 'block', marginLeft: 'auto' }}
+                />
+              )}
+              <div style={{
+                fontFamily: 'Georgia, serif',
+                fontSize: 'clamp(18px, 3vw, 28px)',
+                fontWeight: 700,
+                color: '#f2ede6',
+                lineHeight: 1.2,
+                textShadow: '0 2px 10px rgba(0,0,0,0.9)',
+              }}>
+                {match.home_team?.name}
+              </div>
+              {match.venue && (
+                <div style={{ fontSize: '12px', color: '#5a5450', marginTop: '5px' }}>
+                  {match.venue}
+                </div>
+              )}
+            </div>
+
+            {/* Score */}
+            <div style={{ textAlign: 'center', minWidth: '110px' }}>
+              {(isFinished || isLive) && homeScore !== null ? (
+                <>
+                  <div style={{
+                    fontFamily: 'Georgia, serif',
+                    fontSize: 'clamp(38px, 6vw, 60px)',
+                    fontWeight: 700,
+                    color: isLive ? '#d06858' : '#f2ede6',
+                    letterSpacing: '0.04em',
+                    lineHeight: 1,
+                    textShadow: '0 2px 16px rgba(0,0,0,0.95)',
+                  }}>
+                    {homeScore} – {awayScore}
+                  </div>
+                  <div style={{ fontSize: '11px', color: '#6a6460', marginTop: '10px', letterSpacing: '0.1em', textTransform: 'uppercase' }}>
+                    {isFinished ? 'Full time' : match.status === 'halftime' ? 'Half time' : 'Live'}
+                  </div>
+                </>
+              ) : (
+                <div>
+                  <div style={{ fontFamily: 'Georgia, serif', fontSize: '30px', fontWeight: 700, color: '#5a5450', textShadow: '0 2px 8px rgba(0,0,0,0.8)' }}>
+                    vs
+                  </div>
+                  <div style={{ fontSize: '14px', color: '#c8782a', marginTop: '8px', fontWeight: 600 }}>
+                    {kickoff.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Away team */}
+            <div>
+              {match.away_team?.logo_url && (
+                <img
+                  src={match.away_team.logo_url}
+                  alt={match.away_team.name}
+                  style={{ height: '44px', width: '44px', objectFit: 'contain', marginBottom: '10px', display: 'block' }}
+                />
+              )}
+              <div style={{
+                fontFamily: 'Georgia, serif',
+                fontSize: 'clamp(18px, 3vw, 28px)',
+                fontWeight: 700,
+                color: '#f2ede6',
+                lineHeight: 1.2,
+                textShadow: '0 2px 10px rgba(0,0,0,0.9)',
+              }}>
+                {match.away_team?.name}
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      {/* ── Main content ── */}
+      <div className="container" style={{ padding: '36px 20px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 280px', gap: '48px' }}>
+
+          {/* Left — rating + comments */}
+          <div>
+            {/* Community stats */}
+            <div style={{ marginBottom: '32px' }}>
+              <div className="section-header" style={{ marginBottom: '16px' }}>
+                <span style={{ fontFamily: 'Georgia, serif', fontSize: '14px', fontWeight: 700, color: '#eee8dc' }}>
+                  Community
+                </span>
+              </div>
+
+              {/* Stat pills */}
+              <div style={{ display: 'flex', gap: '8px', marginBottom: '20px', flexWrap: 'wrap' }}>
+                {[
+                  { icon: (
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                  ), value: watchCount, label: 'watched', color: '#8a8278' },
+                  { icon: (
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+                  ), value: likeCount, label: 'liked', color: '#c86070' },
+                  { icon: (
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                  ), value: ratingData?.total_ratings ?? 0, label: 'rated', color: '#c8a040' },
+                ].map(({ icon, value, label, color }) => (
+                  <div key={label} style={{
+                    display: 'flex', alignItems: 'center', gap: '6px',
+                    background: '#1a1a1a', border: '1px solid #242424',
+                    borderRadius: '20px', padding: '5px 12px',
+                    fontSize: '13px', fontWeight: 600, color,
+                  }}>
+                    {icon}
+                    <span>{value.toLocaleString()}</span>
+                    <span style={{ fontSize: '11px', color: '#525050', fontWeight: 400 }}>{label}</span>
+                  </div>
+                ))}
+              </div>
+
+              {/* Rating distribution + avg */}
+              {ratingData ? (
+                <div style={{
+                  background: '#181818', border: '1px solid #242424',
+                  borderRadius: '10px', padding: '18px 20px',
+                  display: 'flex', alignItems: 'flex-end', gap: '20px',
+                }}>
+                  {/* Bars */}
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontSize: '10px', color: '#525050', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '10px' }}>
+                      Ratings
+                    </div>
+                    {(() => {
+                      const maxCount = Math.max(...Object.values(ratingDist), 1)
+                      return (
+                        <>
+                          <div style={{ display: 'flex', alignItems: 'flex-end', gap: '5px', height: '56px' }}>
+                            {[1, 2, 3, 4, 5].map(star => {
+                              const count = ratingDist[star] || 0
+                              const h = maxCount > 0 ? (count / maxCount) * 100 : 0
+                              return (
+                                <div key={star} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px', height: '100%', justifyContent: 'flex-end' }}>
+                                  <div style={{
+                                    width: '100%',
+                                    height: `${Math.max(h, 4)}%`,
+                                    minHeight: '3px',
+                                    background: count > 0 ? '#c8782a' : '#242424',
+                                    borderRadius: '3px 3px 0 0',
+                                  }} />
+                                </div>
+                              )
+                            })}
+                          </div>
+                          <div style={{ display: 'flex', gap: '5px', marginTop: '4px' }}>
+                            {[1, 2, 3, 4, 5].map(s => (
+                              <div key={s} style={{ flex: 1, textAlign: 'center', fontSize: '10px', color: '#3a3a3a' }}>{s}★</div>
+                            ))}
+                          </div>
+                        </>
+                      )
+                    })()}
+                  </div>
+
+                  {/* Avg score */}
+                  <div style={{ flexShrink: 0, textAlign: 'center', paddingBottom: '18px' }}>
+                    <div style={{
+                      fontFamily: 'Georgia, serif', fontSize: '38px', fontWeight: 700,
+                      color: '#eee8dc', lineHeight: 1, marginBottom: '6px',
+                    }}>
+                      {(Number(ratingData.avg_rating) / 2).toFixed(1)}
+                    </div>
+                    <StarDisplay rating={ratingData.avg_rating} size={14} />
+                  </div>
+                </div>
+              ) : (
+                <div style={{ fontSize: '13px', color: '#525050', fontStyle: 'italic' }}>
+                  No ratings yet — be the first to rate this match.
+                </div>
+              )}
+            </div>
+
+
+            {/* Reviews header */}
+            <div className="section-header">
+              <span style={{ fontFamily: 'Georgia, serif', fontSize: '14px', fontWeight: 700, color: '#eee8dc' }}>
+                Reviews & comments
+              </span>
+              <span style={{ fontSize: '12px', color: '#525050' }}>
+                {comments.length} {comments.length === 1 ? 'comment' : 'comments'}
+              </span>
+            </div>
+
+            <MatchActions
+              matchId={match.id}
+              isLoggedIn={isLoggedIn}
+              username={userInteraction.username}
+              initialRating={userInteraction.rating}
+              initialLogged={userInteraction.logged}
+              initialWatchlisted={userInteraction.watchlisted}
+              initialLiked={userInteraction.liked}
+              initialComments={comments}
+            />
+          </div>
+
+          {/* Sidebar */}
+          <div style={{ borderLeft: '1px solid #2e2e2e', paddingLeft: '28px' }}>
+
+            {/* AI Prediction */}
+            <div style={{ marginBottom: '28px' }}>
+              <div className="section-header">
+                <span style={{ fontFamily: 'Georgia, serif', fontSize: '14px', fontWeight: 700, color: '#eee8dc' }}>
+                  AI Prediction
+                </span>
+                {prediction && (
+                  <span style={{ fontSize: '11px', color: '#525050' }}>
+                    {Math.round((prediction.model_accuracy ?? 0) * 100)}% model acc.
+                  </span>
+                )}
+              </div>
+
+              {prediction ? (() => {
+                const [h, d, a] = toPercents(prediction.home_win_prob, prediction.draw_prob, prediction.away_win_prob)
+                return (
+                  <>
+                    <div style={{ display: 'flex', height: '6px', borderRadius: '3px', overflow: 'hidden', gap: '2px', marginBottom: '8px' }}>
+                      <div style={{ flex: h, background: 'var(--orange)' }} />
+                      <div style={{ flex: d, background: '#444' }} />
+                      <div style={{ flex: a, background: '#4a7abf' }} />
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', textAlign: 'center', gap: '4px' }}>
+                      {[
+                        { label: match.home_team?.name ?? 'Home', pct: h, color: 'var(--orange)' },
+                        { label: 'Draw', pct: d, color: '#888' },
+                        { label: match.away_team?.name ?? 'Away', pct: a, color: '#4a7abf' },
+                      ].map(({ label, pct, color }) => (
+                        <div key={label}>
+                          <div style={{ fontFamily: 'Georgia, serif', fontSize: '18px', fontWeight: 700, color, lineHeight: 1 }}>
+                            {pct}%
+                          </div>
+                          <div style={{ fontSize: '10px', color: '#525050', marginTop: '3px', lineHeight: 1.3 }}>
+                            {label}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    {isFinished && (
+                      <div style={{ fontSize: '11px', color: '#525050', marginTop: '10px', fontStyle: 'italic' }}>
+                        Pre-match prediction
+                      </div>
+                    )}
+                  </>
+                )
+              })() : (
+                <div style={{ fontSize: '13px', color: '#525050', fontStyle: 'italic' }}>
+                  No prediction
+                </div>
+              )}
+            </div>
+
+            {/* Match facts */}
+            <div style={{ marginBottom: '28px' }}>
+              <div className="section-header">
+                <span style={{ fontFamily: 'Georgia, serif', fontSize: '14px', fontWeight: 700, color: '#eee8dc' }}>
+                  Match facts
+                </span>
+              </div>
+              {[
+                { label: 'Competition', value: match.season?.competition?.name },
+                { label: 'Season', value: match.season?.year },
+                { label: 'Round', value: match.round || '—' },
+                { label: 'Venue', value: match.venue || '—' },
+                { label: 'Kick off', value: kickoff.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) },
+                { label: 'Status', value: match.status.charAt(0).toUpperCase() + match.status.slice(1) },
+              ].map(f => (
+                <div key={f.label} className="stat-row">
+                  <span style={{ color: '#525050' }}>{f.label}</span>
+                  <span style={{ color: '#ddd8cc', textAlign: 'right', maxWidth: '160px' }}>{f.value}</span>
+                </div>
+              ))}
+            </div>
+
+            {/* Log this match */}
+            <div className="cta-box">
+              <div style={{ fontFamily: 'Georgia, serif', fontSize: '14px', fontWeight: 700, color: '#eee8dc', marginBottom: '6px' }}>
+                Did you watch this?
+              </div>
+              <p style={{ fontSize: '12px', color: '#8a8278', lineHeight: 1.6, marginBottom: '12px' }}>
+                Log it to your diary, rate it, and it becomes part of your archive.
+              </p>
+              {isLoggedIn ? (
+                <SidebarLogButton
+                  matchId={match.id}
+                  initialLogged={userInteraction.logged}
+                  initialWatchlisted={userInteraction.watchlisted}
+                  initialLiked={userInteraction.liked}
+                />
+              ) : (
+                <Link href="/signup" className="cta-btn-green">
+                  Log this match
+                </Link>
+              )}
+            </div>
+
+            {/* More from this competition */}
+            <div>
+              <div className="section-header">
+                <span style={{ fontFamily: 'Georgia, serif', fontSize: '14px', fontWeight: 700, color: '#eee8dc' }}>
+                  More from this competition
+                </span>
+              </div>
+              <Link href={`/matches?competition=${match.season?.competition?.slug}`} style={{
+                display: 'block',
+                fontSize: '13px',
+                color: '#c8782a',
+                padding: '6px 0',
+              }}>
+                View all {match.season?.competition?.name} fixtures →
+              </Link>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

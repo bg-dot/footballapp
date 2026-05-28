@@ -1,0 +1,164 @@
+import { createSupabaseAdminClient } from '@/lib/supabase-server'
+import Link from 'next/link'
+
+async function getTeamIds(supabase: ReturnType<typeof createSupabaseAdminClient>, name: string) {
+  const { data } = await supabase
+    .from('teams')
+    .select('id')
+    .ilike('name', `%${name}%`)
+    .limit(20)
+  return data?.map(t => t.id) ?? []
+}
+
+async function searchMatches(q: string) {
+  const supabase = createSupabaseAdminClient()
+
+  const vsMatch = q.match(/^(.+?)\s+vs\.?\s+(.+)$/i)
+
+  if (vsMatch) {
+    const [, rawA, rawB] = vsMatch
+    const [idsA, idsB] = await Promise.all([
+      getTeamIds(supabase, rawA.trim()),
+      getTeamIds(supabase, rawB.trim()),
+    ])
+
+    if (idsA.length === 0 || idsB.length === 0) {
+      return { matches: [], vsMode: true, teamA: rawA.trim(), teamB: rawB.trim() }
+    }
+
+    const selectClause = `
+      id, home_score, away_score, status, kickoff_at, round,
+      home_team:teams!matches_home_team_id_fkey(id, name),
+      away_team:teams!matches_away_team_id_fkey(id, name),
+      season:seasons(year, competition:competitions(name, slug))
+    `
+    const [dir1, dir2] = await Promise.all([
+      supabase.from('matches').select(selectClause)
+        .in('home_team_id', idsA).in('away_team_id', idsB)
+        .order('kickoff_at', { ascending: false }).limit(25),
+      supabase.from('matches').select(selectClause)
+        .in('home_team_id', idsB).in('away_team_id', idsA)
+        .order('kickoff_at', { ascending: false }).limit(25),
+    ])
+
+    const combined = [...(dir1.data ?? []), ...(dir2.data ?? [])]
+    combined.sort((a, b) => new Date(b.kickoff_at).getTime() - new Date(a.kickoff_at).getTime())
+
+    return { matches: combined.slice(0, 40), vsMode: true, teamA: rawA.trim(), teamB: rawB.trim() }
+  }
+
+  // Single team
+  const teamIds = await getTeamIds(supabase, q)
+  if (teamIds.length === 0) return { matches: [], vsMode: false }
+
+  const { data: matches } = await supabase
+    .from('matches')
+    .select(`
+      id, home_score, away_score, status, kickoff_at, round,
+      home_team:teams!matches_home_team_id_fkey(id, name),
+      away_team:teams!matches_away_team_id_fkey(id, name),
+      season:seasons(year, competition:competitions(name, slug))
+    `)
+    .or(`home_team_id.in.(${teamIds.join(',')}),away_team_id.in.(${teamIds.join(',')})`)
+    .order('kickoff_at', { ascending: false })
+    .limit(50)
+
+  return { matches: matches ?? [], vsMode: false }
+}
+
+function formatDate(dateStr: string) {
+  return new Date(dateStr).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+export default async function SearchPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string }>
+}) {
+  const { q } = await searchParams
+  const query = q?.trim() ?? ''
+
+  const { matches, vsMode, teamA, teamB } = query.length >= 2
+    ? await searchMatches(query)
+    : { matches: [], vsMode: false, teamA: undefined, teamB: undefined }
+
+  return (
+    <div className="container" style={{ padding: '40px 20px' }}>
+
+      <div style={{ marginBottom: '32px' }}>
+        <h1 style={{
+          fontFamily: 'Georgia, serif',
+          fontSize: '24px',
+          fontWeight: 700,
+          color: '#eee8dc',
+          marginBottom: '6px',
+        }}>
+          {vsMode
+            ? `${teamA} vs ${teamB}`
+            : query
+              ? `Results for "${query}"`
+              : 'Search'}
+        </h1>
+        {query && (
+          <p style={{ fontSize: '13px', color: '#525050' }}>
+            {matches.length} {matches.length === 1 ? 'match' : 'matches'} found
+            {vsMode && ' · head-to-head, all competitions'}
+          </p>
+        )}
+      </div>
+
+      {!query && (
+        <div style={{ fontSize: '14px', color: '#525050', fontStyle: 'italic' }}>
+          Search by team name, or use <span style={{ color: '#8a8278' }}>Team A vs Team B</span> for head-to-head history.
+        </div>
+      )}
+
+      {query && matches.length === 0 && (
+        <div style={{ fontSize: '14px', color: '#525050', fontStyle: 'italic' }}>
+          No matches found for &ldquo;{query}&rdquo;.
+          {vsMode && ' Make sure both team names are spelled correctly.'}
+        </div>
+      )}
+
+      {matches.length > 0 && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+          {(matches as any[]).map((m) => {
+            const isFinished = m.status === 'finished'
+            const isLive = m.status === 'live' || m.status === 'halftime'
+            return (
+              <Link key={m.id} href={`/match/${m.id}`} style={{ textDecoration: 'none' }}>
+                <div className="search-row">
+                  <div style={{ fontSize: '11px', color: '#525050', lineHeight: 1.4 }}>
+                    <div>{m.season?.competition?.name}</div>
+                    <div>{formatDate(m.kickoff_at)}</div>
+                  </div>
+                  <div style={{ fontSize: '14px', color: '#ddd8cc', fontWeight: 500, textAlign: 'right' }}>
+                    {m.home_team?.name}
+                  </div>
+                  <div style={{ textAlign: 'center' }}>
+                    {isFinished || isLive ? (
+                      <span style={{
+                        fontFamily: 'Georgia, serif',
+                        fontSize: '15px',
+                        fontWeight: 700,
+                        color: isLive ? '#d06858' : '#eee8dc',
+                      }}>
+                        {m.home_score} – {m.away_score}
+                      </span>
+                    ) : (
+                      <span style={{ fontSize: '12px', color: '#525050' }}>vs</span>
+                    )}
+                  </div>
+                  <div style={{ fontSize: '14px', color: '#ddd8cc', fontWeight: 500 }}>
+                    {m.away_team?.name}
+                  </div>
+                </div>
+              </Link>
+            )
+          })}
+        </div>
+      )}
+
+    </div>
+  )
+}

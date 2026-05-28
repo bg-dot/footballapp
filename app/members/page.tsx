@@ -1,0 +1,159 @@
+import { createSupabaseAdminClient } from '@/lib/supabase-server'
+import Link from 'next/link'
+
+async function getMembers(page: number) {
+  const supabase = createSupabaseAdminClient()
+  const perPage = 40
+  const offset = (page - 1) * perPage
+
+  const { data: members, count } = await supabase
+    .from('users')
+    .select('id, username, avatar_url, created_at', { count: 'exact' })
+    .order('created_at', { ascending: false })
+    .range(offset, offset + perPage - 1)
+
+  if (!members) return { members: [], total: 0 }
+
+  // Get log counts per user
+  const userIds = members.map(m => m.id)
+  const { data: logCounts } = await supabase
+    .from('user_match_logs')
+    .select('user_id')
+    .in('user_id', userIds)
+
+  const countMap: Record<string, number> = {}
+  for (const row of logCounts ?? []) {
+    countMap[row.user_id] = (countMap[row.user_id] ?? 0) + 1
+  }
+
+  return {
+    members: members.map(m => ({ ...m, log_count: countMap[m.id] ?? 0 })),
+    total: count ?? 0,
+  }
+}
+
+function formatJoined(dateStr: string) {
+  return new Date(dateStr).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })
+}
+
+export default async function MembersPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string }>
+}) {
+  const { page: pageParam } = await searchParams
+  const page = Math.max(1, parseInt(pageParam ?? '1'))
+  const { members, total } = await getMembers(page)
+  const totalPages = Math.ceil(total / 40)
+
+  return (
+    <div className="container" style={{ padding: '48px 20px' }}>
+      <div style={{ marginBottom: '36px' }}>
+        <h1 style={{
+          fontFamily: 'Georgia, serif',
+          fontSize: '28px',
+          fontWeight: 700,
+          color: '#eee8dc',
+          marginBottom: '8px',
+        }}>
+          Members
+        </h1>
+        <p style={{ fontSize: '14px', color: '#8a8278' }}>
+          {total.toLocaleString()} {total === 1 ? 'member' : 'members'}
+        </p>
+      </div>
+
+      <div style={{
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))',
+        gap: '12px',
+        marginBottom: '36px',
+      }}>
+        {members.map(member => (
+          <Link
+            key={member.id}
+            href={`/members/${member.username}`}
+            style={{ textDecoration: 'none' }}
+          >
+            <div style={{
+              background: '#1e1e1e',
+              border: '1px solid #2e2e2e',
+              borderRadius: '6px',
+              padding: '16px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '12px',
+              transition: 'border-color 0.15s',
+            }}>
+              {/* Avatar */}
+              <div style={{
+                width: '40px',
+                height: '40px',
+                borderRadius: '50%',
+                background: '#2e2e2e',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: '16px',
+                color: '#525050',
+                flexShrink: 0,
+                overflow: 'hidden',
+              }}>
+                {member.avatar_url
+                  ? <img src={member.avatar_url} alt={member.username} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  : member.username[0].toUpperCase()
+                }
+              </div>
+              <div style={{ minWidth: 0 }}>
+                <div style={{
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  color: '#c8946a',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}>
+                  {member.username}
+                </div>
+                <div style={{ fontSize: '11px', color: '#525050', marginTop: '2px' }}>
+                  {member.log_count} logged · {formatJoined(member.created_at)}
+                </div>
+              </div>
+            </div>
+          </Link>
+        ))}
+
+        {members.length === 0 && (
+          <div style={{ color: '#525050', fontSize: '14px', fontStyle: 'italic', gridColumn: '1 / -1' }}>
+            No members yet.
+          </div>
+        )}
+      </div>
+
+      {/* Pagination */}
+      {totalPages > 1 && (
+        <div style={{ display: 'flex', gap: '8px', justifyContent: 'center' }}>
+          {page > 1 && (
+            <Link href={`/members?page=${page - 1}`} style={{
+              padding: '6px 14px', fontSize: '13px', color: '#8a8278',
+              border: '1px solid #2e2e2e', borderRadius: '4px',
+            }}>
+              ← Prev
+            </Link>
+          )}
+          <span style={{ padding: '6px 14px', fontSize: '13px', color: '#525050' }}>
+            {page} / {totalPages}
+          </span>
+          {page < totalPages && (
+            <Link href={`/members?page=${page + 1}`} style={{
+              padding: '6px 14px', fontSize: '13px', color: '#8a8278',
+              border: '1px solid #2e2e2e', borderRadius: '4px',
+            }}>
+              Next →
+            </Link>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}

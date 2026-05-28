@@ -1,0 +1,174 @@
+import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/supabase-server'
+import Link from 'next/link'
+import { notFound } from 'next/navigation'
+import ListMatchManager from '@/components/ListMatchManager'
+import RemoveFromListButton from '@/components/RemoveFromListButton'
+
+async function getList(id: string) {
+  const supabase = createSupabaseAdminClient()
+
+  const { data: list } = await supabase
+    .from('user_lists')
+    .select(`
+      id, name, description, is_public, created_at, user_id,
+      user:users(username)
+    `)
+    .eq('id', id)
+    .single()
+
+  if (!list) return null
+
+  const { data: entries } = await supabase
+    .from('user_list_matches')
+    .select(`
+      id, added_at, note,
+      match:matches(
+        id, home_score, away_score, status, kickoff_at, round,
+        home_team:teams!matches_home_team_id_fkey(name),
+        away_team:teams!matches_away_team_id_fkey(name),
+        season:seasons(year, competition:competitions(name, slug))
+      )
+    `)
+    .eq('list_id', id)
+    .order('added_at', { ascending: false })
+
+  return { list: list as any, entries: (entries ?? []) as any[] }
+}
+
+function formatDate(dateStr: string) {
+  return new Date(dateStr).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+export default async function ListDetailPage({
+  params,
+}: {
+  params: Promise<{ id: string }>
+}) {
+  const { id } = await params
+  const result = await getList(id)
+  if (!result) notFound()
+
+  const { list, entries } = result
+
+  // Check if viewer is the owner
+  let isOwner = false
+  let viewerUserId: string | null = null
+  try {
+    const supabase = await createSupabaseServerClient()
+    const { data: { session } } = await supabase.auth.getSession()
+    if (session) {
+      viewerUserId = session.user.id
+      isOwner = session.user.id === list.user_id
+    }
+  } catch { /* not logged in */ }
+
+  return (
+    <div>
+      {/* List header */}
+      <div style={{
+        borderBottom: '1px solid #2e2e2e',
+        background: '#1a1a1a',
+        padding: '40px 0 32px',
+      }}>
+        <div className="container">
+          <div style={{ fontSize: '12px', color: '#525050', marginBottom: '16px', display: 'flex', gap: '6px' }}>
+            <Link href="/lists" style={{ color: '#525050' }}>Lists</Link>
+            <span>›</span>
+            <Link href={`/members/${list.user?.username}`} style={{ color: '#525050' }}>
+              {list.user?.username}
+            </Link>
+          </div>
+
+          <h1 style={{
+            fontFamily: 'Georgia, serif',
+            fontSize: '26px',
+            fontWeight: 700,
+            color: '#eee8dc',
+            marginBottom: '8px',
+          }}>
+            {list.name}
+          </h1>
+
+          {list.description && (
+            <p style={{ fontSize: '14px', color: '#8a8278', lineHeight: 1.6, maxWidth: '600px', marginBottom: '12px' }}>
+              {list.description}
+            </p>
+          )}
+
+          <div style={{ fontSize: '13px', color: '#525050', display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+            <span>
+              by <Link href={`/members/${list.user?.username}`} style={{ color: '#c8946a', textDecoration: 'none' }}>
+                {list.user?.username}
+              </Link>
+            </span>
+            <span>·</span>
+            <span>{entries.length} {entries.length === 1 ? 'match' : 'matches'}</span>
+            <span>·</span>
+            <span>{formatDate(list.created_at)}</span>
+            {!list.is_public && <span>· Private</span>}
+          </div>
+        </div>
+      </div>
+
+      <div className="container" style={{ padding: '36px 20px' }}>
+        {/* Owner controls */}
+        {isOwner && (
+          <ListMatchManager listId={list.id} />
+        )}
+
+        {/* Match grid */}
+        {entries.length > 0 ? (
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
+            gap: '12px',
+          }}>
+            {entries.map((entry: any) => {
+              const m = entry.match
+              if (!m) return null
+              const isFinished = m.status === 'finished'
+              return (
+                <div key={entry.id} style={{ position: 'relative' }}>
+                  <Link href={`/match/${m.id}`} style={{ textDecoration: 'none' }}>
+                    <div style={{
+                      background: '#1e1e1e',
+                      border: '1px solid #2e2e2e',
+                      borderRadius: '5px',
+                      padding: '14px 16px',
+                    }}>
+                      <div style={{ fontSize: '11px', color: '#525050', marginBottom: '6px' }}>
+                        {m.season?.competition?.name} · {formatDate(m.kickoff_at)}
+                      </div>
+                      <div style={{ fontSize: '14px', fontWeight: 600, color: '#ddd8cc', marginBottom: '4px' }}>
+                        {m.home_team?.name}
+                      </div>
+                      <div style={{ fontSize: '13px', color: '#8a8278', marginBottom: '4px' }}>
+                        {isFinished ? `${m.home_score} – ${m.away_score}` : 'vs'}
+                      </div>
+                      <div style={{ fontSize: '14px', fontWeight: 600, color: '#ddd8cc' }}>
+                        {m.away_team?.name}
+                      </div>
+                      {entry.note && (
+                        <div style={{ fontSize: '12px', color: '#8a8278', marginTop: '8px', fontStyle: 'italic' }}>
+                          &ldquo;{entry.note}&rdquo;
+                        </div>
+                      )}
+                    </div>
+                  </Link>
+                  {isOwner && (
+                    <RemoveFromListButton listId={list.id} matchId={m.id} />
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        ) : (
+          <div style={{ textAlign: 'center', padding: '60px 20px', color: '#525050', fontStyle: 'italic' }}>
+            {isOwner ? 'Add some matches using the search above.' : 'This list has no matches yet.'}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
