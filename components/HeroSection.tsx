@@ -2,7 +2,7 @@ import Image from "next/image"
 
 export default function HeroSection() {
   return (
-    <section className="w-full" style={{ position: 'relative', height: '520px', background: '#14181c' }}>
+    <section className="w-full" style={{ position: 'relative', minHeight: '420px', height: '52vw', maxHeight: '560px', background: '#14181c' }}>
       {/* Wide landscape image */}
       <Image
         src="/hero-world-cup.jpg"
@@ -14,11 +14,11 @@ export default function HeroSection() {
         sizes="100vw"
       />
 
-      {/* Left-to-right dark gradient so text is readable */}
+      {/* Dark overlay for readability */}
       <div style={{
         position: 'absolute',
         inset: 0,
-        background: 'linear-gradient(to right, rgba(20,24,28,0.92) 0%, rgba(20,24,28,0.75) 40%, rgba(20,24,28,0.25) 75%, rgba(20,24,28,0.1) 100%)',
+        background: 'linear-gradient(to right, rgba(20,24,28,0.92) 0%, rgba(20,24,28,0.80) 40%, rgba(20,24,28,0.45) 75%, rgba(20,24,28,0.2) 100%)',
       }} />
 
       {/* Bottom fade into page */}
@@ -38,7 +38,6 @@ export default function HeroSection() {
         height: '100%',
         display: 'flex',
         alignItems: 'center',
-        paddingLeft: '25rem',
       }}>
         <div style={{ maxWidth: '520px' }}>
           <h2 style={{

@@ -231,3 +231,35 @@ a:hover .featured-card {
   cursor: pointer;
 }
 .league-card:hover { background: #222; border-color: #444; }
+
+/* ── Mobile nav helpers ── */
+.nav-desktop { display: flex; }
+.nav-mobile-btn { display: none; }
+.nav-mobile-menu { display: none; }
+
+@media (max-width: 768px) {
+  .nav-desktop { display: none !important; }
+  .nav-mobile-btn { display: flex !important; }
+  .nav-mobile-menu { display: block; }
+
+  .container { padding: 0 14px; }
+  .page-content { padding: 0 1rem; }
+
+  /* Profile two-column → single column */
+  .profile-grid {
+    grid-template-columns: 1fr !important;
+  }
+  .profile-sidebar {
+    position: static !important;
+  }
+
+  /* Match page community grid */
+  .community-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  /* Match actions row wrap on mobile */
+  .match-actions-row {
+    flex-wrap: wrap;
+  }
+}

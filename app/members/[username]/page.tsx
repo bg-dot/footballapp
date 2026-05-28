@@ -367,7 +367,7 @@ export default async function MemberProfilePage({
       </div>
 
       <div className="container" style={{ padding: '36px 20px' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 260px', gap: '48px', alignItems: 'start' }}>
+        <div className="profile-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 260px', gap: '48px', alignItems: 'start' }}>
 
           {/* Left: all sections */}
           <div>
@@ -484,7 +484,7 @@ export default async function MemberProfilePage({
           </div>
 
           {/* Right: rating distribution sidebar */}
-          <div style={{ position: 'sticky', top: '72px' }}>
+          <div className="profile-sidebar" style={{ position: 'sticky', top: '72px' }}>
             <StarDistribution dist={ratingDist} total={ratingTotal} avg={avgRating} />
           </div>
 
