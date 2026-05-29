@@ -378,15 +378,15 @@ export default async function MemberProfilePage({
               <div style={{ fontSize: '13px', color: '#8a8278', display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
                 <span>Joined {joinedDate}</span>
                 <span style={{ color: '#3a3a3a' }}>·</span>
-                <span>
+                <Link href={`/members/${user.username}/followers`} style={{ color: '#8a8278' }}>
                   <span style={{ color: '#ddd8cc', fontWeight: 600 }}>{followerCount.toLocaleString()}</span>
                   {' '}followers
-                </span>
+                </Link>
                 <span style={{ color: '#3a3a3a' }}>·</span>
-                <span>
+                <Link href={`/members/${user.username}/following`} style={{ color: '#8a8278' }}>
                   <span style={{ color: '#ddd8cc', fontWeight: 600 }}>{followingCount.toLocaleString()}</span>
                   {' '}following
-                </span>
+                </Link>
                 <span style={{ color: '#3a3a3a' }}>·</span>
                 <span>{logCount.toLocaleString()} logged</span>
                 {ratingTotal > 0 && (
