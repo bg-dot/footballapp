@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createSupabaseServerClient } from '@/lib/supabase-server'
+import { rateLimit, tooManyRequests } from '@/lib/rate-limit'
 
 export async function POST(request: Request) {
   const supabase = await createSupabaseServerClient()
@@ -7,6 +8,10 @@ export async function POST(request: Request) {
 
   if (!session) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
+  if (!rateLimit(`toggle:${session.user.id}`, 60, 60_000)) {
+    return tooManyRequests()
   }
 
   const { match_id, rating } = await request.json()

@@ -158,12 +158,28 @@ async function getLikeCount(matchId: string) {
 
 async function getRatingDistribution(matchId: string) {
   const supabase = createSupabaseAdminClient()
-  const { data } = await supabase
+  const dist: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }
+
+  // Pre-aggregated view (scripts/migrate-hardening.sql) — constant cost no
+  // matter how many ratings a match has
+  const { data, error } = await supabase
+    .from('match_rating_distribution')
+    .select('stars, total')
+    .eq('match_id', matchId)
+
+  if (!error) {
+    for (const row of data ?? []) {
+      if (row.stars >= 1 && row.stars <= 5) dist[row.stars] = row.total
+    }
+    return dist
+  }
+
+  // Fallback for databases where the migration hasn't been run yet
+  const { data: rows } = await supabase
     .from('user_match_ratings')
     .select('rating')
     .eq('match_id', matchId)
-  const dist: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }
-  for (const r of data ?? []) {
+  for (const r of rows ?? []) {
     const star = Math.round(r.rating / 2)
     if (star >= 1 && star <= 5) dist[star]++
   }

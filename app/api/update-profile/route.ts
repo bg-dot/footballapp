@@ -40,10 +40,11 @@ export async function PATCH(request: Request) {
       )
     }
 
+    // ilike = case-insensitive: "Burak" and "burak" are the same name
     const { data: taken } = await supabase
       .from('users')
       .select('id')
-      .eq('username', username)
+      .ilike('username', username)
       .neq('id', session.user.id)
       .maybeSingle()
 
@@ -52,7 +53,16 @@ export async function PATCH(request: Request) {
     }
   }
 
+  if (bio !== undefined && bio !== null) {
+    if (typeof bio !== 'string' || bio.length > 200) {
+      return NextResponse.json({ error: 'Bio must be at most 200 characters' }, { status: 400 })
+    }
+  }
+
   if (avatar_url !== undefined && avatar_url !== null) {
+    if (typeof avatar_url !== 'string' || avatar_url.length > 500) {
+      return NextResponse.json({ error: 'Invalid avatar URL' }, { status: 400 })
+    }
     const changedAt = current?.avatar_changed_at ? new Date(current.avatar_changed_at).getTime() : 0
     if (changedAt && now - changedAt < TWENTY_FOUR_HOURS) {
       const nextChange = new Date(changedAt + TWENTY_FOUR_HOURS)

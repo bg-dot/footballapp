@@ -1,5 +1,8 @@
 import { NextResponse } from 'next/server'
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
+import { rateLimit, clientIp, tooManyRequests } from '@/lib/rate-limit'
+
+const MAX_QUERY_LENGTH = 60
 
 async function getTeamIds(supabase: ReturnType<typeof import('@/lib/supabase-server').createSupabaseAdminClient>, name: string) {
   const { data } = await supabase
@@ -11,8 +14,13 @@ async function getTeamIds(supabase: ReturnType<typeof import('@/lib/supabase-ser
 }
 
 export async function GET(request: Request) {
+  // Unauthenticated endpoint — limit per IP so bots can't farm DB queries
+  if (!rateLimit(`search:${clientIp(request)}`, 30, 60_000)) {
+    return tooManyRequests()
+  }
+
   const { searchParams } = new URL(request.url)
-  const q = searchParams.get('q')?.trim()
+  const q = searchParams.get('q')?.trim().slice(0, MAX_QUERY_LENGTH)
 
   if (!q || q.length < 2) {
     return NextResponse.json({ matches: [] })

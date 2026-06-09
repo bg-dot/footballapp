@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createSupabaseServerClient } from '@/lib/supabase-server'
+import { rateLimit, tooManyRequests } from '@/lib/rate-limit'
 
 export async function POST(request: Request) {
   const supabase = await createSupabaseServerClient()
@@ -9,10 +10,20 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
+  if (!rateLimit(`create-list:${session.user.id}`, 10, 10 * 60_000)) {
+    return tooManyRequests()
+  }
+
   const { name, description, is_public } = await request.json()
 
-  if (!name?.trim()) {
+  if (!name?.trim() || typeof name !== 'string') {
     return NextResponse.json({ error: 'name required' }, { status: 400 })
+  }
+  if (name.trim().length > 100) {
+    return NextResponse.json({ error: 'Name must be at most 100 characters' }, { status: 400 })
+  }
+  if (description && (typeof description !== 'string' || description.trim().length > 500)) {
+    return NextResponse.json({ error: 'Description must be at most 500 characters' }, { status: 400 })
   }
 
   const { data, error } = await supabase

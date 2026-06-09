@@ -197,9 +197,11 @@ export default function MatchScreen() {
     const body = commentBody.trim()
     if (!body) return
     setPosting(true)
+    // likes_count is omitted: the DB default (0) applies and the column is
+    // write-protected for client roles
     const { data } = await supabase
       .from('comments')
-      .insert({ user_id: session!.user.id, match_id: id, body, likes_count: 0 })
+      .insert({ user_id: session!.user.id, match_id: id, body })
       .select('id, body, created_at, likes_count, user:users(id, username, avatar_url)')
       .single()
     setPosting(false)
@@ -320,6 +322,7 @@ export default function MatchScreen() {
                 value={commentBody}
                 onChangeText={setCommentBody}
                 multiline
+                maxLength={2000}
                 style={{ minHeight: 70, textAlignVertical: 'top' }}
               />
               <Button title="Post" onPress={postComment} loading={posting} disabled={!commentBody.trim()} />
