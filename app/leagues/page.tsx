@@ -1,7 +1,12 @@
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
 import Link from 'next/link'
+import { unstable_cache } from 'next/cache'
 
-async function getLeagues() {
+// League list + per-league match counts change rarely; cache for 5 minutes so
+// the N count queries below don't run on every page view
+const getLeagues = unstable_cache(fetchLeagues, ['leagues-overview'], { revalidate: 300 })
+
+async function fetchLeagues() {
   const supabase = createSupabaseAdminClient()
 
   const { data: competitions } = await supabase

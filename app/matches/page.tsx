@@ -1,6 +1,8 @@
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
 import Link from 'next/link'
+import { unstable_cache } from 'next/cache'
 import { Suspense } from 'react'
+import { matchBlurb } from '@/lib/match-blurb'
 import type { CSSProperties } from 'react'
 import MatchFilters from './MatchFilters'
 import type { Competition } from './MatchFilters'
@@ -22,7 +24,12 @@ interface MatchRow {
   prediction: { home_win_prob: number; draw_prob: number; away_win_prob: number }[] | null
 }
 
-async function getCompetitions(): Promise<Competition[]> {
+// Competitions change ~never; match lists tolerate 60s staleness. Cache keys
+// include the function arguments, so each page/filter combo caches separately.
+const getCompetitions = unstable_cache(fetchCompetitions, ['matches-competitions'], { revalidate: 3600 })
+const getMatches = unstable_cache(fetchMatches, ['matches-list'], { revalidate: 60 })
+
+async function fetchCompetitions(): Promise<Competition[]> {
   const supabase = createSupabaseAdminClient()
   const { data } = await supabase
     .from('competitions')
@@ -31,7 +38,7 @@ async function getCompetitions(): Promise<Competition[]> {
   return (data ?? []) as Competition[]
 }
 
-async function getMatches(
+async function fetchMatches(
   page: number,
   status: string,
   competitionSlug: string
@@ -274,6 +281,16 @@ export default async function MatchesPage(props: {
                       {formatDate(match.kickoff_at)}
                     </div>
                   </div>
+                </div>
+                <div style={{
+                  textAlign: 'center',
+                  fontSize: '11px',
+                  fontStyle: 'italic',
+                  color: 'var(--text3)',
+                  marginTop: '4px',
+                  paddingBottom: '2px',
+                }}>
+                  {matchBlurb(match, match.prediction?.[0] ?? null)}
                 </div>
               </Link>
             ))

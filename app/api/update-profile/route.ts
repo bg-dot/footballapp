@@ -11,7 +11,7 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
-  const { username, avatar_url, bio } = await request.json()
+  const { username, avatar_url, bio, favorite_team_id } = await request.json()
 
   const { data: current } = await supabase
     .from('users')
@@ -40,10 +40,11 @@ export async function PATCH(request: Request) {
       )
     }
 
+    // ilike = case-insensitive: "Burak" and "burak" are the same name
     const { data: taken } = await supabase
       .from('users')
       .select('id')
-      .eq('username', username)
+      .ilike('username', username)
       .neq('id', session.user.id)
       .maybeSingle()
 
@@ -52,7 +53,16 @@ export async function PATCH(request: Request) {
     }
   }
 
+  if (bio !== undefined && bio !== null) {
+    if (typeof bio !== 'string' || bio.length > 200) {
+      return NextResponse.json({ error: 'Bio must be at most 200 characters' }, { status: 400 })
+    }
+  }
+
   if (avatar_url !== undefined && avatar_url !== null) {
+    if (typeof avatar_url !== 'string' || avatar_url.length > 500) {
+      return NextResponse.json({ error: 'Invalid avatar URL' }, { status: 400 })
+    }
     const changedAt = current?.avatar_changed_at ? new Date(current.avatar_changed_at).getTime() : 0
     if (changedAt && now - changedAt < TWENTY_FOUR_HOURS) {
       const nextChange = new Date(changedAt + TWENTY_FOUR_HOURS)
@@ -74,6 +84,12 @@ export async function PATCH(request: Request) {
     if (avatar_url !== null) updates.avatar_changed_at = new Date().toISOString()
   }
   if (bio !== undefined) updates.bio = bio
+  if (favorite_team_id !== undefined) {
+    if (favorite_team_id !== null && typeof favorite_team_id !== 'string') {
+      return NextResponse.json({ error: 'Invalid team' }, { status: 400 })
+    }
+    updates.favorite_team_id = favorite_team_id
+  }
 
   const { error } = await supabase
     .from('users')

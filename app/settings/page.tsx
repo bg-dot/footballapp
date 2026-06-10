@@ -3,6 +3,7 @@ import { createBrowserClient } from '@supabase/ssr'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import TeamPicker, { PickedTeam } from '@/components/TeamPicker'
 
 const inputStyle: React.CSSProperties = {
   width: '100%',
@@ -43,6 +44,7 @@ export default function SettingsPage() {
   ))
   const [username, setUsername] = useState('')
   const [bio, setBio] = useState('')
+  const [favoriteTeam, setFavoriteTeam] = useState<PickedTeam | null>(null)
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null)
   const [avatarFile, setAvatarFile] = useState<File | null>(null)
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null)
@@ -59,19 +61,36 @@ export default function SettingsPage() {
       if (!session) { router.push('/login'); return }
       setUserId(session.user.id)
 
-      supabase
-        .from('users')
-        .select('username, bio, avatar_url, username_changed_at, avatar_changed_at')
-        .eq('id', session.user.id)
-        .single()
-        .then(({ data }) => {
-          if (data?.username) setUsername(data.username)
-          if (data?.bio) setBio(data.bio)
-          if (data?.avatar_url) setAvatarUrl(data.avatar_url)
-          setUsernameCooldown(cooldownLabel(data?.username_changed_at ?? null))
-          setAvatarCooldown(cooldownLabel(data?.avatar_changed_at ?? null))
-          setInitializing(false)
-        })
+      async function loadProfile(userId: string) {
+        let { data } = await supabase
+          .from('users')
+          .select('username, bio, avatar_url, username_changed_at, avatar_changed_at, favorite_team:teams(id, name, logo_url)')
+          .eq('id', userId)
+          .single()
+        if (!data) {
+          // favorite_team_id column may not exist yet (migration not run)
+          const fallback = await supabase
+            .from('users')
+            .select('username, bio, avatar_url, username_changed_at, avatar_changed_at')
+            .eq('id', userId)
+            .single()
+          data = fallback.data as typeof data
+        }
+        type ProfileRow = {
+          username?: string; bio?: string; avatar_url?: string
+          username_changed_at?: string | null; avatar_changed_at?: string | null
+          favorite_team?: PickedTeam | null
+        }
+        const profile = data as ProfileRow | null
+        if (profile?.username) setUsername(profile.username)
+        if (profile?.bio) setBio(profile.bio)
+        if (profile?.avatar_url) setAvatarUrl(profile.avatar_url)
+        if (profile?.favorite_team) setFavoriteTeam(profile.favorite_team)
+        setUsernameCooldown(cooldownLabel(profile?.username_changed_at ?? null))
+        setAvatarCooldown(cooldownLabel(profile?.avatar_changed_at ?? null))
+        setInitializing(false)
+      }
+      loadProfile(session.user.id)
     })
   }, [supabase, router])
 
@@ -105,7 +124,7 @@ export default function SettingsPage() {
       finalAvatarUrl = uploadJson.url
     }
 
-    const body: Record<string, any> = { username, bio }
+    const body: Record<string, any> = { username, bio, favorite_team_id: favoriteTeam?.id ?? null }
     if (finalAvatarUrl !== undefined) body.avatar_url = finalAvatarUrl
 
     const res = await fetch('/api/update-profile', {
@@ -267,6 +286,15 @@ export default function SettingsPage() {
               />
               <div style={{ fontSize: '11px', color: usernameCooldown ? '#c8782a' : '#525050', marginTop: '5px' }}>
                 {usernameCooldown ?? 'Letters, numbers and underscores only'}
+              </div>
+            </div>
+
+            {/* Favorite team */}
+            <div style={{ marginBottom: '24px' }}>
+              <label style={labelStyle}>Favorite team</label>
+              <TeamPicker value={favoriteTeam} onChange={t => { setFavoriteTeam(t); setSuccess(false) }} />
+              <div style={{ fontSize: '11px', color: '#525050', marginTop: '5px' }}>
+                Your team&apos;s matches get their own section on your home page
               </div>
             </div>
 

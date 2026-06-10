@@ -2,6 +2,7 @@
 import { createBrowserClient } from '@supabase/ssr'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import TeamPicker, { PickedTeam } from '@/components/TeamPicker'
 
 const inputStyle: React.CSSProperties = {
   width: '100%',
@@ -33,6 +34,7 @@ export default function SetupProfilePage() {
   ))
   const [username, setUsername] = useState('')
   const [bio, setBio] = useState('')
+  const [favoriteTeam, setFavoriteTeam] = useState<PickedTeam | null>(null)
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null)
   const [avatarFile, setAvatarFile] = useState<File | null>(null)
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null)
@@ -92,7 +94,7 @@ export default function SetupProfilePage() {
     const res = await fetch('/api/update-profile', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, bio, avatar_url: finalAvatarUrl }),
+      body: JSON.stringify({ username, bio, avatar_url: finalAvatarUrl, favorite_team_id: favoriteTeam?.id ?? null }),
     })
     const json = await res.json()
 
@@ -203,6 +205,12 @@ export default function SetupProfilePage() {
               <div style={{ fontSize: '11px', color: '#525050', marginTop: '5px' }}>
                 Letters, numbers and underscores only
               </div>
+            </div>
+
+            {/* Favorite team */}
+            <div style={{ marginBottom: '24px' }}>
+              <label style={labelStyle}>Favorite team <span style={{ fontWeight: 400, textTransform: 'none', color: '#525050' }}>(optional)</span></label>
+              <TeamPicker value={favoriteTeam} onChange={setFavoriteTeam} />
             </div>
 
             {/* Bio */}

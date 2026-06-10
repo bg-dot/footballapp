@@ -262,4 +262,9 @@ a:hover .featured-card {
   .match-actions-row {
     flex-wrap: wrap;
   }
+
+  /* Prediction game two-column -> single column */
+  .game-grid {
+    grid-template-columns: 1fr !important;
+  }
 }

@@ -14,16 +14,28 @@ async function getMembers(page: number) {
 
   if (!members) return { members: [], total: 0 }
 
-  // Get log counts per user
+  // Log counts come pre-aggregated from the user_log_counts view
+  // (scripts/migrate-hardening.sql) instead of fetching every log row
   const userIds = members.map(m => m.id)
-  const { data: logCounts } = await supabase
-    .from('user_match_logs')
-    .select('user_id')
+  const { data: logCounts, error } = await supabase
+    .from('user_log_counts')
+    .select('user_id, log_count')
     .in('user_id', userIds)
 
   const countMap: Record<string, number> = {}
-  for (const row of logCounts ?? []) {
-    countMap[row.user_id] = (countMap[row.user_id] ?? 0) + 1
+  if (!error) {
+    for (const row of logCounts ?? []) {
+      countMap[row.user_id] = row.log_count
+    }
+  } else {
+    // Fallback for databases where the migration hasn't been run yet
+    const { data: rows } = await supabase
+      .from('user_match_logs')
+      .select('user_id')
+      .in('user_id', userIds)
+    for (const row of rows ?? []) {
+      countMap[row.user_id] = (countMap[row.user_id] ?? 0) + 1
+    }
   }
 
   return {

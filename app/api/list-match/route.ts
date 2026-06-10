@@ -15,6 +15,9 @@ export async function POST(request: Request) {
   if (!list_id || !match_id) {
     return NextResponse.json({ error: 'list_id and match_id required' }, { status: 400 })
   }
+  if (note && (typeof note !== 'string' || note.length > 500)) {
+    return NextResponse.json({ error: 'Note must be at most 500 characters' }, { status: 400 })
+  }
 
   // Verify the list belongs to this user
   const { data: list } = await supabase

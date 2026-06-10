@@ -18,16 +18,28 @@ async function getPublicLists(page: number) {
 
   if (!lists) return { lists: [], total: 0 }
 
-  // Get match counts per list
+  // Match counts come pre-aggregated from the list_match_counts view
+  // (scripts/migrate-hardening.sql) instead of fetching every entry row
   const listIds = lists.map(l => l.id)
-  const { data: matchRows } = await supabase
-    .from('user_list_matches')
-    .select('list_id')
+  const { data: matchCounts, error } = await supabase
+    .from('list_match_counts')
+    .select('list_id, match_count')
     .in('list_id', listIds)
 
   const countMap: Record<string, number> = {}
-  for (const row of matchRows ?? []) {
-    countMap[row.list_id] = (countMap[row.list_id] ?? 0) + 1
+  if (!error) {
+    for (const row of matchCounts ?? []) {
+      countMap[row.list_id] = row.match_count
+    }
+  } else {
+    // Fallback for databases where the migration hasn't been run yet
+    const { data: rows } = await supabase
+      .from('user_list_matches')
+      .select('list_id')
+      .in('list_id', listIds)
+    for (const row of rows ?? []) {
+      countMap[row.list_id] = (countMap[row.list_id] ?? 0) + 1
+    }
   }
 
   return {

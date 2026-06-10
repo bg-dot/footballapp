@@ -2,6 +2,7 @@ import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/sup
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import MatchActions, { SidebarLogButton } from '@/components/MatchActions'
+import { matchBlurb } from '@/lib/match-blurb'
 
 // Team keyword → stadium photo (checked against home team first, then away)
 const TEAM_PHOTOS: Record<string, string> = {
@@ -124,17 +125,47 @@ async function getComments(matchId: string) {
     .is('parent_id', null)
     .order('created_at', { ascending: false })
     .limit(20)
-  return data as any[] || []
+  const comments = (data as any[]) || []
+  if (comments.length === 0) return comments
+
+  // Attach replies to their parents (oldest first, like a thread)
+  const { data: replies } = await supabase
+    .from('comments')
+    .select(`
+      id, body, created_at, likes_count, parent_id,
+      user:users(id, username, avatar_url)
+    `)
+    .in('parent_id', comments.map(c => c.id))
+    .order('created_at', { ascending: true })
+  const byParent: Record<string, any[]> = {}
+  for (const r of replies ?? []) {
+    (byParent[r.parent_id] ??= []).push(r)
+  }
+  return comments.map(c => ({ ...c, replies: byParent[c.id] ?? [] }))
+}
+
+async function getLikedCommentIds(matchId: string, userId: string | null): Promise<string[]> {
+  if (!userId) return []
+  const supabase = createSupabaseAdminClient()
+  const { data } = await supabase
+    .from('comment_likes')
+    .select('comment_id, comment:comments!inner(match_id)')
+    .eq('user_id', userId)
+    .eq('comment.match_id', matchId)
+  return (data ?? []).map((r: any) => r.comment_id)
 }
 
 async function getPrediction(matchId: string) {
   const supabase = createSupabaseAdminClient()
   const { data } = await supabase
     .from('match_predictions')
-    .select('home_win_prob, draw_prob, away_win_prob, model_accuracy')
+    .select('*')
     .eq('match_id', matchId)
     .single()
-  return data as { home_win_prob: number; draw_prob: number; away_win_prob: number; model_accuracy: number } | null
+  return data as {
+    home_win_prob: number; draw_prob: number; away_win_prob: number; model_accuracy: number
+    likely_home_score?: number | null; likely_away_score?: number | null; score_prob?: number | null
+  } | null
 }
 
 async function getWatchCount(matchId: string) {
@@ -158,12 +189,28 @@ async function getLikeCount(matchId: string) {
 
 async function getRatingDistribution(matchId: string) {
   const supabase = createSupabaseAdminClient()
-  const { data } = await supabase
+  const dist: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }
+
+  // Pre-aggregated view (scripts/migrate-hardening.sql) — constant cost no
+  // matter how many ratings a match has
+  const { data, error } = await supabase
+    .from('match_rating_distribution')
+    .select('stars, total')
+    .eq('match_id', matchId)
+
+  if (!error) {
+    for (const row of data ?? []) {
+      if (row.stars >= 1 && row.stars <= 5) dist[row.stars] = row.total
+    }
+    return dist
+  }
+
+  // Fallback for databases where the migration hasn't been run yet
+  const { data: rows } = await supabase
     .from('user_match_ratings')
     .select('rating')
     .eq('match_id', matchId)
-  const dist: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }
-  for (const r of data ?? []) {
+  for (const r of rows ?? []) {
     const star = Math.round(r.rating / 2)
     if (star >= 1 && star <= 5) dist[star]++
   }
@@ -243,6 +290,7 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
     getUserInteraction(match.id),
     getPrediction(match.id),
   ])
+  const likedCommentIds = await getLikedCommentIds(match.id, userInteraction.session?.user.id ?? null)
 
   const isLive = match.status === 'live' || match.status === 'halftime'
   const isFinished = match.status === 'finished'
@@ -402,6 +450,18 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
             </div>
           </div>
 
+          {/* Auto-generated one-line summary */}
+          <div style={{
+            marginTop: '22px',
+            textAlign: 'center',
+            fontSize: '14px',
+            fontStyle: 'italic',
+            color: '#a09888',
+            textShadow: '0 1px 6px rgba(0,0,0,0.8)',
+          }}>
+            {matchBlurb(match, prediction)}
+          </div>
+
         </div>
       </div>
 
@@ -526,6 +586,7 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
               initialWatchlisted={userInteraction.watchlisted}
               initialLiked={userInteraction.liked}
               initialComments={comments}
+              initialLikedCommentIds={likedCommentIds}
             />
           </div>
 
@@ -570,6 +631,26 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
                         </div>
                       ))}
                     </div>
+                    {prediction.likely_home_score != null && prediction.likely_away_score != null && (
+                      <div style={{
+                        marginTop: '12px',
+                        paddingTop: '10px',
+                        borderTop: '1px solid #242424',
+                        textAlign: 'center',
+                      }}>
+                        <div style={{ fontSize: '10px', color: '#5a5858', textTransform: 'uppercase', letterSpacing: '0.1em', fontWeight: 700, marginBottom: '4px' }}>
+                          Most likely score
+                        </div>
+                        <span style={{ fontFamily: 'Georgia, serif', fontSize: '20px', fontWeight: 700, color: '#ddd8cc' }}>
+                          {prediction.likely_home_score} – {prediction.likely_away_score}
+                        </span>
+                        {prediction.score_prob != null && (
+                          <span style={{ fontSize: '11px', color: '#525050', marginLeft: '8px' }}>
+                            {Math.round(prediction.score_prob * 100)}% chance
+                          </span>
+                        )}
+                      </div>
+                    )}
                     {isFinished && (
                       <div style={{ fontSize: '11px', color: '#525050', marginTop: '10px', fontStyle: 'italic' }}>
                         Pre-match prediction

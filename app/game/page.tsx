@@ -1,0 +1,218 @@
+import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/supabase-server'
+import Link from 'next/link'
+import PredictionForm, { GameMatch } from './PredictionForm'
+
+export const dynamic = 'force-dynamic'
+
+type DbRow = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
+
+type LeaderRow = {
+  username: string | null
+  avatar_url: string | null
+  points: number
+  predictions: number
+  exact_hits: number
+  isModel?: boolean
+  isYou?: boolean
+}
+
+function weekStartISO(d = new Date()): string {
+  // Monday-based week start, matching Postgres date_trunc('week', ...)
+  const date = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()))
+  const day = date.getUTCDay() || 7
+  date.setUTCDate(date.getUTCDate() - day + 1)
+  return date.toISOString().slice(0, 10)
+}
+
+async function getUpcoming(userId: string | null): Promise<GameMatch[]> {
+  const supabase = createSupabaseAdminClient()
+  const now = new Date()
+  const inSevenDays = new Date(now.getTime() + 7 * 86400000)
+
+  const { data: matches } = await supabase
+    .from('matches')
+    .select(`
+      id, kickoff_at,
+      home_team:teams!matches_home_team_id_fkey(name),
+      away_team:teams!matches_away_team_id_fkey(name),
+      season:seasons(competition:competitions(name))
+    `)
+    .eq('status', 'scheduled')
+    .gte('kickoff_at', now.toISOString())
+    .lte('kickoff_at', inSevenDays.toISOString())
+    .order('kickoff_at', { ascending: true })
+    .limit(20)
+
+  const rows = (matches ?? []) as DbRow[]
+  const myPicks: Record<string, { home_score: number; away_score: number }> = {}
+  if (userId && rows.length > 0) {
+    const { data: picks } = await supabase
+      .from('user_predictions')
+      .select('match_id, home_score, away_score')
+      .eq('user_id', userId)
+      .in('match_id', rows.map(m => m.id))
+    for (const p of picks ?? []) myPicks[p.match_id] = p
+  }
+
+  return rows.map(m => ({
+    id: m.id,
+    kickoff_at: m.kickoff_at,
+    home: m.home_team?.name ?? '—',
+    away: m.away_team?.name ?? '—',
+    competition: m.season?.competition?.name ?? null,
+    myHome: myPicks[m.id]?.home_score ?? null,
+    myAway: myPicks[m.id]?.away_score ?? null,
+  }))
+}
+
+async function getLeaderboard(weekStart: string, userId: string | null): Promise<LeaderRow[]> {
+  const supabase = createSupabaseAdminClient()
+
+  const [usersRes, modelRes] = await Promise.all([
+    supabase
+      .from('weekly_leaderboard')
+      .select('user_id, points, predictions, exact_hits')
+      .eq('week_start', weekStart)
+      .order('points', { ascending: false })
+      .limit(50),
+    supabase
+      .from('model_weekly_points')
+      .select('points, predictions')
+      .eq('week_start', weekStart)
+      .maybeSingle(),
+  ])
+
+  const rows = (usersRes.data ?? []) as DbRow[]
+  const userIds = rows.map(r => r.user_id)
+  const profiles: Record<string, { username: string; avatar_url: string | null }> = {}
+  if (userIds.length > 0) {
+    const { data: users } = await supabase
+      .from('users')
+      .select('id, username, avatar_url')
+      .in('id', userIds)
+    for (const u of users ?? []) profiles[u.id] = u
+  }
+
+  const board: LeaderRow[] = rows
+    .filter(r => profiles[r.user_id])
+    .map(r => ({
+      username: profiles[r.user_id].username,
+      avatar_url: profiles[r.user_id].avatar_url,
+      points: r.points,
+      predictions: r.predictions,
+      exact_hits: r.exact_hits,
+      isYou: r.user_id === userId,
+    }))
+
+  if (modelRes.data) {
+    board.push({
+      username: 'Footlog AI',
+      avatar_url: null,
+      points: modelRes.data.points,
+      predictions: modelRes.data.predictions,
+      exact_hits: 0,
+      isModel: true,
+    })
+  }
+
+  return board.sort((a, b) => b.points - a.points).slice(0, 20)
+}
+
+async function getGameData(userId: string | null) {
+  const thisWeek = weekStartISO()
+  const lastWeek = weekStartISO(new Date(Date.now() - 7 * 86400000))
+  const [upcoming, board, lastBoard] = await Promise.all([
+    getUpcoming(userId),
+    getLeaderboard(thisWeek, userId),
+    getLeaderboard(lastWeek, userId),
+  ])
+  return { upcoming, board, lastBoard }
+}
+
+export default async function GamePage() {
+  const authClient = await createSupabaseServerClient()
+  const { data: { session } } = await authClient.auth.getSession()
+  const userId = session?.user.id ?? null
+
+  const { upcoming, board, lastBoard } = await getGameData(userId)
+
+  // Current week often has no finished matches yet, so fall back to last week
+  const showLast = board.filter(r => !r.isModel).length === 0 && lastBoard.length > 0
+  const activeBoard = showLast ? lastBoard : board
+
+  return (
+    <div className="container" style={{ padding: '48px 20px' }}>
+      <h1 style={{ fontFamily: 'Georgia, serif', fontSize: '28px', fontWeight: 700, color: '#eee8dc', marginBottom: '8px' }}>
+        Beat the Model
+      </h1>
+      <p style={{ fontSize: '14px', color: '#8a8278', marginBottom: '32px', maxWidth: '640px' }}>
+        Call the exact score before kickoff. Exact score earns 5 points, correct result earns 3.
+        Rankings reset every Monday, and our AI plays too. Think you can beat it?
+      </p>
+
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 320px', gap: '40px' }} className="game-grid">
+        <div>
+          <h2 style={{ fontSize: '13px', fontWeight: 700, color: '#ddd8cc', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '14px' }}>
+            This week&apos;s matches
+          </h2>
+          <PredictionForm matches={upcoming} isLoggedIn={!!session} />
+        </div>
+
+        <div>
+          <h2 style={{ fontSize: '13px', fontWeight: 700, color: '#ddd8cc', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '14px' }}>
+            {showLast ? "Last week's table" : 'Weekly table'}
+          </h2>
+          {activeBoard.length === 0 ? (
+            <div style={{
+              background: '#1e1e1e', border: '1px solid #2e2e2e', borderRadius: '6px',
+              padding: '20px', color: '#8a8278', fontSize: '13px',
+            }}>
+              No settled predictions yet this week. Make your picks and check back after the matches finish.
+            </div>
+          ) : (
+            <div style={{ background: '#1e1e1e', border: '1px solid #2e2e2e', borderRadius: '6px', overflow: 'hidden' }}>
+              {activeBoard.map((row, i) => (
+                <div
+                  key={`${row.username}-${i}`}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '10px',
+                    padding: '10px 14px',
+                    borderBottom: '1px solid #282828',
+                    background: row.isYou ? 'rgba(200,120,42,0.08)' : row.isModel ? 'rgba(79,191,191,0.06)' : 'transparent',
+                  }}
+                >
+                  <span style={{ width: '20px', fontSize: '12px', color: i < 3 ? '#c8a040' : '#525050', fontWeight: 700 }}>
+                    {i + 1}
+                  </span>
+                  {row.isModel ? (
+                    <span style={{ fontSize: '13px', fontWeight: 700, color: '#4fbfbf', flex: 1 }}>
+                      🤖 {row.username}
+                    </span>
+                  ) : (
+                    <Link
+                      href={`/members/${row.username}`}
+                      style={{ fontSize: '13px', fontWeight: 600, color: row.isYou ? '#c8782a' : '#c8946a', flex: 1 }}
+                    >
+                      {row.username}{row.isYou ? ' (you)' : ''}
+                    </Link>
+                  )}
+                  <span style={{ fontSize: '11px', color: '#525050' }}>
+                    {row.predictions} picks{row.exact_hits > 0 ? ` · ${row.exact_hits} exact` : ''}
+                  </span>
+                  <span style={{ fontSize: '14px', fontWeight: 700, color: '#ddd8cc', minWidth: '32px', textAlign: 'right' }}>
+                    {row.points}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+          <p style={{ fontSize: '11px', color: '#525050', marginTop: '10px', lineHeight: 1.5 }}>
+            Exact score: 5 pts. Correct result: 3 pts. The table covers matches that kicked off this week.
+          </p>
+        </div>
+      </div>
+    </div>
+  )
+}
