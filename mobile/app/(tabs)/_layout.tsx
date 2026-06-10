@@ -2,6 +2,7 @@ import { Tabs } from 'expo-router'
 import { View, StyleSheet, ColorValue } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { useAuth } from '../../lib/auth'
+import NotificationBell from '../../components/NotificationBell'
 import Avatar from '../../components/Avatar'
 import { colors } from '../../constants/theme'
 
@@ -54,6 +55,7 @@ export default function TabsLayout() {
         name="index"
         options={{
           title: '90X',
+          headerRight: () => <NotificationBell />,
           tabBarIcon: ({ focused, color }) => (
             <TabIcon name="home" focused={focused} color={color} />
           ),

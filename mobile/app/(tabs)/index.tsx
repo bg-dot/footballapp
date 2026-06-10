@@ -120,6 +120,11 @@ export default function HomeScreen() {
           <Text style={styles.feedLinkArrow}>→</Text>
         </Pressable>
 
+        <Pressable style={styles.feedLink} onPress={() => router.push('/daily')}>
+          <Text style={styles.feedLinkText}>🗓 Daily score: guess how it ended</Text>
+          <Text style={styles.feedLinkArrow}>→</Text>
+        </Pressable>
+
         {teamName && teamMatches.length > 0 && (
           <>
             <SectionTitle>{teamName} · your team</SectionTitle>

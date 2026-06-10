@@ -153,6 +153,17 @@ export default async function GamePage() {
         Rankings reset every Monday, and our AI plays too. Think you can beat it?
       </p>
 
+      <Link href="/daily" style={{
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        background: '#1e1e1e', border: '1px solid #2e2e2e', borderRadius: '6px',
+        padding: '12px 18px', marginBottom: '28px', textDecoration: 'none',
+      }}>
+        <span style={{ fontSize: '14px', color: '#ddd8cc', fontWeight: 600 }}>
+          🗓 Daily score: one archive match a day, guess how it ended
+        </span>
+        <span style={{ fontSize: '13px', color: '#c8782a', fontWeight: 700 }}>Play →</span>
+      </Link>
+
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 320px', gap: '40px' }} className="game-grid">
         <div>
           <h2 style={{ fontSize: '13px', fontWeight: 700, color: '#ddd8cc', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '14px' }}>
