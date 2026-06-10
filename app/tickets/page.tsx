@@ -1,0 +1,105 @@
+import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/supabase-server'
+import Link from 'next/link'
+import { redirect } from 'next/navigation'
+import { getHeroPhoto } from '@/lib/hero-photo'
+import MatchTicket, { TicketData } from '@/components/MatchTicket'
+
+export const dynamic = 'force-dynamic'
+
+// Every match marked as "watched at the stadium" becomes a keepsake ticket
+async function getTickets(userId: string, username: string): Promise<TicketData[]> {
+  const supabase = createSupabaseAdminClient()
+  const { data } = await supabase
+    .from('user_match_logs')
+    .select(`
+      watched_at,
+      match:matches(
+        id, kickoff_at, venue, home_score, away_score,
+        home_team:teams!matches_home_team_id_fkey(name, logo_url),
+        away_team:teams!matches_away_team_id_fkey(name, logo_url),
+        season:seasons(competition:competitions(name, slug))
+      )
+    `)
+    .eq('user_id', userId)
+    .eq('attended', true)
+    .order('watched_at', { ascending: false })
+    .limit(50)
+
+  type LogMatch = {
+    id: string
+    kickoff_at: string
+    venue: string | null
+    home_team?: { name?: string; logo_url?: string | null } | null
+    away_team?: { name?: string; logo_url?: string | null } | null
+    season?: { competition?: { name?: string; slug?: string | null } | null } | null
+  }
+  type LogRow = { watched_at: string; match: LogMatch | null }
+  return ((data ?? []) as unknown as LogRow[])
+    .filter((r): r is LogRow & { match: LogMatch } => !!r.match)
+    .map(r => ({
+      matchId: r.match.id,
+      home: r.match.home_team?.name ?? 'Home',
+      away: r.match.away_team?.name ?? 'Away',
+      homeLogo: r.match.home_team?.logo_url ?? null,
+      awayLogo: r.match.away_team?.logo_url ?? null,
+      kickoffAt: r.match.kickoff_at,
+      venue: r.match.venue ?? null,
+      competition: r.match.season?.competition?.name ?? null,
+      photoUrl: getHeroPhoto(r.match),
+      username,
+    }))
+}
+
+export default async function TicketsPage() {
+  const authClient = await createSupabaseServerClient()
+  const { data: { session } } = await authClient.auth.getSession()
+  if (!session) redirect('/login?next=/tickets')
+
+  const admin = createSupabaseAdminClient()
+  const { data: user } = await admin
+    .from('users')
+    .select('username')
+    .eq('id', session.user.id)
+    .single()
+
+  const tickets = await getTickets(session.user.id, user?.username ?? 'fan')
+
+  return (
+    <div className="container" style={{ padding: '48px 20px', maxWidth: '860px' }}>
+      <h1 style={{ fontFamily: 'Georgia, serif', fontSize: '28px', fontWeight: 700, color: '#eee8dc', marginBottom: '8px' }}>
+        My tickets
+      </h1>
+      <p style={{ fontSize: '14px', color: '#8a8278', marginBottom: '32px' }}>
+        {tickets.length > 0
+          ? `${tickets.length} ${tickets.length === 1 ? 'match' : 'matches'} watched at the stadium. Every one of them is a keepsake.`
+          : 'Your stadium memories will live here.'}
+      </p>
+
+      {tickets.length === 0 ? (
+        <div style={{
+          background: '#1e1e1e', border: '1px solid #2e2e2e', borderRadius: '6px',
+          padding: '32px', textAlign: 'center', color: '#8a8278', fontSize: '14px',
+        }}>
+          No tickets yet. Open a match you saw live and tap the
+          <span style={{ color: '#c8a040' }}> 🏟️ At the stadium</span> button,
+          and the ticket will appear here.
+          <div style={{ marginTop: '14px' }}>
+            <Link href="/matches" style={{ color: '#c8782a', fontWeight: 600 }}>Browse matches →</Link>
+          </div>
+        </div>
+      ) : (
+        tickets.map(ticket => (
+          <div key={ticket.matchId} style={{ marginBottom: '8px' }}>
+            <Link
+              href={`/match/${ticket.matchId}`}
+              style={{ fontSize: '12px', color: '#8a8278', display: 'inline-block', marginBottom: '6px' }}
+            >
+              {ticket.home} vs {ticket.away} →
+            </Link>
+            <MatchTicket ticket={ticket} />
+          </div>
+        ))
+      )}
+    </div>
+  )
+}

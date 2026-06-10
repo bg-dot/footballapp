@@ -533,6 +533,9 @@ export default function MatchActions({
             >
               🎟 {ticketOpen ? 'Hide your ticket' : 'View your matchday ticket'}
             </button>
+            <Link href="/tickets" style={{ float: 'right', fontSize: '12px', color: '#8a8278' }}>
+              All my tickets →
+            </Link>
           </div>
         )}
       </div>
