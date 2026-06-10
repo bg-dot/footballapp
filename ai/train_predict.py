@@ -1,8 +1,13 @@
 """
 FootLog Match Predictor
 =======================
-Trains a Random Forest classifier on historical match results and saves
-win/draw/loss probability predictions for upcoming matches to Supabase.
+Trains win/draw/loss classifiers on historical match results and saves
+probability predictions for upcoming matches to Supabase.
+
+Two models are trained and compared on a temporal hold-out set
+(Random Forest vs. Histogram Gradient Boosting); the more accurate one wins.
+Features include rolling form, home/away splits, head-to-head record,
+Elo ratings (long-term team strength) and rest days.
 
 Usage (run from project root):
     pip install -r ai/requirements.txt
@@ -20,9 +25,9 @@ import requests
 import numpy as np
 import pandas as pd
 from dotenv import load_dotenv
-from sklearn.ensemble import RandomForestClassifier
+from sklearn.ensemble import RandomForestClassifier, HistGradientBoostingClassifier
 from sklearn.model_selection import train_test_split
-from sklearn.metrics import accuracy_score, classification_report
+from sklearn.metrics import accuracy_score, classification_report, log_loss
 import joblib
 
 warnings.filterwarnings("ignore")
@@ -122,10 +127,46 @@ FEATURE_COLS = [
     "away_away_pts",
     "h2h_home_pts", "h2h_draws", "h2h_away_pts",
     "pts_diff", "gf_diff", "ga_diff",
+    # long-form (10-match) momentum
+    "home_pts10", "away_pts10", "pts10_diff",
+    # Elo: long-term team strength that 5-match form can't see
+    "home_elo", "away_elo", "elo_diff", "elo_exp_home",
+    # fatigue
+    "home_rest_days", "away_rest_days",
 ]
 MIN_HISTORY = 3
 N_FORM = 5
+N_FORM_LONG = 10
 N_H2H  = 5
+
+# Elo parameters (standard football Elo: K=20, ~60 pts home advantage,
+# margin-of-victory multiplier as used by eloratings.net)
+ELO_START    = 1500.0
+ELO_K        = 20.0
+ELO_HOME_ADV = 60.0
+MAX_REST_DAYS = 30.0
+
+
+def elo_expected_home(home_elo: float, away_elo: float) -> float:
+    return 1.0 / (1.0 + 10 ** (-(home_elo + ELO_HOME_ADV - away_elo) / 400.0))
+
+
+def elo_update(elo: dict, home_id: str, away_id: str, home_score: int, away_score: int) -> None:
+    exp_home = elo_expected_home(elo.get(home_id, ELO_START), elo.get(away_id, ELO_START))
+    result = 1.0 if home_score > away_score else (0.5 if home_score == away_score else 0.0)
+    margin = abs(home_score - away_score)
+    mult = 1.0 if margin <= 1 else (1.5 if margin == 2 else (11.0 + margin) / 8.0)
+    delta = ELO_K * mult * (result - exp_home)
+    elo[home_id] = elo.get(home_id, ELO_START) + delta
+    elo[away_id] = elo.get(away_id, ELO_START) - delta
+
+
+def rest_days(history: list, kickoff) -> float:
+    past = [m for m in history if m["kickoff_at"] < kickoff]
+    if not past:
+        return MAX_REST_DAYS
+    days = (kickoff - past[-1]["kickoff_at"]).total_seconds() / 86400.0
+    return float(min(max(days, 0.0), MAX_REST_DAYS))
 
 
 def step(n: int, msg: str) -> None:
@@ -175,10 +216,11 @@ def get_last(history: list, before_dt, n: int, home_only=False, away_only=False)
     ][-n:]
 
 
-def build_row(home_hist, away_hist, kickoff, home_id, away_id) -> dict | None:
+def build_row(home_hist, away_hist, kickoff, home_id, away_id, elo,
+              min_history: int = MIN_HISTORY) -> dict | None:
     ho = get_last(home_hist, kickoff, N_FORM)
     ao = get_last(away_hist, kickoff, N_FORM)
-    if len(ho) < MIN_HISTORY or len(ao) < MIN_HISTORY:
+    if len(ho) < min_history or len(ao) < min_history:
         return None
     hh = get_last(home_hist, kickoff, N_FORM, home_only=True)
     aa = get_last(away_hist, kickoff, N_FORM, away_only=True)
@@ -186,12 +228,25 @@ def build_row(home_hist, away_hist, kickoff, home_id, away_id) -> dict | None:
     hfh = form_features(hh) if hh else hf
     afa = form_features(aa) if aa else af
     h2h = h2h_features(home_hist, away_id, kickoff)
+
+    hf10 = form_features(get_last(home_hist, kickoff, N_FORM_LONG))
+    af10 = form_features(get_last(away_hist, kickoff, N_FORM_LONG))
+
+    home_elo = elo.get(home_id, ELO_START)
+    away_elo = elo.get(away_id, ELO_START)
+
     return {
         "home_pts": hf["pts"], "home_gf": hf["gf"], "home_ga": hf["ga"], "home_win_rate": hf["win_rate"],
         "away_pts": af["pts"], "away_gf": af["gf"], "away_ga": af["ga"], "away_win_rate": af["win_rate"],
         "home_home_pts": hfh["pts"], "away_away_pts": afa["pts"],
         "h2h_home_pts": h2h["h2h_home_pts"], "h2h_draws": h2h["h2h_draws"], "h2h_away_pts": h2h["h2h_away_pts"],
         "pts_diff": hf["pts"] - af["pts"], "gf_diff": hf["gf"] - af["gf"], "ga_diff": hf["ga"] - af["ga"],
+        "home_pts10": hf10["pts"], "away_pts10": af10["pts"], "pts10_diff": hf10["pts"] - af10["pts"],
+        "home_elo": home_elo, "away_elo": away_elo,
+        "elo_diff": home_elo + ELO_HOME_ADV - away_elo,
+        "elo_exp_home": elo_expected_home(home_elo, away_elo),
+        "home_rest_days": rest_days(home_hist, kickoff),
+        "away_rest_days": rest_days(away_hist, kickoff),
     }
 
 
@@ -225,9 +280,10 @@ def main() -> None:
     df = df.sort_values("kickoff_at").reset_index(drop=True)
 
     # ── Step 2: Feature engineering ───────────────────────────
-    step(2, "Engineering features (chronological form + H2H)...")
+    step(2, "Engineering features (chronological form + H2H + Elo + rest)...")
 
     team_history: dict[str, list] = {}
+    elo: dict[str, float] = {}
     features_list: list[dict] = []
     skipped = 0
 
@@ -236,7 +292,7 @@ def main() -> None:
         hh = team_history.get(home_id, [])
         ah = team_history.get(away_id, [])
 
-        feats = build_row(hh, ah, kickoff, home_id, away_id)
+        feats = build_row(hh, ah, kickoff, home_id, away_id, elo)
         if feats is None:
             skipped += 1
         else:
@@ -254,6 +310,7 @@ def main() -> None:
             "kickoff_at": kickoff, "goals_for": int(row["away_score"]),
             "goals_against": int(row["home_score"]), "was_home": False, "opponent_id": home_id,
         })
+        elo_update(elo, home_id, away_id, int(row["home_score"]), int(row["away_score"]))
 
     feat_df = pd.DataFrame(features_list).sort_values("kickoff_at").reset_index(drop=True)
     print(f"  → {len(feat_df):,} usable matches  (skipped {skipped:,} with < {MIN_HISTORY} prior games per team)")
@@ -261,7 +318,7 @@ def main() -> None:
     # ── Step 3: Train ─────────────────────────────────────────
     # Temporal split: train on oldest 80%, test on newest 20%.
     # This ensures the model never sees future matches when predicting past ones.
-    step(3, "Training Random Forest classifier (temporal split)...")
+    step(3, "Training candidate models (temporal split)...")
 
     split_idx = int(len(feat_df) * 0.80)
     train_df  = feat_df.iloc[:split_idx]
@@ -274,27 +331,50 @@ def main() -> None:
     print(f"  → Train: {len(X_train):,} matches (up to {train_df['kickoff_at'].iloc[-1].strftime('%Y-%m-%d')})")
     print(f"  → Test : {len(X_test):,}  matches (from {cutoff_date} onwards — genuine out-of-sample)")
 
-    model = RandomForestClassifier(
-        n_estimators=300, max_depth=10, min_samples_leaf=15,
-        class_weight="balanced", random_state=42, n_jobs=-1,
-    )
-
     # Weight recent matches more heavily so the model doesn't treat a 2015
     # match the same as a 2024 one. Each match's weight grows linearly with
     # its position in the sorted (oldest→newest) training set.
     train_weights = np.linspace(0.5, 1.0, len(X_train))
-    model.fit(X_train, y_train, sample_weight=train_weights)
+
+    candidates = {
+        "Random Forest": RandomForestClassifier(
+            n_estimators=300, max_depth=10, min_samples_leaf=15,
+            class_weight="balanced", random_state=42, n_jobs=-1,
+        ),
+        "Hist Gradient Boosting": HistGradientBoostingClassifier(
+            max_iter=500, learning_rate=0.06, max_leaf_nodes=31,
+            min_samples_leaf=30, l2_regularization=1.0,
+            early_stopping=True, validation_fraction=0.15, random_state=42,
+        ),
+    }
+
+    results: dict[str, dict] = {}
+    for name, candidate in candidates.items():
+        candidate.fit(X_train, y_train, sample_weight=train_weights)
+        proba = candidate.predict_proba(X_test)
+        pred  = candidate.classes_[np.argmax(proba, axis=1)]
+        results[name] = {
+            "model":    candidate,
+            "accuracy": accuracy_score(y_test, pred),
+            "log_loss": log_loss(y_test, proba, labels=list(candidate.classes_)),
+            "pred":     pred,
+        }
+        print(f"  → {name:<24} accuracy {results[name]['accuracy'] * 100:5.2f}%   log-loss {results[name]['log_loss']:.4f}")
+
+    # Pick the winner: highest accuracy, log-loss breaks ties
+    best_name = max(results, key=lambda n: (results[n]["accuracy"], -results[n]["log_loss"]))
+    model  = results[best_name]["model"]
+    acc    = results[best_name]["accuracy"]
+    y_pred = results[best_name]["pred"]
 
     # ── Step 4: Evaluate ──────────────────────────────────────
-    step(4, "Evaluating model on held-out test set...")
+    step(4, f"Evaluating best model ({best_name}) on held-out test set...")
     sep()
 
-    y_pred = model.predict(X_test)
-    acc = accuracy_score(y_test, y_pred)
     err = 1.0 - acc
-
     print(f"  Test Accuracy : {acc * 100:.2f}%")
     print(f"  Test Error    : {err * 100:.2f}%")
+    print(f"  Log Loss      : {results[best_name]['log_loss']:.4f}")
     sep()
     print("  Classification Report:")
     report = classification_report(y_test, y_pred, labels=["H", "D", "A"],
@@ -344,30 +424,15 @@ def main() -> None:
         home_id, away_id = match["home_team_id"], match["away_team_id"]
         kickoff = pd.to_datetime(match["kickoff_at"], utc=True)
 
-        hh = team_history.get(home_id, [])
-        ah = team_history.get(away_id, [])
-        ho = get_last(hh, kickoff, N_FORM)
-        ao = get_last(ah, kickoff, N_FORM)
-
-        if not ho or not ao:
+        feats = build_row(
+            team_history.get(home_id, []), team_history.get(away_id, []),
+            kickoff, home_id, away_id, elo, min_history=1,
+        )
+        if feats is None:
             skipped += 1
             continue
 
-        hfh  = get_last(hh, kickoff, N_FORM, home_only=True)
-        afa  = get_last(ah, kickoff, N_FORM, away_only=True)
-        hf   = form_features(ho);  af   = form_features(ao)
-        hfhf = form_features(hfh) if hfh else hf
-        afaf = form_features(afa) if afa else af
-        h2h  = h2h_features(hh, away_id, kickoff)
-
-        x = np.array([[
-            hf["pts"], hf["gf"], hf["ga"], hf["win_rate"],
-            af["pts"], af["gf"], af["ga"], af["win_rate"],
-            hfhf["pts"], afaf["pts"],
-            h2h["h2h_home_pts"], h2h["h2h_draws"], h2h["h2h_away_pts"],
-            hf["pts"] - af["pts"], hf["gf"] - af["gf"], hf["ga"] - af["ga"],
-        ]])
-
+        x = np.array([[feats[col] for col in FEATURE_COLS]])
         proba    = model.predict_proba(x)[0]
         prob_map = dict(zip(model.classes_, proba))
         all_predictions.append({

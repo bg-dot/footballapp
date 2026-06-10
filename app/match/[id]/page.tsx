@@ -2,6 +2,7 @@ import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/sup
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import MatchActions, { SidebarLogButton } from '@/components/MatchActions'
+import { matchBlurb } from '@/lib/match-blurb'
 
 // Team keyword → stadium photo (checked against home team first, then away)
 const TEAM_PHOTOS: Record<string, string> = {
@@ -416,6 +417,18 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
                 {match.away_team?.name}
               </div>
             </div>
+          </div>
+
+          {/* Auto-generated one-line summary */}
+          <div style={{
+            marginTop: '22px',
+            textAlign: 'center',
+            fontSize: '14px',
+            fontStyle: 'italic',
+            color: '#a09888',
+            textShadow: '0 1px 6px rgba(0,0,0,0.8)',
+          }}>
+            {matchBlurb(match, prediction)}
           </div>
 
         </div>

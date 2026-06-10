@@ -12,6 +12,7 @@ import {
 import { Image } from 'expo-image'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { supabase, Match, Comment, Prediction, UserList, MATCH_CARD_SELECT } from '../../lib/supabase'
+import { matchBlurb } from '../../lib/match-blurb'
 import { useAuth } from '../../lib/auth'
 import Stars from '../../components/Stars'
 import Avatar from '../../components/Avatar'
@@ -252,6 +253,7 @@ export default function MatchScreen() {
               </View>
             </View>
             {match.venue ? <Text style={styles.venue}>{match.venue}</Text> : null}
+            <Text style={styles.blurb}>{matchBlurb(match, prediction)}</Text>
           </View>
 
           {/* Community stats */}
@@ -422,6 +424,13 @@ const styles = StyleSheet.create({
   vs: { color: colors.textSub, fontSize: 20 },
   statusTag: { color: colors.textSub, fontSize: 11, textAlign: 'center' },
   venue: { color: colors.textFaint, fontSize: 12, textAlign: 'center', marginTop: spacing.md },
+  blurb: {
+    color: colors.textSub,
+    fontSize: 13,
+    fontStyle: 'italic',
+    textAlign: 'center',
+    marginTop: spacing.md,
+  },
   statsRow: {
     flexDirection: 'row',
     justifyContent: 'space-around',

@@ -2,6 +2,7 @@ import { createSupabaseAdminClient } from '@/lib/supabase-server'
 import Link from 'next/link'
 import { unstable_cache } from 'next/cache'
 import { Suspense } from 'react'
+import { matchBlurb } from '@/lib/match-blurb'
 import type { CSSProperties } from 'react'
 import MatchFilters from './MatchFilters'
 import type { Competition } from './MatchFilters'
@@ -280,6 +281,16 @@ export default async function MatchesPage(props: {
                       {formatDate(match.kickoff_at)}
                     </div>
                   </div>
+                </div>
+                <div style={{
+                  textAlign: 'center',
+                  fontSize: '11px',
+                  fontStyle: 'italic',
+                  color: 'var(--text3)',
+                  marginTop: '4px',
+                  paddingBottom: '2px',
+                }}>
+                  {matchBlurb(match, match.prediction?.[0] ?? null)}
                 </div>
               </Link>
             ))

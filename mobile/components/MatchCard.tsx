@@ -2,6 +2,7 @@ import { View, Text, Pressable, StyleSheet } from 'react-native'
 import { Image } from 'expo-image'
 import { useRouter } from 'expo-router'
 import { Match } from '../lib/supabase'
+import { matchBlurb } from '../lib/match-blurb'
 import { formatDate, formatTime, statusLabel } from '../lib/format'
 import { colors, radius, spacing } from '../constants/theme'
 
@@ -60,6 +61,9 @@ export default function MatchCard({ match }: { match: Match }) {
         score={match.away_score}
         dim={homeWon}
       />
+      <Text style={styles.blurb} numberOfLines={1}>
+        {matchBlurb(match)}
+      </Text>
     </Pressable>
   )
 }
@@ -95,4 +99,5 @@ const styles = StyleSheet.create({
   logoPlaceholder: { backgroundColor: colors.cardAlt, borderRadius: 10 },
   teamName: { color: colors.text, fontSize: 15, flex: 1 },
   score: { color: colors.text, fontSize: 15, fontWeight: '700', minWidth: 18, textAlign: 'right' },
+  blurb: { color: colors.textFaint, fontSize: 11, fontStyle: 'italic', marginTop: 2 },
 })
