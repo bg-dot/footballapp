@@ -1,7 +1,7 @@
 import Image from "next/image"
-import Link from "next/link"
 import { unstable_cache } from 'next/cache'
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
+import HeroCta from './HeroCta'
 
 // Platform totals change slowly; cache for an hour
 const getPlatformStats = unstable_cache(fetchPlatformStats, ['platform-stats'], { revalidate: 3600 })
@@ -94,18 +94,7 @@ export default async function HeroSection() {
             write your take, build lists, predict scores against our AI and follow fans
             who watch the game like you do.
           </p>
-          <Link href="/signup" style={{
-            display: 'inline-block',
-            background: '#c8782a',
-            color: '#fff',
-            fontSize: '15px',
-            fontWeight: 600,
-            padding: '12px 28px',
-            borderRadius: '4px',
-            textDecoration: 'none',
-          }}>
-            Get started, it&apos;s free
-          </Link>
+          <HeroCta />
 
           {(stats.matches > 0 || stats.teams > 0) && (
             <div style={{ display: 'flex', gap: '32px', marginTop: '36px', flexWrap: 'wrap' }}>

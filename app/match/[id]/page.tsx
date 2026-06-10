@@ -591,6 +591,18 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
               initialAttended={userInteraction.attended}
               initialComments={comments}
               initialLikedCommentIds={likedCommentIds}
+              ticket={userInteraction.username ? {
+                matchId: match.id,
+                home: match.home_team?.name ?? 'Home',
+                away: match.away_team?.name ?? 'Away',
+                homeLogo: match.home_team?.logo_url ?? null,
+                awayLogo: match.away_team?.logo_url ?? null,
+                kickoffAt: match.kickoff_at,
+                venue: match.venue ?? null,
+                competition: match.season?.competition?.name ?? null,
+                photoUrl: heroPhoto,
+                username: userInteraction.username,
+              } : null}
             />
           </div>
 

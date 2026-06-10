@@ -2,7 +2,7 @@ import Link from 'next/link'
 
 export default function Footer() {
   return (
-    <footer className="w-full py-24" style={{ background: '#141414', borderTop: '1px solid #2e2e2e' }}>
+    <footer className="w-full" style={{ background: '#141414', borderTop: '1px solid #2e2e2e', marginTop: '64px', padding: '96px 0' }}>
       <div className="page-content">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-10 mb-16">
           <div>

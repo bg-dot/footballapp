@@ -56,6 +56,23 @@ export default function MatchScreen() {
   const [replyPosting, setReplyPosting] = useState(false)
   const shareCardRef = useRef<View>(null)
   const [sharing, setSharing] = useState(false)
+  const ticketRef = useRef<View>(null)
+  const [ticketOpen, setTicketOpen] = useState(false)
+  const [ticketSharing, setTicketSharing] = useState(false)
+
+  async function shareTicket() {
+    if (ticketSharing) return
+    setTicketSharing(true)
+    try {
+      const uri = await captureRef(ticketRef, { format: 'jpg', quality: 0.92 })
+      if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(uri, { mimeType: 'image/jpeg' })
+      }
+    } catch {
+      // share sheet dismissed or capture failed
+    }
+    setTicketSharing(false)
+  }
 
   // Captures the hidden share card view as an image and opens the share sheet
   async function shareMatch() {
@@ -445,6 +462,12 @@ export default function MatchScreen() {
             </Text>
           </Pressable>
 
+          {attended && (
+            <Pressable style={styles.ticketLink} onPress={() => setTicketOpen(true)}>
+              <Text style={styles.ticketLinkText}>🎟 View your matchday ticket</Text>
+            </Pressable>
+          )}
+
           <View style={styles.rateBox}>
             <Text style={styles.rateLabel}>{myStars > 0 ? 'Your rating' : 'Rate this match'}</Text>
             <Stars value={myStars} size={28} onRate={rate} />
@@ -615,6 +638,66 @@ export default function MatchScreen() {
         </View>
       </View>
 
+      {/* Digital matchday ticket */}
+      <Modal
+        visible={ticketOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setTicketOpen(false)}
+      >
+        <Pressable style={styles.ticketBackdrop} onPress={() => setTicketOpen(false)}>
+          <Pressable onPress={() => {}}>
+            <View ref={ticketRef} collapsable={false} style={styles.ticket}>
+              {/* left: stadium block */}
+              <View style={styles.ticketPhoto}>
+                <Text style={{ fontSize: 34 }}>🏟️</Text>
+                <Text style={styles.ticketPhotoText} numberOfLines={2}>
+                  {(match.venue ?? competition?.name ?? 'Matchday').toUpperCase()}
+                </Text>
+              </View>
+              {/* middle: white panel */}
+              <View style={styles.ticketPanel}>
+                <Text style={styles.ticketBrand}>90X · MATCHDAY TICKET</Text>
+                <View style={styles.ticketTeamsRow}>
+                  <View style={styles.ticketTeamCol}>
+                    {match.home_team?.logo_url ? (
+                      <Image source={{ uri: match.home_team.logo_url }} style={styles.ticketLogo} contentFit="contain" />
+                    ) : <View style={[styles.ticketLogo, styles.ticketLogoPh]} />}
+                    <Text style={styles.ticketTeamName} numberOfLines={1}>{match.home_team?.name}</Text>
+                  </View>
+                  <Text style={styles.ticketVs}>VS</Text>
+                  <View style={styles.ticketTeamCol}>
+                    {match.away_team?.logo_url ? (
+                      <Image source={{ uri: match.away_team.logo_url }} style={styles.ticketLogo} contentFit="contain" />
+                    ) : <View style={[styles.ticketLogo, styles.ticketLogoPh]} />}
+                    <Text style={styles.ticketTeamName} numberOfLines={1}>{match.away_team?.name}</Text>
+                  </View>
+                </View>
+                <Text style={styles.ticketHolderLabel}>TICKET HOLDER</Text>
+                <Text style={styles.ticketHolder}>@{profile?.username ?? 'fan'}</Text>
+                <Text style={styles.ticketDate}>
+                  {new Date(match.kickoff_at).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }).toUpperCase()}
+                  {'  ·  '}
+                  {new Date(match.kickoff_at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}
+                </Text>
+              </View>
+              {/* right: stub */}
+              <View style={styles.ticketStub}>
+                {[7, 4, 9, 3, 6, 8, 4, 10, 5, 7, 3, 8].map((h, i) => (
+                  <View key={i} style={{ width: 26, height: h / 2.5, backgroundColor: '#f5f2ea', marginBottom: 2 }} />
+                ))}
+                <Text style={styles.ticketStubBrand}>90X</Text>
+              </View>
+            </View>
+            <Pressable style={styles.ticketShareBtn} onPress={shareTicket} disabled={ticketSharing}>
+              <Text style={styles.ticketShareText}>
+                {ticketSharing ? 'Preparing...' : '⬇ Save / share as JPG'}
+              </Text>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
       <Modal
         visible={listPickerOpen}
         transparent
@@ -730,6 +813,73 @@ const styles = StyleSheet.create({
   },
   attendText: { color: colors.text, fontSize: 13, fontWeight: '600' },
   attendMark: { color: colors.textSub, fontSize: 16, fontWeight: '700' },
+  ticketLink: { alignItems: 'center', marginTop: spacing.sm },
+  ticketLinkText: { color: colors.gold, fontSize: 13, fontWeight: '600' },
+  ticketBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.75)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing.lg,
+  },
+  ticket: {
+    flexDirection: 'row',
+    width: '100%',
+    maxWidth: 380,
+    height: 190,
+    borderRadius: 12,
+    overflow: 'hidden',
+  },
+  ticketPhoto: {
+    width: 84,
+    backgroundColor: '#10151c',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    padding: 6,
+  },
+  ticketPhotoText: { color: colors.textSub, fontSize: 8, textAlign: 'center', letterSpacing: 0.5 },
+  ticketPanel: {
+    flex: 1,
+    backgroundColor: '#f5f2ea',
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+  },
+  ticketBrand: { color: colors.orange, fontSize: 9, fontWeight: '800', letterSpacing: 1 },
+  ticketTeamsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    marginTop: 10,
+  },
+  ticketTeamCol: { alignItems: 'center', gap: 4, flex: 1 },
+  ticketLogo: { width: 34, height: 34 },
+  ticketLogoPh: { backgroundColor: '#141414', borderRadius: 17 },
+  ticketTeamName: { color: '#141414', fontSize: 10, fontWeight: '800', textAlign: 'center' },
+  ticketVs: { color: '#8a8278', fontSize: 10, fontWeight: '800' },
+  ticketHolderLabel: { color: '#8a8278', fontSize: 8, fontWeight: '700', letterSpacing: 1, marginTop: 10 },
+  ticketHolder: { color: '#141414', fontSize: 14, fontWeight: '800' },
+  ticketDate: { color: '#141414', fontSize: 9, fontWeight: '600', marginTop: 8 },
+  ticketStub: {
+    width: 48,
+    backgroundColor: '#101010',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderLeftWidth: 1,
+    borderLeftColor: '#8a8278',
+    borderStyle: 'dashed',
+  },
+  ticketStubBrand: { color: colors.orange, fontSize: 10, fontWeight: '800', marginTop: 8 },
+  ticketShareBtn: {
+    backgroundColor: colors.orange,
+    borderRadius: radius.sm,
+    paddingVertical: 10,
+    alignItems: 'center',
+    marginTop: spacing.md,
+  },
+  ticketShareText: { color: '#1a1a1a', fontSize: 13, fontWeight: '700' },
   rateBox: {
     alignItems: 'center',
     gap: 8,
