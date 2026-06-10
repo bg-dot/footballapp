@@ -63,10 +63,11 @@ as EAS build secrets/env vars, since `.env` is not committed.
 
 ## Notes & limitations
 
-- Run `scripts/migrate-hardening.sql` and then `scripts/migrate-social.sql`
-  (repo root) once in the Supabase SQL editor — they add the RLS floor,
-  length limits, indexes, comment likes and the avatar storage policies the
-  mobile app relies on.
+- Run `scripts/migrate-hardening.sql`, `scripts/migrate-social.sql` and
+  `scripts/migrate-engagement.sql` (repo root) once each, in that order, in
+  the Supabase SQL editor — they add the RLS floor, length limits, indexes,
+  comment likes, avatar storage policies, the prediction game tables,
+  favorite teams and list likes.
 - **Reads require RLS read access** for the `anon`/`authenticated` roles on:
   `matches`, `teams`, `competitions`, `seasons`, `standings`, `users`,
   `comments`, `user_lists`, `user_list_matches`, `user_follows`,

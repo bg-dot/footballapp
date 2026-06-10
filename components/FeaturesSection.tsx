@@ -1,54 +1,90 @@
+import Link from 'next/link'
+
+// Every card links to the real feature it describes.
 const features = [
   {
     title: "Log every match you watch",
-    description: "Never lose track of a game again. Rate matches, add them to your diary, and build a personal record of your football journey.",
-    icon: "📊"
+    description: "Rate matches out of five stars, mark them as watched and build a diary of your football life. Your profile becomes your football identity.",
+    icon: "📊",
+    href: "/matches",
+    cta: "Browse matches",
   },
   {
-    title: "Show off your taste",
-    description: "Your profile is your football identity. Pin favourite matches, showcase your ratings, and let the community know what you're all about.",
-    icon: "⭐"
+    title: "Beat the Model",
+    description: "Call the exact score before kickoff and earn points for every correct pick. Rankings reset weekly, and our AI predictor plays in the same table. Most people can't beat it. Can you?",
+    icon: "🎯",
+    href: "/game",
+    cta: "Make your picks",
+  },
+  {
+    title: "AI match predictions",
+    description: "A model trained on thousands of results gives win probabilities and the most likely score for upcoming fixtures. It learns again every week as new results come in.",
+    icon: "🤖",
+    href: "/matches?status=scheduled",
+    cta: "See predictions",
+  },
+  {
+    title: "Follow fans, not just teams",
+    description: "Your activity feed shows what the people you follow are watching, rating and saying. The Discover tab surfaces the best reviews from the rest of the community.",
+    icon: "👥",
+    href: "/feed",
+    cta: "Open your feed",
   },
   {
     title: "Write reviews, spark debates",
-    description: "Drop your take on any match. Agree, disagree, or build on what others are saying. Every great game deserves a conversation.",
-    icon: "✍️"
+    description: "Drop your take on any match. Like the sharpest comments, reply to the wrong ones. Every great game deserves an argument.",
+    icon: "✍️",
+    href: "/feed?tab=discover",
+    cta: "Read popular reviews",
   },
   {
     title: "Build lists for everything",
-    description: "Best El Clásicos, greatest finals, most dramatic comebacks; curate lists around any theme and share them with the world.",
-    icon: "📝"
+    description: "Greatest finals, most dramatic comebacks, matches that broke your heart. Curate lists around any theme and share them with the world.",
+    icon: "📝",
+    href: "/lists",
+    cta: "Explore lists",
   },
-  {
-    title: "See what your friends are watching",
-    description: "Follow friends and fellow fans to stay up with the matches they're rating and the reviews they're writing. Football is better together.",
-    icon: "👥"
-  },
-  {
-    title: "Discover your watching habits",
-    description: "Which leagues do you watch most? How do your ratings compare? Explore your own stats and see how your football taste has evolved.",
-    icon: "📈"
-  }
 ]
 
 export default function FeaturesSection() {
   return (
-    <section className="w-full bg-[#14181c] section-gap">
+    <section id="features" className="w-full section-gap" style={{ background: '#161616' }}>
       <div className="page-content">
-        <h2 className="text-white text-xl font-bold text-center" style={{ fontFamily: 'Georgia, serif', marginBottom: '16px' }}>Everything a football fan needs</h2>
-        <p className="text-[#9ab] text-center" style={{ maxWidth: '700px', margin: '0 auto 4rem' }}>
-          90+ Archive is where football fans come together — to rate, review, debate, and share the matches that matter to them.
+        <h2 className="text-xl font-bold text-center" style={{ fontFamily: 'Georgia, serif', marginBottom: '16px', color: '#eee8dc' }}>
+          Everything a football fan needs
+        </h2>
+        <p className="text-center" style={{ maxWidth: '700px', margin: '0 auto 4rem', color: '#8a8278' }}>
+          90+ Archive is where football fans rate, review, predict and argue about the matches that matter to them.
         </p>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-14">
-          {features.map((feature, index) => (
-            <div key={index} className="space-y-4">
-              <div className="text-4xl">{feature.icon}</div>
-              <h3 className="text-white text-base font-semibold">{feature.title}</h3>
-              <p className="text-[#9ab] text-sm leading-relaxed">{feature.description}</p>
-            </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-10">
+          {features.map((feature) => (
+            <Link
+              key={feature.title}
+              href={feature.href}
+              style={{
+                display: 'block',
+                background: '#1e1e1e',
+                border: '1px solid #2e2e2e',
+                borderRadius: '6px',
+                padding: '22px',
+                textDecoration: 'none',
+                transition: 'border-color 0.15s',
+              }}
+            >
+              <div className="text-4xl" style={{ marginBottom: '14px' }}>{feature.icon}</div>
+              <h3 className="text-base font-semibold" style={{ color: '#eee8dc', marginBottom: '8px' }}>
+                {feature.title}
+              </h3>
+              <p className="text-sm leading-relaxed" style={{ color: '#8a8278', marginBottom: '14px' }}>
+                {feature.description}
+              </p>
+              <span style={{ fontSize: '13px', fontWeight: 600, color: '#c8782a' }}>
+                {feature.cta} →
+              </span>
+            </Link>
           ))}
         </div>
       </div>
     </section>
-  );
+  )
 }

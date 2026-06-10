@@ -1,4 +1,6 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
+import { captureRef } from 'react-native-view-shot'
+import * as Sharing from 'expo-sharing'
 import {
   ScrollView,
   View,
@@ -25,7 +27,7 @@ type MatchDetail = Match & { venue: string | null }
 
 export default function MatchScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
-  const { session } = useAuth()
+  const { session, profile } = useAuth()
   const router = useRouter()
 
   const [match, setMatch] = useState<MatchDetail | null>(null)
@@ -51,6 +53,23 @@ export default function MatchScreen() {
   const [replyingTo, setReplyingTo] = useState<string | null>(null)
   const [replyText, setReplyText] = useState('')
   const [replyPosting, setReplyPosting] = useState(false)
+  const shareCardRef = useRef<View>(null)
+  const [sharing, setSharing] = useState(false)
+
+  // Captures the hidden share card view as an image and opens the share sheet
+  async function shareMatch() {
+    if (sharing) return
+    setSharing(true)
+    try {
+      const uri = await captureRef(shareCardRef, { format: 'png', quality: 1 })
+      if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(uri, { mimeType: 'image/png' })
+      }
+    } catch {
+      // user dismissed the share sheet or capture failed; nothing to do
+    }
+    setSharing(false)
+  }
 
   async function load() {
     if (!id) return
@@ -393,6 +412,12 @@ export default function MatchScreen() {
             <Stars value={myStars} size={28} onRate={rate} />
           </View>
 
+          <Pressable style={styles.shareBtn} onPress={shareMatch} disabled={sharing}>
+            <Text style={styles.shareBtnText}>
+              {sharing ? 'Preparing card...' : '↗ Share this match'}
+            </Text>
+          </Pressable>
+
           {/* Prediction */}
           {prediction && (
             <>
@@ -527,6 +552,30 @@ export default function MatchScreen() {
           )}
         </ScrollView>
       </KeyboardAvoidingView>
+
+      {/* Hidden share card, rendered off-screen and captured as an image */}
+      <View style={styles.shareCardWrap} pointerEvents="none">
+        <View ref={shareCardRef} collapsable={false} style={styles.shareCard}>
+          <Text style={styles.shareComp}>
+            {competition?.name ?? 'Football'}{match.round ? ` · ${match.round}` : ''}
+          </Text>
+          <Text style={styles.shareTeams} numberOfLines={2}>
+            {match.home_team?.name}{'\n'}{match.away_team?.name}
+          </Text>
+          <Text style={styles.shareScore}>
+            {hasScore ? `${match.home_score} – ${match.away_score}` : 'vs'}
+          </Text>
+          {(myStars > 0 || avgRating) && (
+            <Text style={styles.shareStars}>
+              {'★'.repeat(Math.round(myStars > 0 ? myStars : Math.round(avgRating ?? 0) / 2))}
+              {'☆'.repeat(5 - Math.round(myStars > 0 ? myStars : Math.round(avgRating ?? 0) / 2))}
+              {myStars > 0 && profile ? `  by ${profile.username}` : ''}
+            </Text>
+          )}
+          <Text style={styles.shareBlurb} numberOfLines={2}>{matchBlurb(match, prediction)}</Text>
+          <Text style={styles.shareBrand}>90+ archive · footlog</Text>
+        </View>
+      </View>
 
       <Modal
         visible={listPickerOpen}
@@ -683,6 +732,33 @@ const styles = StyleSheet.create({
   likelyScoreLabel: { color: colors.textSub, fontSize: 10, textTransform: 'uppercase', letterSpacing: 0.5 },
   likelyScoreValue: { color: colors.text, fontSize: 18, fontWeight: '700' },
   likelyScoreProb: { color: colors.textFaint, fontSize: 12, fontWeight: '400' },
+  shareBtn: {
+    alignItems: 'center',
+    marginTop: spacing.sm,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+    borderRadius: radius.sm,
+    backgroundColor: colors.card,
+  },
+  shareBtnText: { color: colors.textSub, fontSize: 13, fontWeight: '600' },
+  shareCardWrap: { position: 'absolute', left: -9999, top: 0 },
+  shareCard: {
+    width: 360,
+    backgroundColor: colors.bg,
+    borderWidth: 2,
+    borderColor: colors.orange,
+    borderRadius: 16,
+    padding: 28,
+    alignItems: 'center',
+    gap: 12,
+  },
+  shareComp: { color: colors.textSub, fontSize: 12, textTransform: 'uppercase', letterSpacing: 1 },
+  shareTeams: { color: colors.text, fontSize: 22, fontWeight: '700', textAlign: 'center', lineHeight: 30 },
+  shareScore: { color: colors.orange, fontSize: 40, fontWeight: '800' },
+  shareStars: { color: colors.gold, fontSize: 18 },
+  shareBlurb: { color: colors.textSub, fontSize: 13, fontStyle: 'italic', textAlign: 'center' },
+  shareBrand: { color: colors.textFaint, fontSize: 11, letterSpacing: 1, marginTop: 6 },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
   modalSheet: {
     backgroundColor: colors.cardAlt,

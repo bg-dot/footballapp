@@ -22,6 +22,9 @@ export default function SettingsScreen() {
   const [bio, setBio] = useState('')
   const [usernameChangedAt, setUsernameChangedAt] = useState<string | null>(null)
   const [avatarChangedAt, setAvatarChangedAt] = useState<string | null>(null)
+  const [favTeam, setFavTeam] = useState<{ id: string; name: string } | null>(null)
+  const [teamQuery, setTeamQuery] = useState('')
+  const [teamResults, setTeamResults] = useState<{ id: string; name: string }[]>([])
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -32,20 +35,50 @@ export default function SettingsScreen() {
       router.replace('/login')
       return
     }
-    supabase
-      .from('users')
-      .select('username, bio, username_changed_at, avatar_changed_at')
-      .eq('id', session.user.id)
-      .maybeSingle()
-      .then(({ data }) => {
-        if (data) {
-          setUsername(data.username ?? '')
-          setBio(data.bio ?? '')
-          setUsernameChangedAt(data.username_changed_at)
-          setAvatarChangedAt(data.avatar_changed_at)
-        }
-      })
+    async function loadSettings(userId: string) {
+      let { data } = await supabase
+        .from('users')
+        .select('username, bio, username_changed_at, avatar_changed_at, favorite_team:teams(id, name)')
+        .eq('id', userId)
+        .maybeSingle()
+      if (!data) {
+        // favorite_team_id column may not exist yet (migration not run)
+        const fallback = await supabase
+          .from('users')
+          .select('username, bio, username_changed_at, avatar_changed_at')
+          .eq('id', userId)
+          .maybeSingle()
+        data = fallback.data as any
+      }
+      const row = data as any
+      if (row) {
+        setUsername(row.username ?? '')
+        setBio(row.bio ?? '')
+        setUsernameChangedAt(row.username_changed_at)
+        setAvatarChangedAt(row.avatar_changed_at)
+        if (row.favorite_team) setFavTeam(row.favorite_team)
+      }
+    }
+    loadSettings(session.user.id)
   }, [session?.user.id])
+
+  useEffect(() => {
+    const q = teamQuery.trim()
+    if (q.length < 2) {
+      setTeamResults([])
+      return
+    }
+    const timer = setTimeout(async () => {
+      const { data } = await supabase
+        .from('teams')
+        .select('id, name')
+        .ilike('name', `%${q}%`)
+        .order('name')
+        .limit(6)
+      setTeamResults((data as { id: string; name: string }[]) ?? [])
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [teamQuery])
 
   const usernameCooldownLeft = usernameChangedAt
     ? Math.max(0, COOLDOWN_MS - (Date.now() - new Date(usernameChangedAt).getTime()))
@@ -141,7 +174,10 @@ export default function SettingsScreen() {
     }
 
     setLoading(true)
-    const update: Record<string, unknown> = { bio: bio.trim() || null }
+    const update: Record<string, unknown> = {
+      bio: bio.trim() || null,
+      favorite_team_id: favTeam?.id ?? null,
+    }
     if (usernameChanged) {
       update.username = name
       update.username_changed_at = new Date().toISOString()
@@ -189,6 +225,34 @@ export default function SettingsScreen() {
             Username was changed recently — next change available in {Math.ceil(usernameCooldownLeft / 3600000)}h.
           </Text>
         )}
+        <Text style={styles.label}>Favorite team</Text>
+        {favTeam ? (
+          <View style={styles.teamRow}>
+            <Text style={styles.teamName}>{favTeam.name}</Text>
+            <Pressable onPress={() => { setFavTeam(null); setTeamQuery('') }} hitSlop={8}>
+              <Text style={styles.teamChange}>Change</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <View>
+            <Input
+              placeholder="Search for your team"
+              value={teamQuery}
+              onChangeText={setTeamQuery}
+              autoCorrect={false}
+            />
+            {teamResults.map((t) => (
+              <Pressable
+                key={t.id}
+                style={styles.teamResult}
+                onPress={() => { setFavTeam(t); setTeamResults([]); setTeamQuery('') }}
+              >
+                <Text style={styles.teamResultText}>{t.name}</Text>
+              </Pressable>
+            ))}
+          </View>
+        )}
+
         <Text style={styles.label}>Bio</Text>
         <Input
           value={bio}
@@ -214,4 +278,26 @@ const styles = StyleSheet.create({
   hint: { color: colors.textFaint, fontSize: 12 },
   error: { color: colors.red, fontSize: 13 },
   saved: { color: colors.green, fontSize: 13 },
+  teamRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: colors.input,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+    borderRadius: 4,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 10,
+  },
+  teamName: { color: colors.text, fontSize: 14, fontWeight: '600' },
+  teamChange: { color: colors.orange, fontSize: 12, fontWeight: '600' },
+  teamResult: {
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderTopWidth: 0,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 10,
+  },
+  teamResultText: { color: colors.text, fontSize: 13 },
 })

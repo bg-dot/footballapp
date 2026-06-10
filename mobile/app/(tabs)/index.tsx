@@ -13,8 +13,32 @@ export default function HomeScreen() {
   const [live, setLive] = useState<Match[]>([])
   const [recent, setRecent] = useState<Match[]>([])
   const [upcoming, setUpcoming] = useState<Match[]>([])
+  const [teamName, setTeamName] = useState<string | null>(null)
+  const [teamMatches, setTeamMatches] = useState<Match[]>([])
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
+
+  async function loadYourTeam(userId: string) {
+    const { data: user } = await supabase
+      .from('users')
+      .select('favorite_team:teams(id, name)')
+      .eq('id', userId)
+      .maybeSingle()
+    const fav = (user as any)?.favorite_team
+    if (!fav) {
+      setTeamName(null)
+      setTeamMatches([])
+      return
+    }
+    setTeamName(fav.name)
+    const { data: rows } = await supabase
+      .from('matches')
+      .select(MATCH_CARD_SELECT)
+      .or(`home_team_id.eq.${fav.id},away_team_id.eq.${fav.id}`)
+      .order('kickoff_at', { ascending: false })
+      .limit(3)
+    setTeamMatches((rows as unknown as Match[]) ?? [])
+  }
 
   async function load() {
     const now = new Date().toISOString()
@@ -42,13 +66,14 @@ export default function HomeScreen() {
     setLive((liveRes.data as unknown as Match[]) ?? [])
     setRecent((recentRes.data as unknown as Match[]) ?? [])
     setUpcoming((upcomingRes.data as unknown as Match[]) ?? [])
+    if (profile?.id) await loadYourTeam(profile.id)
     setLoading(false)
   }
 
   useFocusEffect(
     useCallback(() => {
       load()
-    }, [])
+    }, [profile?.id])
   )
 
   if (loading) return <Screen><Loading /></Screen>
@@ -89,6 +114,18 @@ export default function HomeScreen() {
           </Text>
           <Text style={styles.feedLinkArrow}>→</Text>
         </Pressable>
+
+        <Pressable style={styles.feedLink} onPress={() => router.push('/game')}>
+          <Text style={styles.feedLinkText}>🎯 Beat the Model: predict this week's scores</Text>
+          <Text style={styles.feedLinkArrow}>→</Text>
+        </Pressable>
+
+        {teamName && teamMatches.length > 0 && (
+          <>
+            <SectionTitle>{teamName} · your team</SectionTitle>
+            {teamMatches.map((m) => <MatchCard key={m.id} match={m} />)}
+          </>
+        )}
 
         {live.length > 0 && (
           <>

@@ -11,7 +11,7 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
-  const { username, avatar_url, bio } = await request.json()
+  const { username, avatar_url, bio, favorite_team_id } = await request.json()
 
   const { data: current } = await supabase
     .from('users')
@@ -84,6 +84,12 @@ export async function PATCH(request: Request) {
     if (avatar_url !== null) updates.avatar_changed_at = new Date().toISOString()
   }
   if (bio !== undefined) updates.bio = bio
+  if (favorite_team_id !== undefined) {
+    if (favorite_team_id !== null && typeof favorite_team_id !== 'string') {
+      return NextResponse.json({ error: 'Invalid team' }, { status: 400 })
+    }
+    updates.favorite_team_id = favorite_team_id
+  }
 
   const { error } = await supabase
     .from('users')

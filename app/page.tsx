@@ -4,6 +4,7 @@ import RecentMatchesSection from '@/components/RecentMatchesSection'
 import LeaguesSection from '@/components/LeaguesSection'
 import FeaturesSection from '@/components/FeaturesSection'
 import FeaturedMatches from '@/components/FeaturedMatches'
+import YourTeamSection from '@/components/YourTeamSection'
 
 export const revalidate = 300
 
@@ -11,6 +12,7 @@ export default function HomePage() {
   return (
     <>
       <HeroSection />
+      <YourTeamSection />
       <Suspense fallback={null}>
         <RecentMatchesSection />
       </Suspense>

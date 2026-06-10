@@ -17,6 +17,7 @@ export default function RootLayout() {
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="feed" options={{ title: 'Activity' }} />
+        <Stack.Screen name="game" options={{ title: 'Beat the Model' }} />
         <Stack.Screen name="login" options={{ title: 'Sign in' }} />
         <Stack.Screen name="signup" options={{ title: 'Create account' }} />
         <Stack.Screen name="settings" options={{ title: 'Settings' }} />

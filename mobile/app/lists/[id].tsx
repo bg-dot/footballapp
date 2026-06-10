@@ -16,11 +16,13 @@ export default function ListDetailScreen() {
   const navigation = useNavigation()
   const [list, setList] = useState<UserList | null>(null)
   const [entries, setEntries] = useState<ListMatch[]>([])
+  const [likeCount, setLikeCount] = useState(0)
+  const [liked, setLiked] = useState(false)
   const [loading, setLoading] = useState(true)
 
   async function load() {
     if (!id) return
-    const [listRes, entriesRes] = await Promise.all([
+    const [listRes, entriesRes, likesRes, myLikeRes] = await Promise.all([
       supabase
         .from('user_lists')
         .select('id, user_id, name, description, is_public, created_at, user:users(username)')
@@ -31,12 +33,33 @@ export default function ListDetailScreen() {
         .select(`id, note, match:matches(${MATCH_CARD_SELECT})`)
         .eq('list_id', id)
         .order('added_at', { ascending: false }),
+      supabase.from('list_likes').select('id', { count: 'exact', head: true }).eq('list_id', id),
+      session
+        ? supabase.from('list_likes').select('id')
+            .eq('list_id', id).eq('user_id', session.user.id).maybeSingle()
+        : Promise.resolve({ data: null }),
     ])
     const listData = listRes.data as unknown as UserList | null
     setList(listData)
     if (listData) navigation.setOptions({ title: listData.name })
     setEntries((entriesRes.data as unknown as ListMatch[]) ?? [])
+    setLikeCount(likesRes.count ?? 0)
+    setLiked(!!(myLikeRes as { data: unknown }).data)
     setLoading(false)
+  }
+
+  async function toggleListLike() {
+    if (!session || !id) return
+    if (liked) {
+      setLiked(false)
+      setLikeCount((c) => Math.max(0, c - 1))
+      await supabase.from('list_likes').delete()
+        .eq('list_id', id).eq('user_id', session.user.id)
+    } else {
+      setLiked(true)
+      setLikeCount((c) => c + 1)
+      await supabase.from('list_likes').insert({ list_id: id, user_id: session.user.id })
+    }
   }
 
   useFocusEffect(
@@ -63,6 +86,15 @@ export default function ListDetailScreen() {
         <Text style={styles.meta}>
           by {list.user?.username ?? 'unknown'} · {list.is_public ? 'Public' : 'Private'} · {formatDate(list.created_at)} · {entries.length} {entries.length === 1 ? 'match' : 'matches'}
         </Text>
+
+        <Pressable
+          style={[styles.likeBtn, liked && styles.likeBtnActive]}
+          onPress={toggleListLike}
+        >
+          <Text style={[styles.likeBtnText, liked && { color: colors.red }]}>
+            {liked ? '♥' : '♡'} {likeCount}
+          </Text>
+        </Pressable>
 
         <View style={{ marginTop: spacing.lg }}>
           {entries.length === 0 ? (
@@ -96,4 +128,19 @@ const styles = StyleSheet.create({
   note: { color: colors.textSub, fontSize: 13, fontStyle: 'italic', marginTop: -4, marginBottom: spacing.sm },
   remove: { alignSelf: 'flex-end', marginTop: -4, marginBottom: spacing.md },
   removeText: { color: colors.red, fontSize: 12 },
+  likeBtn: {
+    alignSelf: 'flex-start',
+    marginTop: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+    backgroundColor: colors.card,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 5,
+  },
+  likeBtnActive: {
+    borderColor: 'rgba(220,60,90,0.35)',
+    backgroundColor: 'rgba(220,60,90,0.1)',
+  },
+  likeBtnText: { color: colors.textSub, fontSize: 13, fontWeight: '600' },
 })

@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import ListMatchManager from '@/components/ListMatchManager'
 import RemoveFromListButton from '@/components/RemoveFromListButton'
+import LikeListButton from '@/components/LikeListButton'
 
 async function getList(id: string) {
   const supabase = createSupabaseAdminClient()
@@ -62,6 +63,29 @@ export default async function ListDetailPage({
     }
   } catch { /* not logged in */ }
 
+  // List likes (table added in scripts/migrate-engagement.sql)
+  let likeCount = 0
+  let viewerLiked = false
+  {
+    const admin = createSupabaseAdminClient()
+    const { count, error } = await admin
+      .from('list_likes')
+      .select('id', { count: 'exact', head: true })
+      .eq('list_id', list.id)
+    if (!error) {
+      likeCount = count ?? 0
+      if (viewerUserId) {
+        const { data: mine } = await admin
+          .from('list_likes')
+          .select('id')
+          .eq('list_id', list.id)
+          .eq('user_id', viewerUserId)
+          .maybeSingle()
+        viewerLiked = !!mine
+      }
+    }
+  }
+
   return (
     <div>
       {/* List header */}
@@ -106,6 +130,15 @@ export default async function ListDetailPage({
             <span>·</span>
             <span>{formatDate(list.created_at)}</span>
             {!list.is_public && <span>· Private</span>}
+          </div>
+
+          <div style={{ marginTop: '14px' }}>
+            <LikeListButton
+              listId={list.id}
+              initialLiked={viewerLiked}
+              initialCount={likeCount}
+              isLoggedIn={!!viewerUserId}
+            />
           </div>
         </div>
       </div>

@@ -2,6 +2,7 @@ import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/sup
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import FollowButton from '@/components/FollowButton'
+import { computeBadges, computeStreak, BadgeLog } from '@/lib/badges'
 
 type MatchStats = { watchers: number; likes: number; avgRating: number | null }
 
@@ -31,6 +32,7 @@ async function getMemberProfile(username: string) {
     logCountResult, reviewCountResult,
     ratingsResult, watchlistResult, likedResult,
     followerCountResult, followingCountResult,
+    badgeLogsResult,
   ] = await Promise.all([
     supabase.from('user_match_logs')
       .select(`${matchSelect}, watched_at`)
@@ -59,6 +61,9 @@ async function getMemberProfile(username: string) {
       .eq('user_id', user.id).order('created_at', { ascending: false }).limit(12),
     supabase.from('user_follows').select('id', { count: 'exact', head: true }).eq('following_id', user.id),
     supabase.from('user_follows').select('id', { count: 'exact', head: true }).eq('follower_id', user.id),
+    supabase.from('user_match_logs')
+      .select('watched_at, match:matches(kickoff_at, season:seasons(competition:competitions(slug)))')
+      .eq('user_id', user.id).order('watched_at', { ascending: false }).limit(1000),
   ])
 
   // Collect all unique match IDs for batch stat queries
@@ -99,8 +104,16 @@ async function getMemberProfile(username: string) {
     ? (ratingsResult.data ?? []).reduce((s: number, r: any) => s + r.rating / 2, 0) / ratingTotal
     : null
 
+  const badgeLogs: BadgeLog[] = ((badgeLogsResult.data ?? []) as any[]).map(r => ({
+    watched_at: r.watched_at,
+    kickoff_at: r.match?.kickoff_at ?? null,
+    competition_slug: r.match?.season?.competition?.slug ?? null,
+  }))
+
   return {
     user,
+    badges: computeBadges(badgeLogs),
+    streak: computeStreak(badgeLogs),
     logs: (logsResult.data ?? []) as any[],
     reviews: (reviewsResult.data ?? []) as any[],
     lists: (listsResult.data ?? []) as any[],
@@ -323,7 +336,7 @@ export default async function MemberProfilePage({
   }
 
   const { user, logs, reviews, lists, watchlist, liked, logCount, reviewCount,
-          followerCount, followingCount, ratingDist, ratingTotal, avgRating, statsMap } = profile
+          followerCount, followingCount, ratingDist, ratingTotal, avgRating, statsMap, badges, streak } = profile
 
   const joinedDate = new Date(user.created_at).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
   const isEmpty = logs.length === 0 && reviews.length === 0 && lists.length === 0
@@ -396,6 +409,36 @@ export default async function MemberProfilePage({
                   </>
                 )}
               </div>
+
+              {(badges.length > 0 || streak > 0) && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginTop: '12px' }}>
+                  {streak > 0 && (
+                    <span
+                      title={`Logged a match ${streak} week${streak === 1 ? '' : 's'} in a row`}
+                      style={{
+                        fontSize: '12px', fontWeight: 700, color: '#d98c3a',
+                        background: 'rgba(200,120,42,0.12)', border: '1px solid rgba(200,120,42,0.3)',
+                        borderRadius: '999px', padding: '3px 10px',
+                      }}
+                    >
+                      🔥 {streak} week streak
+                    </span>
+                  )}
+                  {badges.map(b => (
+                    <span
+                      key={b.name}
+                      title={b.description}
+                      style={{
+                        fontSize: '12px', color: '#a09888',
+                        background: '#222', border: '1px solid #2e2e2e',
+                        borderRadius: '999px', padding: '3px 10px',
+                      }}
+                    >
+                      {b.icon} {b.name}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </div>
