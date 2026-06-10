@@ -1,6 +1,6 @@
 'use client'
 import { createBrowserClient } from '@supabase/ssr'
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 
@@ -50,6 +50,13 @@ export default function SignupPage() {
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [oauthLoading, setOauthLoading] = useState(false)
+
+  // Already signed in? This page is not for you
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (session) router.replace('/')
+    })
+  }, [supabase, router])
 
   async function handleGoogle() {
     setOauthLoading(true)

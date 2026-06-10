@@ -1,6 +1,7 @@
 'use client'
 import { useState } from 'react'
 import Link from 'next/link'
+import MatchTicket, { TicketData } from './MatchTicket'
 
 type Comment = {
   id: string
@@ -158,6 +159,7 @@ export default function MatchActions({
   initialAttended = false,
   initialComments,
   initialLikedCommentIds = [],
+  ticket = null,
 }: {
   matchId: string
   isLoggedIn: boolean
@@ -169,6 +171,7 @@ export default function MatchActions({
   initialAttended?: boolean
   initialComments: Comment[]
   initialLikedCommentIds?: string[]
+  ticket?: TicketData | null
 }) {
   const toDisplay = (v: number | null) => v !== null ? Math.round(v / 2) : null
   const toStore = (v: number) => v * 2
@@ -179,6 +182,7 @@ export default function MatchActions({
   const [isLiked, setIsLiked] = useState(initialLiked)
   const [isAttended, setIsAttended] = useState(initialAttended)
   const [attendLoading, setAttendLoading] = useState(false)
+  const [ticketOpen, setTicketOpen] = useState(false)
   const [comments, setComments] = useState<Comment[]>(initialComments)
   const [reviewText, setReviewText] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -511,7 +515,29 @@ export default function MatchActions({
             onClick={handleAttend}
           />
         </div>
+
+        {/* Digital ticket for matches watched at the stadium */}
+        {isAttended && ticket && (
+          <div style={{ marginTop: '16px', paddingTop: '16px', borderTop: '1px solid #242424' }}>
+            <button
+              onClick={() => setTicketOpen(o => !o)}
+              style={{
+                background: 'none',
+                border: 'none',
+                padding: 0,
+                fontSize: '13px',
+                fontWeight: 600,
+                color: '#c8a040',
+                cursor: 'pointer',
+              }}
+            >
+              🎟 {ticketOpen ? 'Hide your ticket' : 'View your matchday ticket'}
+            </button>
+          </div>
+        )}
       </div>
+
+      {isAttended && ticket && ticketOpen && <MatchTicket ticket={ticket} />}
 
       {/* Write review */}
       <form onSubmit={handleComment} style={{ marginBottom: '20px' }}>
