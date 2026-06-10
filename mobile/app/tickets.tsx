@@ -74,9 +74,24 @@ export default function TicketsScreen() {
         contentContainerStyle={styles.list}
         ListHeaderComponent={
           tickets.length > 0 ? (
-            <Text style={styles.header}>
-              {tickets.length} {tickets.length === 1 ? 'match' : 'matches'} watched at the stadium
-            </Text>
+            <View>
+              <View style={styles.passport}>
+                {[
+                  { value: tickets.length, label: 'matches live' },
+                  { value: new Set(tickets.map((t) => t.venue).filter(Boolean)).size, label: 'stadiums' },
+                  { value: new Set(tickets.map((t) => t.competition).filter(Boolean)).size, label: 'competitions' },
+                  { value: tickets.filter((t) => new Date(t.kickoffAt).getFullYear() === new Date().getFullYear()).length, label: `in ${new Date().getFullYear()}` },
+                ].map((s) => (
+                  <View key={s.label} style={styles.passportItem}>
+                    <Text style={styles.passportValue}>{s.value}</Text>
+                    <Text style={styles.passportLabel}>{s.label}</Text>
+                  </View>
+                ))}
+              </View>
+              <Text style={styles.header}>
+                {tickets.length} {tickets.length === 1 ? 'match' : 'matches'} watched at the stadium
+              </Text>
+            </View>
           ) : null
         }
         ListEmptyComponent={
@@ -118,6 +133,18 @@ export default function TicketsScreen() {
 const styles = StyleSheet.create({
   list: { padding: spacing.lg, paddingBottom: 40 },
   header: { color: colors.textSub, fontSize: 13, marginBottom: spacing.md },
+  passport: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md },
+  passportItem: {
+    flex: 1,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    paddingVertical: spacing.md,
+    alignItems: 'center',
+  },
+  passportValue: { color: colors.text, fontSize: 18, fontWeight: '800' },
+  passportLabel: { color: colors.textSub, fontSize: 9, textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 2 },
   ticket: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -3,11 +3,13 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { createBrowserClient } from '@supabase/ssr'
+import NotificationsBell from './NotificationsBell'
 
 export default function Navbar() {
   const path = usePathname()
   const router = useRouter()
   const [username, setUsername] = useState<string | null | undefined>(undefined)
+  const [userId, setUserId] = useState<string | null>(null)
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [menuOpen, setMenuOpen] = useState(false)
@@ -32,13 +34,13 @@ export default function Navbar() {
     }
 
     supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session?.user) loadUser(session.user.id)
-      else setUsername(null)
+      if (session?.user) { setUserId(session.user.id); loadUser(session.user.id) }
+      else { setUsername(null); setUserId(null) }
     })
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session?.user) loadUser(session.user.id)
-      else setUsername(null)
+      if (session?.user) { setUserId(session.user.id); loadUser(session.user.id) }
+      else { setUsername(null); setUserId(null) }
     })
 
     return () => subscription.unsubscribe()
@@ -157,6 +159,7 @@ export default function Navbar() {
 
           {/* Desktop user section */}
           <div className="nav-desktop" style={{ alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+            {username && userId && <NotificationsBell userId={userId} />}
             {username === undefined ? null : username ? (
               <div ref={menuRef} style={{ position: 'relative' }}>
                 <button
@@ -217,6 +220,7 @@ export default function Navbar() {
 
           {/* Mobile right: avatar + hamburger */}
           <div className="nav-mobile-btn" style={{ alignItems: 'center', gap: '10px', flexShrink: 0 }}>
+            {username && userId && <NotificationsBell userId={userId} />}
             {username ? (
               <Link href={`/members/${username}`}>
                 <Avatar url={avatarUrl} name={username} size={28} />

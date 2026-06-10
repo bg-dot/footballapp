@@ -75,6 +75,37 @@ export default async function TicketsPage() {
           : 'Your stadium memories will live here.'}
       </p>
 
+      {tickets.length > 0 && (() => {
+        const venues = new Set(tickets.map(t => t.venue).filter(Boolean)).size
+        const comps = new Set(tickets.map(t => t.competition).filter(Boolean)).size
+        const thisYear = tickets.filter(t => new Date(t.kickoffAt).getFullYear() === new Date().getFullYear()).length
+        const stats = [
+          { value: tickets.length, label: 'matches live' },
+          { value: venues, label: venues === 1 ? 'stadium' : 'stadiums' },
+          { value: comps, label: comps === 1 ? 'competition' : 'competitions' },
+          { value: thisYear, label: `in ${new Date().getFullYear()}` },
+        ]
+        return (
+          <div style={{
+            display: 'flex', gap: '12px', flexWrap: 'wrap', marginBottom: '28px',
+          }}>
+            {stats.map(s => (
+              <div key={s.label} style={{
+                flex: 1, minWidth: '120px', background: '#1e1e1e', border: '1px solid #2e2e2e',
+                borderRadius: '6px', padding: '14px', textAlign: 'center',
+              }}>
+                <div style={{ fontFamily: 'Georgia, serif', fontSize: '22px', fontWeight: 700, color: '#eee8dc' }}>
+                  {s.value}
+                </div>
+                <div style={{ fontSize: '11px', color: '#8a8278', textTransform: 'uppercase', letterSpacing: '0.06em', marginTop: '2px' }}>
+                  {s.label}
+                </div>
+              </div>
+            ))}
+          </div>
+        )
+      })()}
+
       {tickets.length === 0 ? (
         <div style={{
           background: '#1e1e1e', border: '1px solid #2e2e2e', borderRadius: '6px',
