@@ -19,15 +19,20 @@ Reads credentials from .env.local (Next.js convention).
 import os
 import sys
 import json
+import math
 import warnings
 from pathlib import Path
 import requests
 import numpy as np
 import pandas as pd
 from dotenv import load_dotenv
-from sklearn.ensemble import RandomForestClassifier, HistGradientBoostingClassifier
+from sklearn.ensemble import (
+    RandomForestClassifier,
+    HistGradientBoostingClassifier,
+    HistGradientBoostingRegressor,
+)
 from sklearn.model_selection import train_test_split
-from sklearn.metrics import accuracy_score, classification_report, log_loss
+from sklearn.metrics import accuracy_score, classification_report, log_loss, mean_absolute_error
 import joblib
 
 warnings.filterwarnings("ignore")
@@ -169,6 +174,28 @@ def rest_days(history: list, kickoff) -> float:
     return float(min(max(days, 0.0), MAX_REST_DAYS))
 
 
+def most_likely_score(lam_home: float, lam_away: float, max_goals: int = 6) -> tuple[int, int, float]:
+    """Most probable exact scoreline assuming independent Poisson goal counts."""
+    def pmf(lam: float, k: int) -> float:
+        return math.exp(-lam) * lam ** k / math.factorial(k)
+    best_h = best_a = 0
+    best_p = 0.0
+    for h in range(max_goals + 1):
+        ph = pmf(lam_home, h)
+        for a in range(max_goals + 1):
+            p = ph * pmf(lam_away, a)
+            if p > best_p:
+                best_p, best_h, best_a = p, h, a
+    return best_h, best_a, best_p
+
+
+def make_goal_model() -> HistGradientBoostingRegressor:
+    return HistGradientBoostingRegressor(
+        loss="poisson", max_iter=400, learning_rate=0.06,
+        min_samples_leaf=30, l2_regularization=1.0, random_state=42,
+    )
+
+
 def step(n: int, msg: str) -> None:
     print(f"\n[{n}/{TOTAL_STEPS}] {msg}")
 
@@ -299,6 +326,8 @@ def main() -> None:
             feats["match_id"]   = row["id"]
             feats["outcome"]    = row["outcome"]
             feats["kickoff_at"] = kickoff          # kept for temporal split
+            feats["home_goals"] = int(row["home_score"])   # Poisson targets
+            feats["away_goals"] = int(row["away_score"])
             features_list.append(feats)
 
         # Update AFTER computing features — no data leakage
@@ -367,6 +396,15 @@ def main() -> None:
     acc    = results[best_name]["accuracy"]
     y_pred = results[best_name]["pred"]
 
+    # Poisson goal models for "most likely score" predictions
+    goal_home = make_goal_model()
+    goal_away = make_goal_model()
+    goal_home.fit(X_train, train_df["home_goals"].values, sample_weight=train_weights)
+    goal_away.fit(X_train, train_df["away_goals"].values, sample_weight=train_weights)
+    mae_h = mean_absolute_error(test_df["home_goals"].values, goal_home.predict(X_test))
+    mae_a = mean_absolute_error(test_df["away_goals"].values, goal_away.predict(X_test))
+    print(f"  → Poisson goal models       MAE home {mae_h:.3f}   MAE away {mae_a:.3f}")
+
     # ── Step 4: Evaluate ──────────────────────────────────────
     step(4, f"Evaluating best model ({best_name}) on held-out test set...")
     sep()
@@ -398,20 +436,30 @@ def main() -> None:
     #      trained exclusively on matches before the cutoff date, so for every
     #      match in test_df it truly had no knowledge of the future.
     test_probas = model.predict_proba(X_test)
+    test_lam_h = np.clip(goal_home.predict(X_test), 0.05, 6.0)
+    test_lam_a = np.clip(goal_away.predict(X_test), 0.05, 6.0)
     for idx, row in enumerate(test_df.itertuples(index=False)):
         prob_map = dict(zip(model.classes_, test_probas[idx]))
+        lh, la, sp = most_likely_score(float(test_lam_h[idx]), float(test_lam_a[idx]))
         all_predictions.append({
             "match_id":       row.match_id,
             "home_win_prob":  round(float(prob_map.get("H", 0.0)), 4),
             "draw_prob":      round(float(prob_map.get("D", 0.0)), 4),
             "away_win_prob":  round(float(prob_map.get("A", 0.0)), 4),
             "model_accuracy": round(float(acc), 4),
+            "expected_home_goals": round(float(test_lam_h[idx]), 2),
+            "expected_away_goals": round(float(test_lam_a[idx]), 2),
+            "likely_home_score": lh,
+            "likely_away_score": la,
+            "score_prob": round(sp, 4),
         })
     print(f"  → {len(all_predictions):,} honest backtest predictions (from {cutoff_date} onwards)")
 
     # Refit on ALL finished data (with recency weighting) for upcoming predictions.
     all_weights = np.linspace(0.5, 1.0, len(feat_df))
     model.fit(feat_df[FEATURE_COLS].values, feat_df["outcome"].values, sample_weight=all_weights)
+    goal_home.fit(feat_df[FEATURE_COLS].values, feat_df["home_goals"].values, sample_weight=all_weights)
+    goal_away.fit(feat_df[FEATURE_COLS].values, feat_df["away_goals"].values, sample_weight=all_weights)
 
     # 5b — Upcoming: only predict if BOTH teams have real history.
     upcoming = sb_fetch(
@@ -435,12 +483,20 @@ def main() -> None:
         x = np.array([[feats[col] for col in FEATURE_COLS]])
         proba    = model.predict_proba(x)[0]
         prob_map = dict(zip(model.classes_, proba))
+        lam_h = float(np.clip(goal_home.predict(x)[0], 0.05, 6.0))
+        lam_a = float(np.clip(goal_away.predict(x)[0], 0.05, 6.0))
+        lh, la, sp = most_likely_score(lam_h, lam_a)
         all_predictions.append({
             "match_id":       match["id"],
             "home_win_prob":  round(float(prob_map.get("H", 0.0)), 4),
             "draw_prob":      round(float(prob_map.get("D", 0.0)), 4),
             "away_win_prob":  round(float(prob_map.get("A", 0.0)), 4),
             "model_accuracy": round(float(acc), 4),
+            "expected_home_goals": round(lam_h, 2),
+            "expected_away_goals": round(lam_a, 2),
+            "likely_home_score": lh,
+            "likely_away_score": la,
+            "score_prob": round(sp, 4),
         })
 
     upcoming_saved = len(upcoming) - skipped

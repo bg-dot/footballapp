@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { View, Text, KeyboardAvoidingView, Platform, StyleSheet } from 'react-native'
+import { View, Text, Pressable, KeyboardAvoidingView, Platform, StyleSheet } from 'react-native'
 import { useRouter } from 'expo-router'
+import * as ImagePicker from 'expo-image-picker'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import Avatar from '../components/Avatar'
@@ -8,6 +9,11 @@ import { Screen, Input, Button } from '../components/UI'
 import { colors, spacing } from '../constants/theme'
 
 const COOLDOWN_MS = 24 * 60 * 60 * 1000
+const AVATAR_EXT: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+}
 
 export default function SettingsScreen() {
   const router = useRouter()
@@ -15,9 +21,11 @@ export default function SettingsScreen() {
   const [username, setUsername] = useState('')
   const [bio, setBio] = useState('')
   const [usernameChangedAt, setUsernameChangedAt] = useState<string | null>(null)
+  const [avatarChangedAt, setAvatarChangedAt] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
   const [loading, setLoading] = useState(false)
+  const [avatarUploading, setAvatarUploading] = useState(false)
 
   useEffect(() => {
     if (!session) {
@@ -26,7 +34,7 @@ export default function SettingsScreen() {
     }
     supabase
       .from('users')
-      .select('username, bio, username_changed_at')
+      .select('username, bio, username_changed_at, avatar_changed_at')
       .eq('id', session.user.id)
       .maybeSingle()
       .then(({ data }) => {
@@ -34,6 +42,7 @@ export default function SettingsScreen() {
           setUsername(data.username ?? '')
           setBio(data.bio ?? '')
           setUsernameChangedAt(data.username_changed_at)
+          setAvatarChangedAt(data.avatar_changed_at)
         }
       })
   }, [session?.user.id])
@@ -41,6 +50,65 @@ export default function SettingsScreen() {
   const usernameCooldownLeft = usernameChangedAt
     ? Math.max(0, COOLDOWN_MS - (Date.now() - new Date(usernameChangedAt).getTime()))
     : 0
+  const avatarCooldownLeft = avatarChangedAt
+    ? Math.max(0, COOLDOWN_MS - (Date.now() - new Date(avatarChangedAt).getTime()))
+    : 0
+
+  // Uploads to the user's own folder in the avatars bucket — allowed by the
+  // storage policies in scripts/migrate-social.sql
+  async function changeAvatar() {
+    if (!session) return
+    setError(null)
+    setSaved(false)
+    if (avatarCooldownLeft > 0) {
+      setError(`Profile photo can be changed again in ${Math.ceil(avatarCooldownLeft / 3600000)}h.`)
+      return
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.8,
+    })
+    if (result.canceled || !result.assets[0]) return
+
+    const asset = result.assets[0]
+    const mime = asset.mimeType && AVATAR_EXT[asset.mimeType] ? asset.mimeType : 'image/jpeg'
+    const ext = AVATAR_EXT[mime]
+    if (asset.fileSize && asset.fileSize > 2 * 1024 * 1024) {
+      setError('Image must be smaller than 2MB.')
+      return
+    }
+
+    setAvatarUploading(true)
+    try {
+      const response = await fetch(asset.uri)
+      const blob = await response.arrayBuffer()
+      const path = `${session.user.id}/avatar.${ext}`
+
+      const { error: uploadError } = await supabase.storage
+        .from('avatars')
+        .upload(path, blob, { contentType: mime, upsert: true })
+      if (uploadError) throw uploadError
+
+      const { data: { publicUrl } } = supabase.storage.from('avatars').getPublicUrl(path)
+      const url = `${publicUrl}?t=${Date.now()}`
+      const now = new Date().toISOString()
+      const { error: updateError } = await supabase
+        .from('users')
+        .update({ avatar_url: url, avatar_changed_at: now })
+        .eq('id', session.user.id)
+      if (updateError) throw updateError
+
+      setAvatarChangedAt(now)
+      await refreshProfile()
+      setSaved(true)
+    } catch (e: any) {
+      setError(e?.message ?? 'Avatar upload failed.')
+    }
+    setAvatarUploading(false)
+  }
 
   async function save() {
     if (!session) return
@@ -97,10 +165,22 @@ export default function SettingsScreen() {
         style={styles.container}
       >
         <View style={styles.avatarRow}>
-          <Avatar url={profile?.avatar_url} username={profile?.username} size={64} />
-          <Text style={styles.avatarHint}>
-            Avatar changes are managed on the website for now.
-          </Text>
+          <Pressable onPress={changeAvatar} disabled={avatarUploading}>
+            <Avatar url={profile?.avatar_url} username={profile?.username} size={64} />
+          </Pressable>
+          <View style={{ flex: 1, gap: 6 }}>
+            <Button
+              title={avatarUploading ? 'Uploading…' : 'Change photo'}
+              variant="secondary"
+              onPress={changeAvatar}
+              loading={avatarUploading}
+            />
+            {avatarCooldownLeft > 0 && (
+              <Text style={styles.hint}>
+                Photo can be changed again in {Math.ceil(avatarCooldownLeft / 3600000)}h.
+              </Text>
+            )}
+          </View>
         </View>
         <Text style={styles.label}>Username</Text>
         <Input value={username} onChangeText={setUsername} autoCapitalize="none" autoCorrect={false} />

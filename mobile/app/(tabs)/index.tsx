@@ -83,6 +83,13 @@ export default function HomeScreen() {
           )}
         </View>
 
+        <Pressable style={styles.feedLink} onPress={() => router.push('/feed')}>
+          <Text style={styles.feedLinkText}>
+            {profile ? 'See what your friends are watching' : 'Browse community activity'}
+          </Text>
+          <Text style={styles.feedLinkArrow}>→</Text>
+        </Pressable>
+
         {live.length > 0 && (
           <>
             <SectionTitle>● Live now</SectionTitle>
@@ -134,4 +141,17 @@ const styles = StyleSheet.create({
   heroCtaText: { color: '#1a1a1a', fontWeight: '700' },
   listsLink: { marginTop: spacing.xl, alignItems: 'center' },
   listsLinkText: { color: colors.orange, fontSize: 14, fontWeight: '600' },
+  feedLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    marginTop: spacing.sm,
+  },
+  feedLinkText: { color: colors.text, fontSize: 14, fontWeight: '600' },
+  feedLinkArrow: { color: colors.orange, fontSize: 16, fontWeight: '700' },
 })

@@ -79,6 +79,7 @@ export type Comment = {
   created_at: string
   likes_count: number
   user?: { id: string; username: string; avatar_url: string | null }
+  replies?: Comment[]
 }
 
 export type Standing = {
@@ -97,6 +98,9 @@ export type Prediction = {
   draw_prob: number
   away_win_prob: number
   model_accuracy?: number | null
+  likely_home_score?: number | null
+  likely_away_score?: number | null
+  score_prob?: number | null
 }
 
 // Shared select fragment for match cards — same shape the web app queries

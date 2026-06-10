@@ -8,6 +8,7 @@ type Comment = {
   created_at: string
   likes_count: number
   user: { username: string; avatar_url: string | null } | null
+  replies?: Comment[]
 }
 
 function timeAgo(dateStr: string) {
@@ -155,6 +156,7 @@ export default function MatchActions({
   initialWatchlisted,
   initialLiked,
   initialComments,
+  initialLikedCommentIds = [],
 }: {
   matchId: string
   isLoggedIn: boolean
@@ -164,6 +166,7 @@ export default function MatchActions({
   initialWatchlisted: boolean
   initialLiked: boolean
   initialComments: Comment[]
+  initialLikedCommentIds?: string[]
 }) {
   const toDisplay = (v: number | null) => v !== null ? Math.round(v / 2) : null
   const toStore = (v: number) => v * 2
@@ -175,6 +178,10 @@ export default function MatchActions({
   const [comments, setComments] = useState<Comment[]>(initialComments)
   const [reviewText, setReviewText] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [likedComments, setLikedComments] = useState<Set<string>>(new Set(initialLikedCommentIds))
+  const [replyingTo, setReplyingTo] = useState<string | null>(null)
+  const [replyText, setReplyText] = useState('')
+  const [replySubmitting, setReplySubmitting] = useState(false)
   const [logLoading, setLogLoading] = useState(false)
   const [watchlistLoading, setWatchlistLoading] = useState(false)
   const [likeLoading, setLikeLoading] = useState(false)
@@ -242,6 +249,90 @@ export default function MatchActions({
     const json = await res.json()
     setIsLiked(json.liked)
     setLikeLoading(false)
+  }
+
+  function bumpCommentLikes(id: string, delta: number) {
+    setComments(prev => prev.map(c => {
+      if (c.id === id) return { ...c, likes_count: Math.max(0, c.likes_count + delta) }
+      if (c.replies?.some(r => r.id === id)) {
+        return {
+          ...c,
+          replies: c.replies.map(r =>
+            r.id === id ? { ...r, likes_count: Math.max(0, r.likes_count + delta) } : r
+          ),
+        }
+      }
+      return c
+    }))
+  }
+
+  async function handleCommentLike(id: string) {
+    const wasLiked = likedComments.has(id)
+    // optimistic
+    setLikedComments(prev => {
+      const next = new Set(prev)
+      if (wasLiked) next.delete(id)
+      else next.add(id)
+      return next
+    })
+    bumpCommentLikes(id, wasLiked ? -1 : 1)
+    try {
+      const res = await fetch('/api/like-comment', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ comment_id: id }),
+      })
+      if (!res.ok) throw new Error()
+    } catch {
+      // revert
+      setLikedComments(prev => {
+        const next = new Set(prev)
+        if (wasLiked) next.add(id)
+        else next.delete(id)
+        return next
+      })
+      bumpCommentLikes(id, wasLiked ? 1 : -1)
+    }
+  }
+
+  async function handleReply(parentId: string) {
+    if (!replyText.trim() || replySubmitting) return
+    setReplySubmitting(true)
+    const res = await fetch('/api/add-comment', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ match_id: matchId, body: replyText, parent_id: parentId }),
+    })
+    const json = await res.json()
+    if (json.comment) {
+      setComments(prev => prev.map(c =>
+        c.id === parentId
+          ? {
+              ...c,
+              replies: [
+                ...(c.replies ?? []),
+                { ...json.comment, user: { username: username || 'you', avatar_url: null } },
+              ],
+            }
+          : c
+      ))
+      setReplyText('')
+      setReplyingTo(null)
+    }
+    setReplySubmitting(false)
+  }
+
+  const commentListProps = {
+    comments,
+    isLoggedIn,
+    likedComments,
+    onLike: handleCommentLike,
+    replyingTo,
+    onReplyToggle: (id: string | null) => { setReplyingTo(id); setReplyText('') },
+    replyText,
+    onReplyTextChange: setReplyText,
+    onReplySubmit: handleReply,
+    replySubmitting,
   }
 
   async function handleComment(e: React.FormEvent) {
@@ -319,7 +410,7 @@ export default function MatchActions({
           <Link href="/login" style={{ color: '#c8782a' }}>Sign in</Link> to leave a review...
         </div>
 
-        <CommentList comments={comments} />
+        <CommentList {...commentListProps} />
       </>
     )
   }
@@ -432,12 +523,76 @@ export default function MatchActions({
         </div>
       </form>
 
-      <CommentList comments={comments} />
+      <CommentList {...commentListProps} />
     </>
   )
 }
 
-function CommentList({ comments }: { comments: Comment[] }) {
+function CommentHeader({ c }: { c: Comment }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px', marginBottom: '6px' }}>
+      <Link href={`/members/${c.user?.username ?? ''}`} style={{ fontSize: '13px', fontWeight: 600, color: '#c8946a' }}>
+        {c.user?.username || 'anonymous'}
+      </Link>
+      <span style={{ fontSize: '11px', color: '#525050' }}>
+        {timeAgo(c.created_at)}
+      </span>
+    </div>
+  )
+}
+
+function LikeButton({
+  comment,
+  liked,
+  isLoggedIn,
+  onLike,
+}: {
+  comment: Comment
+  liked: boolean
+  isLoggedIn: boolean
+  onLike: (id: string) => void
+}) {
+  return (
+    <button
+      onClick={() => isLoggedIn && onLike(comment.id)}
+      style={{
+        background: 'none',
+        border: 'none',
+        padding: 0,
+        fontSize: '12px',
+        color: liked ? '#f06080' : '#525050',
+        cursor: isLoggedIn ? 'pointer' : 'default',
+        fontWeight: liked ? 600 : 400,
+      }}
+    >
+      {liked ? '♥' : '♡'} {comment.likes_count}
+    </button>
+  )
+}
+
+function CommentList({
+  comments,
+  isLoggedIn,
+  likedComments,
+  onLike,
+  replyingTo,
+  onReplyToggle,
+  replyText,
+  onReplyTextChange,
+  onReplySubmit,
+  replySubmitting,
+}: {
+  comments: Comment[]
+  isLoggedIn: boolean
+  likedComments: Set<string>
+  onLike: (id: string) => void
+  replyingTo: string | null
+  onReplyToggle: (id: string | null) => void
+  replyText: string
+  onReplyTextChange: (v: string) => void
+  onReplySubmit: (parentId: string) => void
+  replySubmitting: boolean
+}) {
   if (comments.length === 0) {
     return (
       <div style={{ fontSize: '13px', color: '#525050', fontStyle: 'italic', padding: '8px 0' }}>
@@ -450,20 +605,71 @@ function CommentList({ comments }: { comments: Comment[] }) {
     <div style={{ display: 'flex', flexDirection: 'column' }}>
       {comments.map(c => (
         <div key={c.id} style={{ padding: '16px 0', borderBottom: '1px solid #222' }}>
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px', marginBottom: '6px' }}>
-            <span style={{ fontSize: '13px', fontWeight: 600, color: '#c8946a' }}>
-              {c.user?.username || 'anonymous'}
-            </span>
-            <span style={{ fontSize: '11px', color: '#525050' }}>
-              {timeAgo(c.created_at)}
-            </span>
-          </div>
+          <CommentHeader c={c} />
           <p style={{ fontSize: '14px', color: '#b8b4aa', lineHeight: 1.65, margin: 0 }}>
             {c.body}
           </p>
-          <div style={{ marginTop: '8px' }}>
-            <span style={{ fontSize: '12px', color: '#525050' }}>♥ {c.likes_count}</span>
+          <div style={{ marginTop: '8px', display: 'flex', gap: '16px', alignItems: 'center' }}>
+            <LikeButton comment={c} liked={likedComments.has(c.id)} isLoggedIn={isLoggedIn} onLike={onLike} />
+            {isLoggedIn && (
+              <button
+                onClick={() => onReplyToggle(replyingTo === c.id ? null : c.id)}
+                style={{ background: 'none', border: 'none', padding: 0, fontSize: '12px', color: '#6a6260', cursor: 'pointer' }}
+              >
+                {replyingTo === c.id ? 'Cancel' : 'Reply'}
+              </button>
+            )}
           </div>
+
+          {/* Reply form */}
+          {replyingTo === c.id && (
+            <div style={{ marginTop: '10px', marginLeft: '16px' }}>
+              <textarea
+                value={replyText}
+                onChange={e => onReplyTextChange(e.target.value)}
+                placeholder={`Reply to ${c.user?.username ?? 'this comment'}…`}
+                rows={2}
+                autoFocus
+                style={{
+                  width: '100%', background: '#161616', border: '1px solid #2e2e2e',
+                  borderRadius: '6px', padding: '8px 10px', fontSize: '13px',
+                  color: '#ddd8cc', resize: 'vertical', outline: 'none',
+                  boxSizing: 'border-box', fontFamily: 'inherit',
+                }}
+              />
+              <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '6px' }}>
+                <button
+                  onClick={() => onReplySubmit(c.id)}
+                  disabled={!replyText.trim() || replySubmitting}
+                  style={{
+                    background: '#c8782a', color: '#fff', border: 'none', borderRadius: '4px',
+                    padding: '5px 14px', fontSize: '12px', fontWeight: 600,
+                    cursor: !replyText.trim() || replySubmitting ? 'not-allowed' : 'pointer',
+                    opacity: !replyText.trim() || replySubmitting ? 0.5 : 1,
+                  }}
+                >
+                  {replySubmitting ? 'Posting…' : 'Reply'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Replies */}
+          {(c.replies?.length ?? 0) > 0 && (
+            <div style={{ marginTop: '10px', marginLeft: '16px', borderLeft: '2px solid #2a2a2a', paddingLeft: '14px' }}>
+              {c.replies!.map(r => (
+                <div key={r.id} style={{ padding: '8px 0' }}>
+                  <CommentHeader c={r} />
+                  <p style={{ fontSize: '13px', color: '#b8b4aa', lineHeight: 1.6, margin: 0 }}>
+                    {r.body}
+                  </p>
+                  <div style={{ marginTop: '4px' }}>
+                    <LikeButton comment={r} liked={likedComments.has(r.id)} isLoggedIn={isLoggedIn} onLike={onLike} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       ))}
     </div>

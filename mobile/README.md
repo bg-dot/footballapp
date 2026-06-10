@@ -7,6 +7,9 @@ accounts, logs, ratings, lists and follows are shared between web and mobile.
 ## Features
 
 - **Home** — live matches, recent results and upcoming fixtures
+- **Activity feed** — Following + Discover tabs (what friends watch, popular reviews)
+- **Match reminders** — watchlisting an upcoming match schedules a local
+  notification 15 minutes before kick-off
 - **Matches** — full match browser with status + league filters and infinite scroll
 - **Match detail** — score, community stats, AI predictions, comments, and
   log / rate (1-5 stars) / like / watchlist / add-to-list actions
@@ -60,9 +63,10 @@ as EAS build secrets/env vars, since `.env` is not committed.
 
 ## Notes & limitations
 
-- Run `scripts/migrate-hardening.sql` (repo root) once in the Supabase SQL
-  editor — it adds the RLS floor, length limits and indexes the mobile app
-  relies on.
+- Run `scripts/migrate-hardening.sql` and then `scripts/migrate-social.sql`
+  (repo root) once in the Supabase SQL editor — they add the RLS floor,
+  length limits, indexes, comment likes and the avatar storage policies the
+  mobile app relies on.
 - **Reads require RLS read access** for the `anon`/`authenticated` roles on:
   `matches`, `teams`, `competitions`, `seasons`, `standings`, `users`,
   `comments`, `user_lists`, `user_list_matches`, `user_follows`,
@@ -70,5 +74,9 @@ as EAS build secrets/env vars, since `.env` is not committed.
   `user_match_likes`, and the `match_rating_summary`, `match_watch_summary`,
   `match_predictions` views. Writes go through the user's own session and the
   same RLS policies the web app already relies on.
-- **Google sign-in** and **avatar upload** are web-only for now (they need extra
-  native OAuth / storage-policy setup); everything else works natively.
+- **Avatar upload** works natively once `migrate-social.sql` is applied
+  (it adds the storage policies). **Google sign-in** is still web-only —
+  it needs native OAuth configuration in the Supabase dashboard.
+- Match reminders are local notifications scheduled on the device: they only
+  cover matches watchlisted on that device, and won't adjust if a kickoff
+  time changes after scheduling.

@@ -13,6 +13,7 @@ import { Image } from 'expo-image'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { supabase, Match, Comment, Prediction, UserList, MATCH_CARD_SELECT } from '../../lib/supabase'
 import { matchBlurb } from '../../lib/match-blurb'
+import { scheduleMatchReminder, cancelMatchReminder } from '../../lib/notifications'
 import { useAuth } from '../../lib/auth'
 import Stars from '../../components/Stars'
 import Avatar from '../../components/Avatar'
@@ -46,6 +47,10 @@ export default function MatchScreen() {
   const [listPickerOpen, setListPickerOpen] = useState(false)
   const [myLists, setMyLists] = useState<UserList[]>([])
   const [addedListIds, setAddedListIds] = useState<Set<string>>(new Set())
+  const [likedComments, setLikedComments] = useState<Set<string>>(new Set())
+  const [replyingTo, setReplyingTo] = useState<string | null>(null)
+  const [replyText, setReplyText] = useState('')
+  const [replyPosting, setReplyPosting] = useState(false)
 
   async function load() {
     if (!id) return
@@ -54,7 +59,7 @@ export default function MatchScreen() {
       supabase.from('match_rating_summary').select('avg_rating, total_ratings').eq('match_id', id).maybeSingle(),
       supabase.from('match_watch_summary').select('total_watchers').eq('match_id', id).maybeSingle(),
       supabase.from('user_match_likes').select('id', { count: 'exact', head: true }).eq('match_id', id),
-      supabase.from('match_predictions').select('home_win_prob, draw_prob, away_win_prob, model_accuracy').eq('match_id', id).maybeSingle(),
+      supabase.from('match_predictions').select('*').eq('match_id', id).maybeSingle(),
       supabase.from('comments')
         .select('id, body, created_at, likes_count, user:users(id, username, avatar_url)')
         .eq('match_id', id).is('parent_id', null)
@@ -66,7 +71,34 @@ export default function MatchScreen() {
     setWatchers(watchRes.data?.total_watchers ?? 0)
     setLikes(likesRes.count ?? 0)
     setPrediction((predRes.data as Prediction) ?? null)
-    setComments((commentsRes.data as unknown as Comment[]) ?? [])
+
+    // Attach replies to their parent comments (oldest first, like a thread)
+    let topComments = (commentsRes.data as unknown as Comment[]) ?? []
+    if (topComments.length > 0) {
+      const { data: replies } = await supabase
+        .from('comments')
+        .select('id, body, created_at, likes_count, parent_id, user:users(id, username, avatar_url)')
+        .in('parent_id', topComments.map((c) => c.id))
+        .order('created_at', { ascending: true })
+      const byParent: Record<string, Comment[]> = {}
+      for (const r of (replies ?? []) as any[]) {
+        ;(byParent[r.parent_id] ??= []).push(r)
+      }
+      topComments = topComments.map((c) => ({ ...c, replies: byParent[c.id] ?? [] }))
+    }
+    setComments(topComments)
+
+    if (session && topComments.length > 0) {
+      const allIds = topComments.flatMap((c) => [c.id, ...(c.replies ?? []).map((r) => r.id)])
+      const { data: myLikes } = await supabase
+        .from('comment_likes')
+        .select('comment_id')
+        .eq('user_id', session.user.id)
+        .in('comment_id', allIds)
+      setLikedComments(new Set(((myLikes ?? []) as { comment_id: string }[]).map((r) => r.comment_id)))
+    } else {
+      setLikedComments(new Set())
+    }
 
     if (session) {
       const uid = session.user.id
@@ -133,9 +165,14 @@ export default function MatchScreen() {
     if (watchlisted) {
       await supabase.from('user_match_watchlist').delete().eq('user_id', uid).eq('match_id', id)
       setWatchlisted(false)
+      cancelMatchReminder(id)
     } else {
       await supabase.from('user_match_watchlist').insert({ user_id: uid, match_id: id })
       setWatchlisted(true)
+      // local reminder 15 min before kickoff (only for future matches)
+      if (match && match.status === 'scheduled') {
+        scheduleMatchReminder(match)
+      }
     }
   }
 
@@ -190,6 +227,70 @@ export default function MatchScreen() {
         { onConflict: 'list_id,match_id' }
       )
       setAddedListIds((prev) => new Set(prev).add(listId))
+    }
+  }
+
+  function bumpCommentLikes(commentId: string, delta: number) {
+    setComments((prev) => prev.map((c) => {
+      if (c.id === commentId) return { ...c, likes_count: Math.max(0, c.likes_count + delta) }
+      if (c.replies?.some((r) => r.id === commentId)) {
+        return {
+          ...c,
+          replies: c.replies.map((r) =>
+            r.id === commentId ? { ...r, likes_count: Math.max(0, r.likes_count + delta) } : r
+          ),
+        }
+      }
+      return c
+    }))
+  }
+
+  // comments.likes_count is kept in sync by a DB trigger on comment_likes
+  async function toggleCommentLike(commentId: string) {
+    if (!requireAuth()) return
+    const uid = session!.user.id
+    const wasLiked = likedComments.has(commentId)
+    setLikedComments((prev) => {
+      const next = new Set(prev)
+      if (wasLiked) next.delete(commentId)
+      else next.add(commentId)
+      return next
+    })
+    bumpCommentLikes(commentId, wasLiked ? -1 : 1)
+    const { error } = wasLiked
+      ? await supabase.from('comment_likes').delete().eq('user_id', uid).eq('comment_id', commentId)
+      : await supabase.from('comment_likes').insert({ user_id: uid, comment_id: commentId })
+    if (error) {
+      // revert optimistic update
+      setLikedComments((prev) => {
+        const next = new Set(prev)
+        if (wasLiked) next.add(commentId)
+        else next.delete(commentId)
+        return next
+      })
+      bumpCommentLikes(commentId, wasLiked ? 1 : -1)
+    }
+  }
+
+  async function postReply(parentId: string) {
+    if (!requireAuth() || !id) return
+    const body = replyText.trim()
+    if (!body) return
+    setReplyPosting(true)
+    const { data } = await supabase
+      .from('comments')
+      .insert({ user_id: session!.user.id, match_id: id, body, parent_id: parentId })
+      .select('id, body, created_at, likes_count, user:users(id, username, avatar_url)')
+      .single()
+    setReplyPosting(false)
+    if (data) {
+      setComments((prev) => prev.map((c) =>
+        c.id === parentId
+          ? { ...c, replies: [...(c.replies ?? []), data as unknown as Comment] }
+          : c
+      ))
+      setReplyText('')
+      setReplyingTo(null)
     }
   }
 
@@ -311,6 +412,17 @@ export default function MatchScreen() {
                     {Math.round(prediction.away_win_prob * 100)}% away
                   </Text>
                 </View>
+                {prediction.likely_home_score != null && prediction.likely_away_score != null && (
+                  <View style={styles.likelyScore}>
+                    <Text style={styles.likelyScoreLabel}>Most likely score</Text>
+                    <Text style={styles.likelyScoreValue}>
+                      {prediction.likely_home_score} – {prediction.likely_away_score}
+                      {prediction.score_prob != null && (
+                        <Text style={styles.likelyScoreProb}>  {Math.round(prediction.score_prob * 100)}%</Text>
+                      )}
+                    </Text>
+                  </View>
+                )}
               </View>
             </>
           )}
@@ -348,6 +460,68 @@ export default function MatchScreen() {
                   <Text style={styles.commentTime}>{timeAgo(c.created_at)}</Text>
                 </Pressable>
                 <Text style={styles.commentBody}>{c.body}</Text>
+                <View style={styles.commentActions}>
+                  <Pressable onPress={() => toggleCommentLike(c.id)} hitSlop={8}>
+                    <Text style={[styles.commentAction, likedComments.has(c.id) && { color: colors.red }]}>
+                      {likedComments.has(c.id) ? '♥' : '♡'} {c.likes_count}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => {
+                      if (!requireAuth()) return
+                      setReplyingTo(replyingTo === c.id ? null : c.id)
+                      setReplyText('')
+                    }}
+                    hitSlop={8}
+                  >
+                    <Text style={styles.commentAction}>
+                      {replyingTo === c.id ? 'Cancel' : 'Reply'}
+                    </Text>
+                  </Pressable>
+                </View>
+
+                {replyingTo === c.id && (
+                  <View style={styles.replyForm}>
+                    <Input
+                      placeholder={`Reply to ${c.user?.username ?? 'this comment'}...`}
+                      value={replyText}
+                      onChangeText={setReplyText}
+                      multiline
+                      maxLength={2000}
+                      autoFocus
+                      style={{ minHeight: 50, textAlignVertical: 'top' }}
+                    />
+                    <Button
+                      title="Reply"
+                      onPress={() => postReply(c.id)}
+                      loading={replyPosting}
+                      disabled={!replyText.trim()}
+                    />
+                  </View>
+                )}
+
+                {(c.replies?.length ?? 0) > 0 && (
+                  <View style={styles.replies}>
+                    {c.replies!.map((r) => (
+                      <View key={r.id} style={styles.reply}>
+                        <Pressable
+                          style={styles.commentHeader}
+                          onPress={() => r.user && router.push(`/member/${r.user.username}`)}
+                        >
+                          <Avatar url={r.user?.avatar_url} username={r.user?.username} size={22} />
+                          <Text style={styles.commentUser}>{r.user?.username ?? 'unknown'}</Text>
+                          <Text style={styles.commentTime}>{timeAgo(r.created_at)}</Text>
+                        </Pressable>
+                        <Text style={[styles.commentBody, { fontSize: 13 }]}>{r.body}</Text>
+                        <Pressable onPress={() => toggleCommentLike(r.id)} hitSlop={8}>
+                          <Text style={[styles.commentAction, likedComments.has(r.id) && { color: colors.red }]}>
+                            {likedComments.has(r.id) ? '♥' : '♡'} {r.likes_count}
+                          </Text>
+                        </Pressable>
+                      </View>
+                    ))}
+                  </View>
+                )}
               </View>
             ))
           )}
@@ -486,6 +660,29 @@ const styles = StyleSheet.create({
   commentUser: { color: colors.text, fontSize: 13, fontWeight: '600', flex: 1 },
   commentTime: { color: colors.textFaint, fontSize: 11 },
   commentBody: { color: colors.text, fontSize: 14, lineHeight: 20 },
+  commentActions: { flexDirection: 'row', gap: spacing.lg, marginTop: 2 },
+  commentAction: { color: colors.textSub, fontSize: 12, fontWeight: '600' },
+  replyForm: { gap: spacing.sm, marginTop: spacing.sm, marginLeft: spacing.lg },
+  replies: {
+    marginTop: spacing.sm,
+    marginLeft: spacing.lg,
+    borderLeftWidth: 2,
+    borderLeftColor: colors.border,
+    paddingLeft: spacing.md,
+    gap: spacing.sm,
+  },
+  reply: { gap: 4 },
+  likelyScore: {
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    paddingTop: spacing.sm,
+    marginTop: 2,
+    alignItems: 'center',
+    gap: 2,
+  },
+  likelyScoreLabel: { color: colors.textSub, fontSize: 10, textTransform: 'uppercase', letterSpacing: 0.5 },
+  likelyScoreValue: { color: colors.text, fontSize: 18, fontWeight: '700' },
+  likelyScoreProb: { color: colors.textFaint, fontSize: 12, fontWeight: '400' },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
   modalSheet: {
     backgroundColor: colors.cardAlt,

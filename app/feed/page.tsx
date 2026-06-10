@@ -1,0 +1,276 @@
+import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/supabase-server'
+import Link from 'next/link'
+
+export const dynamic = 'force-dynamic'
+
+type FeedItem = {
+  key: string
+  type: 'logged' | 'rated' | 'commented'
+  at: string
+  user: { username: string; avatar_url: string | null }
+  match: {
+    id: string
+    home: string
+    away: string
+    home_score: number | null
+    away_score: number | null
+    competition: string | null
+  } | null
+  rating?: number
+  body?: string
+  likes?: number
+}
+
+const MATCH_SELECT = `
+  id, home_score, away_score,
+  home_team:teams!matches_home_team_id_fkey(name),
+  away_team:teams!matches_away_team_id_fkey(name),
+  season:seasons(competition:competitions(name))
+`
+
+function toFeedMatch(m: any): FeedItem['match'] {
+  if (!m) return null
+  return {
+    id: m.id,
+    home: m.home_team?.name ?? '—',
+    away: m.away_team?.name ?? '—',
+    home_score: m.home_score,
+    away_score: m.away_score,
+    competition: m.season?.competition?.name ?? null,
+  }
+}
+
+async function getFollowingFeed(followedIds: string[]): Promise<FeedItem[]> {
+  if (followedIds.length === 0) return []
+  const supabase = createSupabaseAdminClient()
+
+  const [logs, ratings, comments] = await Promise.all([
+    supabase
+      .from('user_match_logs')
+      .select(`watched_at, user:users(username, avatar_url), match:matches(${MATCH_SELECT})`)
+      .in('user_id', followedIds)
+      .order('watched_at', { ascending: false })
+      .limit(20),
+    supabase
+      .from('user_match_ratings')
+      .select(`rating, created_at, user:users(username, avatar_url), match:matches(${MATCH_SELECT})`)
+      .in('user_id', followedIds)
+      .order('created_at', { ascending: false })
+      .limit(20),
+    supabase
+      .from('comments')
+      .select(`id, body, created_at, likes_count, user:users(username, avatar_url), match:matches(${MATCH_SELECT})`)
+      .in('user_id', followedIds)
+      .is('parent_id', null)
+      .order('created_at', { ascending: false })
+      .limit(20),
+  ])
+
+  const items: FeedItem[] = []
+  for (const r of (logs.data ?? []) as any[]) {
+    if (!r.user) continue
+    items.push({
+      key: `log-${r.user.username}-${r.match?.id}-${r.watched_at}`,
+      type: 'logged', at: r.watched_at, user: r.user, match: toFeedMatch(r.match),
+    })
+  }
+  for (const r of (ratings.data ?? []) as any[]) {
+    if (!r.user) continue
+    items.push({
+      key: `rate-${r.user.username}-${r.match?.id}-${r.created_at}`,
+      type: 'rated', at: r.created_at, user: r.user, match: toFeedMatch(r.match),
+      rating: Math.round(r.rating / 2),
+    })
+  }
+  for (const r of (comments.data ?? []) as any[]) {
+    if (!r.user) continue
+    items.push({
+      key: `comment-${r.id}`,
+      type: 'commented', at: r.created_at, user: r.user, match: toFeedMatch(r.match),
+      body: r.body, likes: r.likes_count,
+    })
+  }
+
+  return items.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 30)
+}
+
+async function getDiscoverFeed(excludeIds: string[]): Promise<FeedItem[]> {
+  const supabase = createSupabaseAdminClient()
+
+  // Recent window, then surface the most-liked voices you don't follow yet
+  const { data } = await supabase
+    .from('comments')
+    .select(`id, body, created_at, likes_count, user_id, user:users(username, avatar_url), match:matches(${MATCH_SELECT})`)
+    .is('parent_id', null)
+    .order('created_at', { ascending: false })
+    .limit(60)
+
+  const exclude = new Set(excludeIds)
+  return ((data ?? []) as any[])
+    .filter(r => r.user && !exclude.has(r.user_id))
+    .sort((a, b) => (b.likes_count - a.likes_count) || b.created_at.localeCompare(a.created_at))
+    .slice(0, 30)
+    .map(r => ({
+      key: `comment-${r.id}`,
+      type: 'commented' as const, at: r.created_at, user: r.user,
+      match: toFeedMatch(r.match), body: r.body, likes: r.likes_count,
+    }))
+}
+
+function timeAgo(dateStr: string) {
+  const diff = Date.now() - new Date(dateStr).getTime()
+  const d = Math.floor(diff / 86400000)
+  const h = Math.floor(diff / 3600000)
+  const m = Math.floor(diff / 60000)
+  if (d > 0) return `${d}d ago`
+  if (h > 0) return `${h}h ago`
+  if (m > 0) return `${m}m ago`
+  return 'just now'
+}
+
+function matchLabel(match: FeedItem['match']): string {
+  if (!match) return 'a match'
+  if (match.home_score !== null && match.away_score !== null) {
+    return `${match.home} ${match.home_score}–${match.away_score} ${match.away}`
+  }
+  return `${match.home} vs ${match.away}`
+}
+
+function FeedCard({ item }: { item: FeedItem }) {
+  const verb =
+    item.type === 'logged' ? 'watched' :
+    item.type === 'rated' ? 'rated' : 'reviewed'
+
+  return (
+    <div style={{
+      background: '#1e1e1e',
+      border: '1px solid #2e2e2e',
+      borderRadius: '6px',
+      padding: '14px 16px',
+      marginBottom: '10px',
+    }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '6px' }}>
+        {item.user.avatar_url ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={item.user.avatar_url} alt="" style={{ width: 28, height: 28, borderRadius: '50%', objectFit: 'cover' }} />
+        ) : (
+          <div style={{
+            width: 28, height: 28, borderRadius: '50%', background: '#2a2a2a',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            fontSize: '12px', color: '#8a8278', fontWeight: 600,
+          }}>
+            {item.user.username[0]?.toUpperCase()}
+          </div>
+        )}
+        <div style={{ flex: 1, fontSize: '13px', color: '#8a8278' }}>
+          <Link href={`/members/${item.user.username}`} style={{ color: '#c8946a', fontWeight: 600 }}>
+            {item.user.username}
+          </Link>
+          {' '}{verb}{' '}
+          {item.match ? (
+            <Link href={`/match/${item.match.id}`} style={{ color: '#ddd8cc', fontWeight: 500 }}>
+              {matchLabel(item.match)}
+            </Link>
+          ) : 'a match'}
+          {item.type === 'rated' && item.rating !== undefined && (
+            <span style={{ color: '#c8a040' }}> {'★'.repeat(item.rating)}{'☆'.repeat(5 - item.rating)}</span>
+          )}
+        </div>
+        <span style={{ fontSize: '11px', color: '#525050', whiteSpace: 'nowrap' }}>{timeAgo(item.at)}</span>
+      </div>
+      {item.body && (
+        <p style={{ fontSize: '14px', color: '#b8b4aa', lineHeight: 1.6, margin: '4px 0 0 38px' }}>
+          {item.body.length > 280 ? item.body.slice(0, 280) + '…' : item.body}
+        </p>
+      )}
+      {item.type === 'commented' && (
+        <div style={{ marginLeft: '38px', marginTop: '6px', fontSize: '12px', color: '#525050' }}>
+          ♥ {item.likes ?? 0}
+          {item.match?.competition && <span> · {item.match.competition}</span>}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export default async function FeedPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string }>
+}) {
+  const { tab: tabParam } = await searchParams
+
+  const authClient = await createSupabaseServerClient()
+  const { data: { session } } = await authClient.auth.getSession()
+
+  let followedIds: string[] = []
+  if (session) {
+    const supabase = createSupabaseAdminClient()
+    const { data } = await supabase
+      .from('user_follows')
+      .select('following_id')
+      .eq('follower_id', session.user.id)
+    followedIds = (data ?? []).map(r => r.following_id)
+  }
+
+  // Signed-out users (or users following no one) land on Discover
+  const tab = tabParam === 'discover' || !session || followedIds.length === 0
+    ? 'discover'
+    : 'following'
+
+  const items = tab === 'following'
+    ? await getFollowingFeed(followedIds)
+    : await getDiscoverFeed(session ? [...followedIds, session.user.id] : [])
+
+  const tabStyle = (active: boolean) => ({
+    padding: '8px 18px',
+    borderRadius: '4px',
+    fontSize: '13px',
+    fontWeight: 600,
+    textDecoration: 'none',
+    color: active ? '#1a1a1a' : '#8a8278',
+    background: active ? '#c8782a' : '#222222',
+    border: `1px solid ${active ? '#c8782a' : '#2e2e2e'}`,
+  })
+
+  return (
+    <div className="container" style={{ padding: '48px 20px', maxWidth: '720px' }}>
+      <h1 style={{ fontFamily: 'Georgia, serif', fontSize: '28px', fontWeight: 700, color: '#eee8dc', marginBottom: '8px' }}>
+        Activity
+      </h1>
+      <p style={{ fontSize: '14px', color: '#8a8278', marginBottom: '24px' }}>
+        {tab === 'following'
+          ? 'What the people you follow are watching.'
+          : 'Popular reviews from the community — find new people to follow.'}
+      </p>
+
+      <div style={{ display: 'flex', gap: '8px', marginBottom: '24px' }}>
+        <Link href="/feed" style={tabStyle(tab === 'following')}>Following</Link>
+        <Link href="/feed?tab=discover" style={tabStyle(tab === 'discover')}>Discover</Link>
+      </div>
+
+      {items.length === 0 ? (
+        <div style={{
+          background: '#1e1e1e', border: '1px solid #2e2e2e', borderRadius: '6px',
+          padding: '32px', textAlign: 'center', color: '#8a8278', fontSize: '14px',
+        }}>
+          {tab === 'following' ? (
+            session ? (
+              <>
+                Nothing here yet. <Link href="/feed?tab=discover" style={{ color: '#c8782a' }}>Browse Discover</Link> to find people to follow.
+              </>
+            ) : (
+              <>
+                <Link href="/login" style={{ color: '#c8782a' }}>Sign in</Link> to follow people and see their activity.
+              </>
+            )
+          ) : (
+            'No reviews yet — be the first to write one.'
+          )}
+        </div>
+      ) : (
+        items.map(item => <FeedCard key={item.key} item={item} />)
+      )}
+    </div>
+  )
+}
