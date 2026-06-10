@@ -7,9 +7,18 @@ export type GameMatch = {
   kickoff_at: string
   home: string
   away: string
+  homeLogo?: string | null
+  awayLogo?: string | null
   competition: string | null
+  competitionLogo?: string | null
   myHome: number | null
   myAway: number | null
+}
+
+function TeamLogo({ url }: { url?: string | null }) {
+  if (!url) return null
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={url} alt="" style={{ width: 22, height: 22, objectFit: 'contain', flexShrink: 0 }} />
 }
 
 function formatKickoff(iso: string) {
@@ -89,13 +98,20 @@ function MatchPick({ match, isLoggedIn }: { match: GameMatch; isLoggedIn: boolea
       padding: '14px 16px',
       marginBottom: '10px',
     }}>
-      <div style={{ fontSize: '11px', color: '#525050', marginBottom: '8px', display: 'flex', justifyContent: 'space-between' }}>
-        <span style={{ textTransform: 'uppercase', letterSpacing: '0.05em' }}>{match.competition ?? ''}</span>
+      <div style={{ fontSize: '11px', color: '#525050', marginBottom: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <span style={{ display: 'flex', alignItems: 'center', gap: '6px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+          {match.competitionLogo && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={match.competitionLogo} alt="" style={{ width: 14, height: 14, objectFit: 'contain' }} />
+          )}
+          {match.competition ?? ''}
+        </span>
         <span>{formatKickoff(match.kickoff_at)}</span>
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-        <span style={{ flex: 1, textAlign: 'right', fontSize: '14px', color: '#ddd8cc', fontWeight: 500 }}>
+        <span style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '8px', fontSize: '14px', color: '#ddd8cc', fontWeight: 500 }}>
           {match.home}
+          <TeamLogo url={match.homeLogo} />
         </span>
         {isLoggedIn ? (
           <>
@@ -106,7 +122,8 @@ function MatchPick({ match, isLoggedIn }: { match: GameMatch; isLoggedIn: boolea
         ) : (
           <span style={{ color: '#525050', fontSize: '14px', padding: '0 10px' }}>vs</span>
         )}
-        <span style={{ flex: 1, fontSize: '14px', color: '#ddd8cc', fontWeight: 500 }}>
+        <span style={{ flex: 1, display: 'flex', alignItems: 'center', gap: '8px', fontSize: '14px', color: '#ddd8cc', fontWeight: 500 }}>
+          <TeamLogo url={match.awayLogo} />
           {match.away}
         </span>
       </div>

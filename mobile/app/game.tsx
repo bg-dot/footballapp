@@ -3,6 +3,8 @@ import { ScrollView, View, Text, TextInput, Pressable, StyleSheet } from 'react-
 import { useFocusEffect, useRouter } from 'expo-router'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
+import { Image } from 'expo-image'
+import Avatar from '../components/Avatar'
 import { Screen, Loading } from '../components/UI'
 import { colors, radius, spacing } from '../constants/theme'
 
@@ -11,6 +13,8 @@ type GameMatch = {
   kickoff_at: string
   home: string
   away: string
+  homeLogo: string | null
+  awayLogo: string | null
   competition: string | null
   myHome: string
   myAway: string
@@ -19,6 +23,7 @@ type GameMatch = {
 
 type LeaderRow = {
   username: string
+  avatar_url: string | null
   points: number
   predictions: number
   exact_hits: number
@@ -62,16 +67,17 @@ export default function GameScreen() {
         .maybeSingle(),
     ])
     const rows = (usersRes.data ?? []) as any[]
-    const profiles: Record<string, string> = {}
+    const profiles: Record<string, { username: string; avatar_url: string | null }> = {}
     if (rows.length > 0) {
       const { data: users } = await supabase
-        .from('users').select('id, username').in('id', rows.map((r) => r.user_id))
-      for (const u of users ?? []) profiles[u.id] = u.username
+        .from('users').select('id, username, avatar_url').in('id', rows.map((r) => r.user_id))
+      for (const u of users ?? []) profiles[u.id] = u
     }
     const board: LeaderRow[] = rows
       .filter((r) => profiles[r.user_id])
       .map((r) => ({
-        username: profiles[r.user_id],
+        username: profiles[r.user_id].username,
+        avatar_url: profiles[r.user_id].avatar_url,
         points: r.points,
         predictions: r.predictions,
         exact_hits: r.exact_hits,
@@ -79,7 +85,8 @@ export default function GameScreen() {
       }))
     if (modelRes.data) {
       board.push({
-        username: 'Footlog AI',
+        username: '90X AI',
+        avatar_url: null,
         points: modelRes.data.points,
         predictions: modelRes.data.predictions,
         exact_hits: 0,
@@ -95,8 +102,8 @@ export default function GameScreen() {
       .from('matches')
       .select(`
         id, kickoff_at,
-        home_team:teams!matches_home_team_id_fkey(name),
-        away_team:teams!matches_away_team_id_fkey(name),
+        home_team:teams!matches_home_team_id_fkey(name, logo_url),
+        away_team:teams!matches_away_team_id_fkey(name, logo_url),
         season:seasons(competition:competitions(name))
       `)
       .eq('status', 'scheduled')
@@ -121,6 +128,8 @@ export default function GameScreen() {
       kickoff_at: m.kickoff_at,
       home: m.home_team?.name ?? '—',
       away: m.away_team?.name ?? '—',
+      homeLogo: m.home_team?.logo_url ?? null,
+      awayLogo: m.away_team?.logo_url ?? null,
       competition: m.season?.competition?.name ?? null,
       myHome: picks[m.id] !== undefined ? String(picks[m.id].home_score) : '',
       myAway: picks[m.id] !== undefined ? String(picks[m.id].away_score) : '',
@@ -198,6 +207,7 @@ export default function GameScreen() {
               </View>
               <View style={styles.pickRow}>
                 <Text style={[styles.team, { textAlign: 'right' }]} numberOfLines={2}>{m.home}</Text>
+                {m.homeLogo ? <Image source={{ uri: m.homeLogo }} style={styles.teamLogo} contentFit="contain" /> : null}
                 <TextInput
                   style={styles.scoreInput}
                   value={m.myHome}
@@ -217,6 +227,7 @@ export default function GameScreen() {
                   placeholderTextColor={colors.textFaint}
                   maxLength={2}
                 />
+                {m.awayLogo ? <Image source={{ uri: m.awayLogo }} style={styles.teamLogo} contentFit="contain" /> : null}
                 <Text style={styles.team} numberOfLines={2}>{m.away}</Text>
               </View>
               <View style={styles.saveRow}>
@@ -258,6 +269,11 @@ export default function GameScreen() {
                 ]}
               >
                 <Text style={[styles.rank, i < 3 && { color: colors.gold }]}>{i + 1}</Text>
+                {row.isModel ? (
+                  <Text style={{ fontSize: 16 }}>🤖</Text>
+                ) : (
+                  <Avatar url={row.avatar_url} username={row.username} size={24} />
+                )}
                 <Text
                   style={[
                     styles.boardName,
@@ -267,7 +283,7 @@ export default function GameScreen() {
                   numberOfLines={1}
                   onPress={() => !row.isModel && router.push(`/member/${row.username}`)}
                 >
-                  {row.isModel ? `🤖 ${row.username}` : row.username}{row.isYou ? ' (you)' : ''}
+                  {row.username}{row.isYou ? ' (you)' : ''}
                 </Text>
                 <Text style={styles.boardMeta}>{row.predictions} picks</Text>
                 <Text style={styles.boardPoints}>{row.points}</Text>
@@ -300,6 +316,7 @@ const styles = StyleSheet.create({
   kickoff: { color: colors.textFaint, fontSize: 11 },
   pickRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   team: { color: colors.text, fontSize: 13, fontWeight: '500', flex: 1 },
+  teamLogo: { width: 22, height: 22 },
   scoreInput: {
     width: 42, backgroundColor: colors.input, borderWidth: 1, borderColor: colors.borderLight,
     borderRadius: radius.sm, color: colors.text, fontSize: 16, fontWeight: '700',

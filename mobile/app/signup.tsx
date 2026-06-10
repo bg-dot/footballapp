@@ -67,7 +67,7 @@ export default function SignupScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.container}
       >
-        <Text style={styles.title}>Join Footlog</Text>
+        <Text style={styles.title}>Join 90X</Text>
         <Input
           placeholder="Username"
           value={username}

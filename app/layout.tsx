@@ -4,8 +4,8 @@ import Navbar from '@/components/Navbar'
 import Footer from '@/components/Footer'
 
 export const metadata: Metadata = {
-  title: '90+ Archive - Rate & Log Football Matches',
-  description: 'Track every match you watch. Rate, review, and discover football.',
+  title: '90X - Track Football. Share Football.',
+  description: 'The football match diary. Track every match you watch, rate it, review it and share it.',
 }
 
 export default function RootLayout({

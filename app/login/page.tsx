@@ -95,7 +95,7 @@ function LoginForm() {
           marginBottom: '28px',
           textAlign: 'center',
         }}>
-          Sign in to 90+ Archive
+          Sign in to 90X
         </h1>
 
         <div style={{

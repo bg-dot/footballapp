@@ -33,9 +33,9 @@ async function getUpcoming(userId: string | null): Promise<GameMatch[]> {
     .from('matches')
     .select(`
       id, kickoff_at,
-      home_team:teams!matches_home_team_id_fkey(name),
-      away_team:teams!matches_away_team_id_fkey(name),
-      season:seasons(competition:competitions(name))
+      home_team:teams!matches_home_team_id_fkey(name, logo_url),
+      away_team:teams!matches_away_team_id_fkey(name, logo_url),
+      season:seasons(competition:competitions(name, logo_url))
     `)
     .eq('status', 'scheduled')
     .gte('kickoff_at', now.toISOString())
@@ -59,7 +59,10 @@ async function getUpcoming(userId: string | null): Promise<GameMatch[]> {
     kickoff_at: m.kickoff_at,
     home: m.home_team?.name ?? '—',
     away: m.away_team?.name ?? '—',
+    homeLogo: m.home_team?.logo_url ?? null,
+    awayLogo: m.away_team?.logo_url ?? null,
     competition: m.season?.competition?.name ?? null,
+    competitionLogo: m.season?.competition?.logo_url ?? null,
     myHome: myPicks[m.id]?.home_score ?? null,
     myAway: myPicks[m.id]?.away_score ?? null,
   }))
@@ -106,7 +109,7 @@ async function getLeaderboard(weekStart: string, userId: string | null): Promise
 
   if (modelRes.data) {
     board.push({
-      username: 'Footlog AI',
+      username: '90X AI',
       avatar_url: null,
       points: modelRes.data.points,
       predictions: modelRes.data.predictions,
@@ -187,15 +190,29 @@ export default async function GamePage() {
                     {i + 1}
                   </span>
                   {row.isModel ? (
-                    <span style={{ fontSize: '13px', fontWeight: 700, color: '#4fbfbf', flex: 1 }}>
-                      🤖 {row.username}
+                    <span style={{ fontSize: '13px', fontWeight: 700, color: '#4fbfbf', flex: 1, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <span style={{
+                        width: 24, height: 24, borderRadius: '50%', background: 'rgba(79,191,191,0.15)',
+                        display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '13px',
+                      }}>🤖</span>
+                      {row.username}
                     </span>
                   ) : (
                     <Link
                       href={`/members/${row.username}`}
-                      style={{ fontSize: '13px', fontWeight: 600, color: row.isYou ? '#c8782a' : '#c8946a', flex: 1 }}
+                      style={{ fontSize: '13px', fontWeight: 600, color: row.isYou ? '#c8782a' : '#c8946a', flex: 1, display: 'flex', alignItems: 'center', gap: '8px' }}
                     >
-                      {row.username}{row.isYou ? ' (you)' : ''}
+                      {row.avatar_url ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={row.avatar_url} alt="" style={{ width: 24, height: 24, borderRadius: '50%', objectFit: 'cover' }} />
+                      ) : (
+                        <span style={{
+                          width: 24, height: 24, borderRadius: '50%', background: '#2a2a2a',
+                          display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                          fontSize: '11px', color: '#8a8278', fontWeight: 700,
+                        }}>{row.username?.[0]?.toUpperCase()}</span>
+                      )}
+                      <span>{row.username}{row.isYou ? ' (you)' : ''}</span>
                     </Link>
                   )}
                   <span style={{ fontSize: '11px', color: '#525050' }}>

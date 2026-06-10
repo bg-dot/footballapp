@@ -222,14 +222,16 @@ async function getUserInteraction(matchId: string) {
   try {
     const supabase = await createSupabaseServerClient()
     const { data: { session } } = await supabase.auth.getSession()
-    if (!session) return { session: null, rating: null, logged: false, watchlisted: false, liked: false, username: null }
+    if (!session) return { session: null, rating: null, logged: false, watchlisted: false, liked: false, attended: false, username: null }
 
-    const [ratingResult, logResult, watchlistResult, likeResult, userResult] = await Promise.all([
+    const [ratingResult, logResult, watchlistResult, likeResult, userResult, attendedResult] = await Promise.all([
       supabase.from('user_match_ratings').select('rating').eq('user_id', session.user.id).eq('match_id', matchId).maybeSingle(),
       supabase.from('user_match_logs').select('id').eq('user_id', session.user.id).eq('match_id', matchId).maybeSingle(),
       supabase.from('user_match_watchlist').select('id').eq('user_id', session.user.id).eq('match_id', matchId).maybeSingle(),
       supabase.from('user_match_likes').select('id').eq('user_id', session.user.id).eq('match_id', matchId).maybeSingle(),
       supabase.from('users').select('username').eq('id', session.user.id).single(),
+      // separate query: the attended column only exists after migrate-90x.sql
+      supabase.from('user_match_logs').select('attended').eq('user_id', session.user.id).eq('match_id', matchId).maybeSingle(),
     ])
 
     return {
@@ -238,10 +240,11 @@ async function getUserInteraction(matchId: string) {
       logged: !!logResult.data,
       watchlisted: !!watchlistResult.data,
       liked: !!likeResult.data,
+      attended: !!attendedResult.data?.attended,
       username: userResult.data?.username ?? null,
     }
   } catch {
-    return { session: null, rating: null, logged: false, watchlisted: false, liked: false, username: null }
+    return { session: null, rating: null, logged: false, watchlisted: false, liked: false, attended: false, username: null }
   }
 }
 
@@ -585,6 +588,7 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
               initialLogged={userInteraction.logged}
               initialWatchlisted={userInteraction.watchlisted}
               initialLiked={userInteraction.liked}
+              initialAttended={userInteraction.attended}
               initialComments={comments}
               initialLikedCommentIds={likedCommentIds}
             />
