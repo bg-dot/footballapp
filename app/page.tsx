@@ -8,11 +8,13 @@ import YourTeamSection from '@/components/YourTeamSection'
 
 export const revalidate = 300
 
+// Order: value proposition first, iconic/recent matches after it
 export default function HomePage() {
   return (
     <>
       <HeroSection />
       <YourTeamSection />
+      <FeaturesSection />
       <Suspense fallback={null}>
         <RecentMatchesSection />
       </Suspense>
@@ -24,7 +26,6 @@ export default function HomePage() {
         </div>
       </section>
       <LeaguesSection />
-      <FeaturesSection />
     </>
   )
 }

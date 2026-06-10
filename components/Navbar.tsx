@@ -109,7 +109,7 @@ export default function Navbar() {
             letterSpacing: '0.01em',
             flexShrink: 0,
           }}>
-            90+{' '}<span style={{ color: '#a06840' }}>Archive</span>
+            90<span style={{ color: '#c8782a' }}>X</span>
           </Link>
 
           {/* Desktop nav links */}

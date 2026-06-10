@@ -155,6 +155,7 @@ export default function MatchActions({
   initialLogged,
   initialWatchlisted,
   initialLiked,
+  initialAttended = false,
   initialComments,
   initialLikedCommentIds = [],
 }: {
@@ -165,6 +166,7 @@ export default function MatchActions({
   initialLogged: boolean
   initialWatchlisted: boolean
   initialLiked: boolean
+  initialAttended?: boolean
   initialComments: Comment[]
   initialLikedCommentIds?: string[]
 }) {
@@ -175,6 +177,8 @@ export default function MatchActions({
   const [isLogged, setIsLogged] = useState(initialLogged)
   const [isWatchlisted, setIsWatchlisted] = useState(initialWatchlisted)
   const [isLiked, setIsLiked] = useState(initialLiked)
+  const [isAttended, setIsAttended] = useState(initialAttended)
+  const [attendLoading, setAttendLoading] = useState(false)
   const [comments, setComments] = useState<Comment[]>(initialComments)
   const [reviewText, setReviewText] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -335,6 +339,22 @@ export default function MatchActions({
     replySubmitting,
   }
 
+  async function handleAttend() {
+    if (attendLoading) return
+    setAttendLoading(true)
+    const res = await fetch('/api/attend-match', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ match_id: matchId }),
+    })
+    const json = await res.json()
+    if (res.ok) {
+      setIsAttended(json.attended)
+      if (json.logged) setIsLogged(true)
+    }
+    setAttendLoading(false)
+  }
+
   async function handleComment(e: React.FormEvent) {
     e.preventDefault()
     if (!reviewText.trim() || submitting) return
@@ -374,6 +394,7 @@ export default function MatchActions({
               { icon: <HeartIcon filled={false} />, label: 'Like' },
               { icon: <BookmarkIcon filled={false} />, label: 'Watchlist' },
               { icon: <CheckIcon checked={false} />, label: 'Watched' },
+              { icon: <span style={{ fontSize: '20px', lineHeight: 1 }}>🏟️</span>, label: 'At the stadium' },
             ].map(({ icon, label }) => (
               <div key={label} style={{
                 flex: 1,
@@ -477,6 +498,17 @@ export default function MatchActions({
             activeLabel='Watched'
             loading={logLoading}
             onClick={handleLog}
+          />
+          <IconBtn
+            active={isAttended}
+            activeColor='#c8a040'
+            activeBg='rgba(200,160,64,0.12)'
+            activeBorder='rgba(200,160,64,0.4)'
+            icon={<span style={{ fontSize: '20px', lineHeight: 1 }}>🏟️</span>}
+            label='At the stadium'
+            activeLabel='Was there'
+            loading={attendLoading}
+            onClick={handleAttend}
           />
         </div>
       </div>

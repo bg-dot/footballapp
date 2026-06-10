@@ -7,10 +7,10 @@ export default function Footer() {
         <div className="grid grid-cols-1 md:grid-cols-4 gap-10 mb-16">
           <div>
             <h4 className="text-lg mb-5" style={{ fontFamily: 'Georgia, serif', color: '#e8e0d8' }}>
-              90+ <span style={{ color: '#a06840' }}>archive</span>
+              90<span style={{ color: '#c8782a' }}>X</span>
             </h4>
             <p className="text-sm leading-relaxed" style={{ color: '#8a8278' }}>
-              The social network of the football world. Track, rate, predict and share every match you watch.
+              Track Football. Share Football. The match diary for football fans.
             </p>
           </div>
           <div>
@@ -39,7 +39,7 @@ export default function Footer() {
           </div>
         </div>
         <div className="text-center text-sm pt-8" style={{ color: '#8a8278', borderTop: '1px solid #2e2e2e' }}>
-          <p>© 2026 90+ archive. Track every match.</p>
+          <p>© 2026 90X. Track Football. Share Football.</p>
         </div>
       </div>
     </footer>

@@ -43,6 +43,7 @@ export default function MatchScreen() {
   const [logged, setLogged] = useState(false)
   const [liked, setLiked] = useState(false)
   const [watchlisted, setWatchlisted] = useState(false)
+  const [attended, setAttended] = useState(false)
   const [myStars, setMyStars] = useState(0)
   const [commentBody, setCommentBody] = useState('')
   const [posting, setPosting] = useState(false)
@@ -121,16 +122,19 @@ export default function MatchScreen() {
 
     if (session) {
       const uid = session.user.id
-      const [logRes, likeRes, wlRes, myRatingRes] = await Promise.all([
+      const [logRes, likeRes, wlRes, myRatingRes, attendedRes] = await Promise.all([
         supabase.from('user_match_logs').select('id').eq('user_id', uid).eq('match_id', id).maybeSingle(),
         supabase.from('user_match_likes').select('id').eq('user_id', uid).eq('match_id', id).maybeSingle(),
         supabase.from('user_match_watchlist').select('id').eq('user_id', uid).eq('match_id', id).maybeSingle(),
         supabase.from('user_match_ratings').select('rating').eq('user_id', uid).eq('match_id', id).maybeSingle(),
+        // separate query: the attended column only exists after migrate-90x.sql
+        supabase.from('user_match_logs').select('attended').eq('user_id', uid).eq('match_id', id).maybeSingle(),
       ])
       setLogged(!!logRes.data)
       setLiked(!!likeRes.data)
       setWatchlisted(!!wlRes.data)
       setMyStars(myRatingRes.data ? Math.round(myRatingRes.data.rating) / 2 : 0)
+      setAttended(!!(attendedRes.data as { attended?: boolean } | null)?.attended)
     }
     setLoading(false)
   }
@@ -246,6 +250,28 @@ export default function MatchScreen() {
         { onConflict: 'list_id,match_id' }
       )
       setAddedListIds((prev) => new Set(prev).add(listId))
+    }
+  }
+
+  // "I was at the stadium" implies the match is logged
+  async function toggleAttended() {
+    if (!requireAuth() || !id) return
+    const uid = session!.user.id
+    const { data: existing } = await supabase
+      .from('user_match_logs')
+      .select('id, attended')
+      .eq('user_id', uid)
+      .eq('match_id', id)
+      .maybeSingle()
+    if (existing) {
+      const next = !existing.attended
+      await supabase.from('user_match_logs').update({ attended: next }).eq('id', existing.id)
+      setAttended(next)
+    } else {
+      await supabase.from('user_match_logs').insert({ user_id: uid, match_id: id, attended: true })
+      setAttended(true)
+      setLogged(true)
+      setWatchers((w) => w + 1)
     }
   }
 
@@ -406,6 +432,18 @@ export default function MatchScreen() {
               <Text style={styles.actionText}>≡ List</Text>
             </Pressable>
           </View>
+
+          <Pressable
+            style={[styles.attendRow, attended && styles.attendRowActive]}
+            onPress={toggleAttended}
+          >
+            <Text style={[styles.attendText, attended && { color: colors.gold }]}>
+              🏟️ {attended ? 'I was at the stadium' : 'Watched it at the stadium?'}
+            </Text>
+            <Text style={[styles.attendMark, attended && { color: colors.gold }]}>
+              {attended ? '✓' : '+'}
+            </Text>
+          </Pressable>
 
           <View style={styles.rateBox}>
             <Text style={styles.rateLabel}>{myStars > 0 ? 'Your rating' : 'Rate this match'}</Text>
@@ -573,7 +611,7 @@ export default function MatchScreen() {
             </Text>
           )}
           <Text style={styles.shareBlurb} numberOfLines={2}>{matchBlurb(match, prediction)}</Text>
-          <Text style={styles.shareBrand}>90+ archive · footlog</Text>
+          <Text style={styles.shareBrand}>90X · Track Football. Share Football.</Text>
         </View>
       </View>
 
@@ -674,6 +712,24 @@ const styles = StyleSheet.create({
   },
   actionActive: { borderColor: colors.green, backgroundColor: '#1f261f' },
   actionText: { color: colors.text, fontSize: 13, fontWeight: '600' },
+  attendRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.borderLight,
+    borderRadius: radius.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 10,
+    marginTop: spacing.sm,
+  },
+  attendRowActive: {
+    borderColor: 'rgba(200,160,64,0.4)',
+    backgroundColor: 'rgba(200,160,64,0.08)',
+  },
+  attendText: { color: colors.text, fontSize: 13, fontWeight: '600' },
+  attendMark: { color: colors.textSub, fontSize: 16, fontWeight: '700' },
   rateBox: {
     alignItems: 'center',
     gap: 8,

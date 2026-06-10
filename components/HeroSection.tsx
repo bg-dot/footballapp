@@ -1,8 +1,47 @@
 import Image from "next/image"
+import Link from "next/link"
+import { unstable_cache } from 'next/cache'
+import { createSupabaseAdminClient } from '@/lib/supabase-server'
 
-export default function HeroSection() {
+// Platform totals change slowly; cache for an hour
+const getPlatformStats = unstable_cache(fetchPlatformStats, ['platform-stats'], { revalidate: 3600 })
+
+async function fetchPlatformStats() {
+  const supabase = createSupabaseAdminClient()
+  const [matches, teams, competitions, comps] = await Promise.all([
+    supabase.from('matches').select('id', { count: 'exact', head: true }),
+    supabase.from('teams').select('id', { count: 'exact', head: true }),
+    supabase.from('competitions').select('id', { count: 'exact', head: true }),
+    supabase.from('competitions').select('country'),
+  ])
+  const countries = new Set((comps.data ?? []).map(c => c.country).filter(Boolean)).size
+  return {
+    matches: matches.count ?? 0,
+    teams: teams.count ?? 0,
+    competitions: competitions.count ?? 0,
+    countries,
+  }
+}
+
+function StatItem({ value, label }: { value: number; label: string }) {
+  if (!value) return null
   return (
-    <section className="w-full" style={{ position: 'relative', minHeight: '420px', height: '52vw', maxHeight: '560px', background: '#14181c' }}>
+    <div>
+      <div style={{ fontFamily: 'Georgia, serif', fontSize: '22px', fontWeight: 700, color: '#eee8dc', lineHeight: 1 }}>
+        {value.toLocaleString()}
+      </div>
+      <div style={{ fontSize: '11px', color: '#9ab', textTransform: 'uppercase', letterSpacing: '0.08em', marginTop: '4px' }}>
+        {label}
+      </div>
+    </div>
+  )
+}
+
+export default async function HeroSection() {
+  const stats = await getPlatformStats()
+
+  return (
+    <section className="w-full" style={{ position: 'relative', minHeight: '440px', height: '54vw', maxHeight: '580px', background: '#14181c' }}>
       {/* Wide landscape image */}
       <Image
         src="/hero-world-cup.jpg"
@@ -39,33 +78,43 @@ export default function HeroSection() {
         display: 'flex',
         alignItems: 'center',
       }}>
-        <div style={{ maxWidth: '520px' }}>
+        <div style={{ maxWidth: '560px' }}>
           <h2 style={{
             fontFamily: 'Georgia, serif',
-            fontSize: 'clamp(24px, 3vw, 38px)',
+            fontSize: 'clamp(26px, 3.2vw, 40px)',
             fontWeight: 700,
             color: '#eee8dc',
-            lineHeight: 1.25,
-            marginBottom: '20px',
+            lineHeight: 1.2,
+            marginBottom: '16px',
           }}>
-            Track matches you've watched. Save those you want to see. Tell your friends what's good.
+            Track Football.<br />Share Football.
           </h2>
-          <p style={{ fontSize: '15px', color: '#9ab', lineHeight: 1.7, marginBottom: '28px' }}>
-            The social media of the football world. Rate matches, write reviews,
-            create lists, and build a diary of your football watching journey.
+          <p style={{ fontSize: '15px', color: '#9ab', lineHeight: 1.7, marginBottom: '24px' }}>
+            90X is your football match diary. Log every match you watch, rate it out of five,
+            write your take, build lists, predict scores against our AI and follow fans
+            who watch the game like you do.
           </p>
-          <button style={{
-            background: '#00c030',
+          <Link href="/signup" style={{
+            display: 'inline-block',
+            background: '#c8782a',
             color: '#fff',
             fontSize: '15px',
             fontWeight: 600,
             padding: '12px 28px',
             borderRadius: '4px',
-            border: 'none',
-            cursor: 'pointer',
+            textDecoration: 'none',
           }}>
-            Get Started — It's Free
-          </button>
+            Get started, it&apos;s free
+          </Link>
+
+          {(stats.matches > 0 || stats.teams > 0) && (
+            <div style={{ display: 'flex', gap: '32px', marginTop: '36px', flexWrap: 'wrap' }}>
+              <StatItem value={stats.matches} label="matches" />
+              <StatItem value={stats.teams} label="clubs" />
+              <StatItem value={stats.competitions} label="competitions" />
+              <StatItem value={stats.countries} label="countries" />
+            </div>
+          )}
         </div>
       </div>
     </section>

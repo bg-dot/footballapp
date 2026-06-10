@@ -54,7 +54,7 @@ export default function FeaturesSection() {
           Everything a football fan needs
         </h2>
         <p className="text-center" style={{ maxWidth: '700px', margin: '0 auto 4rem', color: '#8a8278' }}>
-          90+ Archive is where football fans rate, review, predict and argue about the matches that matter to them.
+          90X is where football fans rate, review, predict and argue about the matches that matter to them.
         </p>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-10">
           {features.map((feature) => (

@@ -1,6 +1,6 @@
-# Footlog Mobile
+# 90X Mobile
 
-Native mobile app (iOS + Android) for Footlog, built with [Expo](https://expo.dev) /
+Native mobile app (iOS + Android) for 90X, built with [Expo](https://expo.dev) /
 React Native. It talks directly to the same Supabase backend as the web app, so
 accounts, logs, ratings, lists and follows are shared between web and mobile.
 
@@ -63,11 +63,12 @@ as EAS build secrets/env vars, since `.env` is not committed.
 
 ## Notes & limitations
 
-- Run `scripts/migrate-hardening.sql`, `scripts/migrate-social.sql` and
-  `scripts/migrate-engagement.sql` (repo root) once each, in that order, in
-  the Supabase SQL editor — they add the RLS floor, length limits, indexes,
-  comment likes, avatar storage policies, the prediction game tables,
-  favorite teams and list likes.
+- Run `scripts/migrate-hardening.sql`, `scripts/migrate-social.sql`,
+  `scripts/migrate-engagement.sql` and `scripts/migrate-90x.sql` (repo root)
+  once each, in that order, in the Supabase SQL editor — they add the RLS
+  floor, length limits, indexes, comment likes, avatar storage policies,
+  the prediction game tables, favorite teams, list likes and the
+  watched-at-the-stadium flag.
 - **Reads require RLS read access** for the `anon`/`authenticated` roles on:
   `matches`, `teams`, `competitions`, `seasons`, `standings`, `users`,
   `comments`, `user_lists`, `user_list_matches`, `user_follows`,
