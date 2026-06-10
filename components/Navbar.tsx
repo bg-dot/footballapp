@@ -309,6 +309,9 @@ export default function Navbar() {
                 <Link href={`/members/${username}`} style={{ display: 'block', padding: '10px 4px', fontSize: '15px', color: '#c8946a', borderBottom: '1px solid #1e1e1e' }}>
                   View profile
                 </Link>
+                <Link href="/tickets" style={{ display: 'block', padding: '10px 4px', fontSize: '15px', color: '#8a8278', borderBottom: '1px solid #1e1e1e' }}>
+                  My tickets
+                </Link>
                 <Link href="/settings" style={{ display: 'block', padding: '10px 4px', fontSize: '15px', color: '#8a8278', borderBottom: '1px solid #1e1e1e' }}>
                   Settings
                 </Link>
@@ -364,6 +367,7 @@ function DropdownLinks({ username, onClose, onSignOut }: { username: string; onC
   return (
     <>
       <Link href={`/members/${username}`} onClick={onClose} style={itemStyle}>View profile</Link>
+      <Link href="/tickets" onClick={onClose} style={itemStyle}>My tickets</Link>
       <Link href="/settings" onClick={onClose} style={itemStyle}>Settings</Link>
       <button onClick={onSignOut} style={{
         display: 'block', width: '100%', textAlign: 'left',

@@ -135,6 +135,9 @@ export default function ProfileScreen() {
 
         <View style={styles.actionsRow}>
           <View style={{ flex: 1 }}>
+            <Button title="🎟 Tickets" variant="secondary" onPress={() => router.push('/tickets')} />
+          </View>
+          <View style={{ flex: 1 }}>
             <Button title="Settings" variant="secondary" onPress={() => router.push('/settings')} />
           </View>
           <View style={{ flex: 1 }}>
