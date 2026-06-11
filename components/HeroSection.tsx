@@ -41,7 +41,7 @@ export default async function HeroSection() {
   const stats = await getPlatformStats()
 
   return (
-    <section className="w-full" style={{ position: 'relative', marginTop: '-52px', minHeight: '440px', height: '54vw', maxHeight: '580px', background: '#14181c' }}>
+    <section className="w-full" style={{ position: 'relative', marginTop: '-52px', minHeight: '550px', height: '67vw', maxHeight: '725px', background: '#14181c' }}>
       {/* Wide landscape image */}
       <Image
         src="/hero-world-cup.jpg"
