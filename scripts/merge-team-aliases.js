@@ -1,0 +1,233 @@
+// ============================================================
+// Merge duplicate team rows by FIXTURE OVERLAP.
+//
+// Some duplicate team rows have name variants too different for
+// normalizeTeamName to ever match ("Bayern Munich" vs "FC Bayern
+// München", "Lyon" vs "Olympique Lyonnais", "Inter" vs "FC
+// Internazionale Milano", ...). But duplicates betray themselves
+// through their schedules: both rows hold a full copy of the SAME
+// season — same kickoff slots, round after round.
+//
+// Detection: within each season, group matches by kickoff day.
+// For every pair of distinct matches in the same slot, count the
+// positional team pairs (homeA~homeB and awayA~awayB). A true
+// alias pair co-occurs once per matchweek (~30-45 times per
+// season); coincidental same-slot pairs only a handful of times.
+// Pairs with count >= MIN_COOCCURRENCE become merge candidates,
+// clustered via union-find.
+//
+// Safety:
+//   - Legitimate low-game teams (play-off guests like Hamburger
+//     SV, promotion/relegation opponents) never reach the
+//     threshold and are left alone.
+//   - Never merges two rows that BOTH have api_football_id or
+//     BOTH have bsd_team_id (two real distinct clubs from the
+//     same source can't be aliases of each other).
+//   - Dry run by default; prints every cluster with names so it
+//     can be eyeballed before --apply.
+//
+// Merge mechanics are the same as dedupe-teams.js: primary =
+// the API-Football row, repoint matches/users/standings, copy
+// missing fields after deleting the duplicate (bsd_team_id is
+// UNIQUE), delete dupe row.
+//
+// AFTER applying, run:
+//   node scripts/dedupe-matches.js --apply
+//   node scripts/dedupe-bsd-duplicates.js --apply
+//   node scripts/derive-rounds.js --apply
+// to collapse the duplicate fixtures the merged teams now share
+// and renumber rounds.
+//
+// Usage:
+//   node scripts/merge-team-aliases.js              # dry run
+//   node scripts/merge-team-aliases.js --apply      # merge + delete
+// ============================================================
+import dotenv from 'dotenv';
+dotenv.config({ path: '.env.local' });
+import { createClient } from '@supabase/supabase-js';
+
+const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+const apply = process.argv.includes('--apply');
+
+const MIN_COOCCURRENCE = 15;
+
+async function fetchAll(table, select) {
+  const rows = [];
+  const pageSize = 1000;
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await supabase.from(table).select(select).range(from, from + pageSize - 1);
+    if (error) throw error;
+    rows.push(...data);
+    if (data.length < pageSize) break;
+  }
+  return rows;
+}
+
+function pairKey(a, b) {
+  return a < b ? `${a}|${b}` : `${b}|${a}`;
+}
+
+async function main() {
+  console.log('Fetching teams and matches...');
+  const teams = await fetchAll('teams', 'id, name, short_name, country, logo_url, api_football_id, bsd_team_id');
+  const teamById = new Map(teams.map((t) => [t.id, t]));
+  const matches = await fetchAll('matches', 'id, season_id, home_team_id, away_team_id, kickoff_at');
+  console.log(`${teams.length} teams, ${matches.length} matches.\n`);
+
+  // ── Detect: co-occurrence counting per kickoff-day slot ─────
+  const slots = new Map(); // `${season}|${day}` -> matches[]
+  for (const m of matches) {
+    const day = m.kickoff_at?.slice(0, 10);
+    if (!day) continue;
+    const key = `${m.season_id}|${day}`;
+    if (!slots.has(key)) slots.set(key, []);
+    slots.get(key).push(m);
+  }
+
+  const counts = new Map(); // pairKey -> count
+  for (const ms of slots.values()) {
+    if (ms.length < 2) continue;
+    for (let i = 0; i < ms.length; i++) {
+      for (let j = i + 1; j < ms.length; j++) {
+        const a = ms[i];
+        const b = ms[j];
+        if (a.home_team_id !== b.home_team_id) {
+          const k = pairKey(a.home_team_id, b.home_team_id);
+          counts.set(k, (counts.get(k) ?? 0) + 1);
+        }
+        if (a.away_team_id !== b.away_team_id) {
+          const k = pairKey(a.away_team_id, b.away_team_id);
+          counts.set(k, (counts.get(k) ?? 0) + 1);
+        }
+      }
+    }
+  }
+
+  // Candidate pairs above threshold, filtered for source sanity:
+  // two rows from the same source are distinct real clubs.
+  const candidates = [];
+  for (const [key, count] of counts.entries()) {
+    if (count < MIN_COOCCURRENCE) continue;
+    const [idA, idB] = key.split('|');
+    const a = teamById.get(idA);
+    const b = teamById.get(idB);
+    if (!a || !b) continue;
+    if (a.api_football_id != null && b.api_football_id != null) continue;
+    if (a.bsd_team_id != null && b.bsd_team_id != null) continue;
+    candidates.push({ a, b, count });
+  }
+  candidates.sort((x, y) => y.count - x.count);
+
+  // ── Union-find clustering ───────────────────────────────────
+  const parent = new Map();
+  const find = (x) => {
+    while (parent.get(x) !== x) {
+      parent.set(x, parent.get(parent.get(x)));
+      x = parent.get(x);
+    }
+    return x;
+  };
+  for (const { a, b } of candidates) {
+    if (!parent.has(a.id)) parent.set(a.id, a.id);
+    if (!parent.has(b.id)) parent.set(b.id, b.id);
+    parent.set(find(a.id), find(b.id));
+  }
+
+  const clusters = new Map();
+  for (const id of parent.keys()) {
+    const root = find(id);
+    if (!clusters.has(root)) clusters.set(root, []);
+    clusters.get(root).push(teamById.get(id));
+  }
+
+  const countFor = (x, y) => counts.get(pairKey(x, y)) ?? 0;
+
+  let merged = 0;
+  let clusterNum = 0;
+  for (const rows of clusters.values()) {
+    if (rows.length < 2) continue;
+    clusterNum++;
+
+    const primary =
+      rows.find((t) => t.api_football_id != null) ??
+      [...rows].sort(
+        (a, b) => Object.values(b).filter((v) => v != null).length - Object.values(a).filter((v) => v != null).length
+      )[0];
+    const dupes = rows.filter((t) => t.id !== primary.id);
+
+    console.log(`[cluster] keep "${primary.name}" (api=${primary.api_football_id ?? 'null'}, bsd=${primary.bsd_team_id ?? 'null'})`);
+    for (const d of dupes) {
+      console.log(`    merge "${d.name}" (api=${d.api_football_id ?? 'null'}, bsd=${d.bsd_team_id ?? 'null'}) — co-occurred ${countFor(primary.id, d.id)}x`);
+    }
+
+    if (!apply) continue;
+
+    const needs = ['country', 'logo_url', 'short_name', 'bsd_team_id', 'api_football_id'].filter((f) => primary[f] == null);
+
+    for (const dupe of dupes) {
+      await supabase.from('matches').update({ home_team_id: primary.id }).eq('home_team_id', dupe.id);
+      await supabase.from('matches').update({ away_team_id: primary.id }).eq('away_team_id', dupe.id);
+      await supabase.from('users').update({ favorite_team_id: primary.id }).eq('favorite_team_id', dupe.id);
+
+      const { data: dupeStandings } = await supabase
+        .from('standings')
+        .select('id, season_id')
+        .eq('team_id', dupe.id);
+      for (const s of dupeStandings ?? []) {
+        const { data: existing } = await supabase
+          .from('standings')
+          .select('id')
+          .eq('season_id', s.season_id)
+          .eq('team_id', primary.id)
+          .maybeSingle();
+        if (existing) {
+          await supabase.from('standings').delete().eq('id', s.id);
+        } else {
+          await supabase.from('standings').update({ team_id: primary.id }).eq('id', s.id);
+        }
+      }
+
+      const { error: delErr } = await supabase.from('teams').delete().eq('id', dupe.id);
+      if (delErr) {
+        console.log(`  [error] failed to delete duplicate team ${dupe.id}: ${delErr.message}`);
+        continue;
+      }
+
+      const fill = {};
+      for (let i = needs.length - 1; i >= 0; i--) {
+        const field = needs[i];
+        if (dupe[field] != null) {
+          fill[field] = dupe[field];
+          needs.splice(i, 1);
+        }
+      }
+      if (Object.keys(fill).length > 0) {
+        const { error } = await supabase.from('teams').update(fill).eq('id', primary.id);
+        if (error) console.log(`  [error] failed to fill primary fields from "${dupe.name}": ${error.message}`);
+        else Object.assign(primary, fill);
+      }
+
+      console.log(`  [merged] "${dupe.name}" -> "${primary.name}"`);
+      merged++;
+    }
+  }
+
+  console.log(`\nDone. ${clusterNum} cluster(s), ${merged} team row(s) merged${apply ? '' : ' (dry run)'}.`);
+  if (!apply && clusterNum > 0) {
+    console.log('Check the clusters above, then re-run with --apply.');
+  }
+  if (apply && merged > 0) {
+    console.log('\nNow run, in order:');
+    console.log('  node scripts/dedupe-matches.js --apply');
+    console.log('  node scripts/dedupe-bsd-duplicates.js --apply');
+    console.log('  node scripts/derive-rounds.js --apply');
+  }
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});
