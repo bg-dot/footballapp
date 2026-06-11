@@ -95,11 +95,14 @@ async function main() {
   }
 
   console.log('Fetching all matches...');
-  const matches = await fetchAll('matches', 'id, season_id, home_team_id, away_team_id, kickoff_at, status, home_score, away_score');
+  const matches = await fetchAll('matches', 'id, season_id, home_team_id, away_team_id, kickoff_at, status, home_score, away_score, round');
 
+  // Only count regular-season matches — seasons can carry extra
+  // matches (cup ties, play-offs) that would corrupt the table.
   const bySeason = new Map();
   for (const m of matches) {
     if (m.status !== 'finished') continue;
+    if (!m.round?.startsWith('Regular Season')) continue;
     if (!bySeason.has(m.season_id)) bySeason.set(m.season_id, []);
     bySeason.get(m.season_id).push(m);
   }

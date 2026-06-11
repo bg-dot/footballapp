@@ -215,10 +215,13 @@ async function syncLeague(slug, year, teamsByBsdId, teamsByName) {
   // Süper Lig 24/25 ships 17 rows with Galatasaray and Fenerbahçe
   // missing, throwing off every total). Compare against how many teams
   // actually appear in our season's matches.
+  // Count only regular-season matches — some seasons carry extra
+  // matches (cup ties, play-offs) that would inflate the team count.
   const { data: seasonMatches } = await supabase
     .from('matches')
     .select('home_team_id, away_team_id')
     .eq('season_id', season.id)
+    .like('round', 'Regular Season%')
     .limit(2000);
   const teamCount = new Set((seasonMatches ?? []).flatMap((m) => [m.home_team_id, m.away_team_id])).size;
   if (teamCount > 0 && rawRows.length < teamCount) {
