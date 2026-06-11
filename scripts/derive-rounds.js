@@ -37,6 +37,7 @@ const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 const apply = process.argv.includes('--apply');
+const debug = process.argv.includes('--debug');
 
 async function fetchAll(table, select) {
   const rows = [];
@@ -72,10 +73,15 @@ async function main() {
   let matchesUpdated = 0;
 
   for (const [seasonId, rows] of bySeason.entries()) {
-    const allNull = rows.every((m) => m.round == null);
+    const nullCount = rows.filter((m) => m.round == null).length;
+    const allNull = nullCount === rows.length;
     const season = seasonById.get(seasonId);
     const comp = season ? compById.get(season.competition_id) : null;
     const label = `${comp?.name ?? '?'} ${season?.year ?? '?'}`;
+
+    if (debug) {
+      console.log(`[debug] season_id=${seasonId} ${label} — ${rows.length} matches, ${nullCount} null round`);
+    }
 
     if (!allNull) {
       seasonsSkipped++;
