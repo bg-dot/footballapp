@@ -103,6 +103,43 @@ async function inspect() {
   }
 }
 
+// ── Find leagues (for expanding beyond Süper Lig) ────────────
+
+const LEAGUE_CANDIDATES = [
+  { slug: 'premier-league',    countries: ['England'],     pattern: /^premier league$/i },
+  { slug: 'la-liga',           countries: ['Spain'],        pattern: /la\s*liga/i },
+  { slug: 'bundesliga',        countries: ['Germany'],      pattern: /^bundesliga$/i },
+  { slug: 'serie-a',           countries: ['Italy'],        pattern: /^serie a$/i },
+  { slug: 'ligue-1',           countries: ['France'],       pattern: /^ligue 1/i },
+  { slug: 'eredivisie',        countries: ['Netherlands'],  pattern: /eredivisie/i },
+  { slug: 'liga-portugal',     countries: ['Portugal'],     pattern: /liga portugal|primeira liga/i },
+  { slug: 'champions-league',  countries: ['World', 'Europe', 'International'], pattern: /champions league/i },
+  { slug: 'europa-league',     countries: ['World', 'Europe', 'International'], pattern: /europa league/i },
+  { slug: 'conference-league', countries: ['World', 'Europe', 'International'], pattern: /conference league/i },
+  { slug: 'world-cup',         countries: ['World', 'International'], pattern: /world cup/i },
+];
+
+async function findLeagues() {
+  const { data: comps } = await supabase.from('competitions').select('id, name, api_football_id');
+  console.log('[db] our competitions:');
+  for (const c of comps ?? []) console.log(`  id=${c.id} name="${c.name}" api_football_id=${c.api_football_id}`);
+
+  for (const cand of LEAGUE_CANDIDATES) {
+    console.log(`\n[find] ${cand.slug}:`);
+    const seen = new Set();
+    for (const country of cand.countries) {
+      const res = await bsdFetch('/leagues/', { country, limit: 200 });
+      const list = Array.isArray(res) ? res : res.results ?? [];
+      const matches = list.filter((l) => cand.pattern.test(l.name) && !seen.has(l.id));
+      for (const l of matches) {
+        seen.add(l.id);
+        console.log(`  id=${l.id} name="${l.name}" country=${l.country} active=${l.is_active} current_season=${JSON.stringify(l.current_season)}`);
+      }
+      if (!matches.length) console.log(`  (no match in country="${country}")`);
+    }
+  }
+}
+
 // ── Team resolution ──────────────────────────────────────────
 
 async function resolveTeam(bsdTeam, ourTeamsByNorm, ourTeamsByBsdId) {
@@ -321,6 +358,8 @@ const limitArg = process.argv.find((a) => a.startsWith('--limit='))?.split('=')[
 
 if (mode === 'inspect') {
   await inspect();
+} else if (mode === 'find-leagues') {
+  await findLeagues();
 } else if (mode === 'season') {
   if (!yearArg) throw new Error('--year=YYYY is required for --mode=season');
   await syncSeason(parseInt(yearArg, 10));
@@ -343,6 +382,6 @@ if (mode === 'inspect') {
     await enrichSeason(year, null);
   }
 } else {
-  console.error(`Unknown mode: ${mode}. Use --mode=inspect|season|enrich|verify-enrich|debug-seasons --year=YYYY|backfill --years=Y1,Y2,... [--limit=N]`);
+  console.error(`Unknown mode: ${mode}. Use --mode=inspect|find-leagues|season|enrich|verify-enrich|debug-seasons --year=YYYY|backfill --years=Y1,Y2,... [--limit=N]`);
   process.exit(1);
 }
