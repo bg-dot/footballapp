@@ -118,6 +118,19 @@ async function bsdFetchAll(path, params = {}) {
 
 // ── Helpers ──────────────────────────────────────────────────
 
+// PostgREST caps unranged selects at 1000 rows — page through everything.
+async function fetchAllRows(table, select) {
+  const rows = [];
+  const pageSize = 1000;
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await supabase.from(table).select(select).range(from, from + pageSize - 1);
+    if (error) throw error;
+    rows.push(...data);
+    if (data.length < pageSize) break;
+  }
+  return rows;
+}
+
 function normalizeTeamName(name) {
   return name
     .toLowerCase()
@@ -289,7 +302,7 @@ async function syncSeason(league, year) {
   const events = await bsdFetchAll('/events/', { league_id: league.bsdLeagueId, season_id: bsdSeason.id });
   console.log(`[events] ${events.length} events fetched from BSD`);
 
-  const { data: ourTeams } = await supabase.from('teams').select('id, name, bsd_team_id');
+  const ourTeams = await fetchAllRows('teams', 'id, name, bsd_team_id');
   const ourTeamsByNorm = new Map(ourTeams.map((t) => [normalizeTeamName(t.name), t]));
   const ourTeamsByBsdId = new Map(ourTeams.filter((t) => t.bsd_team_id != null).map((t) => [t.bsd_team_id, t.id]));
 
