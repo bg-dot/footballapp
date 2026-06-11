@@ -12,7 +12,7 @@ async function getTickets(userId: string, username: string): Promise<TicketData[
   const { data } = await supabase
     .from('user_match_logs')
     .select(`
-      watched_at,
+      watched_at, attended_with, attended_with_user_id,
       match:matches(
         id, kickoff_at, venue, home_score, away_score,
         home_team:teams!matches_home_team_id_fkey(name, logo_url),
@@ -33,7 +33,12 @@ async function getTickets(userId: string, username: string): Promise<TicketData[
     away_team?: { name?: string; logo_url?: string | null } | null
     season?: { competition?: { name?: string; slug?: string | null } | null } | null
   }
-  type LogRow = { watched_at: string; match: LogMatch | null }
+  type LogRow = {
+    watched_at: string
+    attended_with?: string | null
+    attended_with_user_id?: string | null
+    match: LogMatch | null
+  }
   return ((data ?? []) as unknown as LogRow[])
     .filter((r): r is LogRow & { match: LogMatch } => !!r.match)
     .map(r => ({
@@ -47,6 +52,8 @@ async function getTickets(userId: string, username: string): Promise<TicketData[
       competition: r.match.season?.competition?.name ?? null,
       photoUrl: getHeroPhoto(r.match),
       username,
+      withName: r.attended_with ?? null,
+      withIsUser: !!r.attended_with_user_id,
     }))
 }
 

@@ -150,6 +150,7 @@ export default function MatchActions({
   initialWatchlisted,
   initialLiked,
   initialAttended = false,
+  initialAttendedWith = null,
   initialComments,
   initialLikedCommentIds = [],
   ticket = null,
@@ -162,6 +163,7 @@ export default function MatchActions({
   initialWatchlisted: boolean
   initialLiked: boolean
   initialAttended?: boolean
+  initialAttendedWith?: { name: string; isUser: boolean } | null
   initialComments: Comment[]
   initialLikedCommentIds?: string[]
   ticket?: TicketData | null
@@ -174,6 +176,10 @@ export default function MatchActions({
   const [isWatchlisted, setIsWatchlisted] = useState(initialWatchlisted)
   const [isLiked, setIsLiked] = useState(initialLiked)
   const [isAttended, setIsAttended] = useState(initialAttended)
+  const [attendedWith, setAttendedWith] = useState(initialAttendedWith)
+  const [withInput, setWithInput] = useState('')
+  const [withEditing, setWithEditing] = useState(false)
+  const [withSaving, setWithSaving] = useState(false)
   const [attendLoading, setAttendLoading] = useState(false)
   const [ticketOpen, setTicketOpen] = useState(false)
   const [comments, setComments] = useState<Comment[]>(initialComments)
@@ -348,8 +354,27 @@ export default function MatchActions({
     if (res.ok) {
       setIsAttended(json.attended)
       if (json.logged) setIsLogged(true)
+      if (!json.attended) setAttendedWith(null)
     }
     setAttendLoading(false)
+  }
+
+  async function saveWatchedWith() {
+    if (withSaving) return
+    setWithSaving(true)
+    const name = withInput.trim() || null
+    const res = await fetch('/api/attend-match', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ match_id: matchId, with_name: name }),
+    })
+    if (res.ok) {
+      const json = await res.json()
+      setAttendedWith(json.with_name ? { name: json.with_name, isUser: json.is_user } : null)
+      setWithEditing(false)
+      setWithInput('')
+    }
+    setWithSaving(false)
   }
 
   async function handleComment(e: React.FormEvent) {
@@ -529,11 +554,73 @@ export default function MatchActions({
             <Link href="/tickets" style={{ float: 'right', fontSize: '12px', color: '#8a8278' }}>
               All my tickets →
             </Link>
+
+            {/* Who did you watch it with? (optional, can be another 90X user) */}
+            <div style={{ marginTop: '10px', fontSize: '12px', color: '#8a8278' }}>
+              {withEditing ? (
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                  <input
+                    value={withInput}
+                    onChange={e => setWithInput(e.target.value)}
+                    placeholder="Name or @username"
+                    maxLength={50}
+                    autoFocus
+                    style={{
+                      background: '#161616', border: '1px solid #3a3a3a', borderRadius: '3px',
+                      padding: '4px 8px', fontSize: '12px', color: '#ddd8cc', outline: 'none', width: '160px',
+                    }}
+                  />
+                  <button
+                    onClick={saveWatchedWith}
+                    disabled={withSaving}
+                    style={{
+                      background: '#c8782a', color: '#1a1a1a', border: 'none', borderRadius: '3px',
+                      padding: '4px 10px', fontSize: '11px', fontWeight: 700, cursor: 'pointer',
+                    }}
+                  >
+                    {withSaving ? '…' : 'Save'}
+                  </button>
+                  <button
+                    onClick={() => { setWithEditing(false); setWithInput('') }}
+                    style={{ background: 'none', border: 'none', color: '#525050', fontSize: '11px', cursor: 'pointer' }}
+                  >
+                    Cancel
+                  </button>
+                </span>
+              ) : attendedWith ? (
+                <span>
+                  Watched with{' '}
+                  {attendedWith.isUser ? (
+                    <Link href={`/members/${attendedWith.name}`} style={{ color: '#c8946a', fontWeight: 600 }}>
+                      @{attendedWith.name}
+                    </Link>
+                  ) : (
+                    <span style={{ color: '#ddd8cc' }}>{attendedWith.name}</span>
+                  )}
+                  {' '}·{' '}
+                  <button
+                    onClick={() => { setWithEditing(true); setWithInput(attendedWith.name) }}
+                    style={{ background: 'none', border: 'none', color: '#525050', fontSize: '12px', cursor: 'pointer', padding: 0 }}
+                  >
+                    edit
+                  </button>
+                </span>
+              ) : (
+                <button
+                  onClick={() => setWithEditing(true)}
+                  style={{ background: 'none', border: 'none', color: '#8a8278', fontSize: '12px', cursor: 'pointer', padding: 0 }}
+                >
+                  + Who did you watch it with?
+                </button>
+              )}
+            </div>
           </div>
         )}
       </div>
 
-      {isAttended && ticket && ticketOpen && <MatchTicket ticket={ticket} />}
+      {isAttended && ticket && ticketOpen && (
+        <MatchTicket ticket={{ ...ticket, withName: attendedWith?.name ?? null, withIsUser: attendedWith?.isUser ?? false }} />
+      )}
 
       {/* Write review */}
       <form onSubmit={handleComment} style={{ marginBottom: '20px' }}>

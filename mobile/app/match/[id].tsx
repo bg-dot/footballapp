@@ -44,6 +44,9 @@ export default function MatchScreen() {
   const [liked, setLiked] = useState(false)
   const [watchlisted, setWatchlisted] = useState(false)
   const [attended, setAttended] = useState(false)
+  const [attendedWith, setAttendedWith] = useState<{ name: string; isUser: boolean } | null>(null)
+  const [withInput, setWithInput] = useState('')
+  const [withEditing, setWithEditing] = useState(false)
   const [myStars, setMyStars] = useState(0)
   const [commentBody, setCommentBody] = useState('')
   const [posting, setPosting] = useState(false)
@@ -139,19 +142,24 @@ export default function MatchScreen() {
 
     if (session) {
       const uid = session.user.id
-      const [logRes, likeRes, wlRes, myRatingRes, attendedRes] = await Promise.all([
+      const [logRes, likeRes, wlRes, myRatingRes, attendedRes, withRes] = await Promise.all([
         supabase.from('user_match_logs').select('id').eq('user_id', uid).eq('match_id', id).maybeSingle(),
         supabase.from('user_match_likes').select('id').eq('user_id', uid).eq('match_id', id).maybeSingle(),
         supabase.from('user_match_watchlist').select('id').eq('user_id', uid).eq('match_id', id).maybeSingle(),
         supabase.from('user_match_ratings').select('rating').eq('user_id', uid).eq('match_id', id).maybeSingle(),
-        // separate query: the attended column only exists after migrate-90x.sql
+        // separate queries: these columns only exist after their migrations
         supabase.from('user_match_logs').select('attended').eq('user_id', uid).eq('match_id', id).maybeSingle(),
+        supabase.from('user_match_logs').select('attended_with, attended_with_user_id').eq('user_id', uid).eq('match_id', id).maybeSingle(),
       ])
       setLogged(!!logRes.data)
       setLiked(!!likeRes.data)
       setWatchlisted(!!wlRes.data)
       setMyStars(myRatingRes.data ? Math.round(myRatingRes.data.rating) / 2 : 0)
       setAttended(!!(attendedRes.data as { attended?: boolean } | null)?.attended)
+      const withRow = withRes.data as { attended_with?: string | null; attended_with_user_id?: string | null } | null
+      setAttendedWith(withRow?.attended_with
+        ? { name: withRow.attended_with, isUser: !!withRow.attended_with_user_id }
+        : null)
     }
     setLoading(false)
   }
@@ -282,13 +290,47 @@ export default function MatchScreen() {
       .maybeSingle()
     if (existing) {
       const next = !existing.attended
-      await supabase.from('user_match_logs').update({ attended: next }).eq('id', existing.id)
+      await supabase.from('user_match_logs')
+        .update(next ? { attended: next } : { attended: next, attended_with: null, attended_with_user_id: null })
+        .eq('id', existing.id)
       setAttended(next)
+      if (!next) setAttendedWith(null)
     } else {
       await supabase.from('user_match_logs').insert({ user_id: uid, match_id: id, attended: true })
       setAttended(true)
       setLogged(true)
       setWatchers((w) => w + 1)
+    }
+  }
+
+  // Free text, or a linked user when the name matches an existing username
+  async function saveWatchedWith() {
+    if (!requireAuth() || !id) return
+    const name = withInput.trim() || null
+    let companionId: string | null = null
+    let companionName = name
+    if (name) {
+      const { data: companion } = await supabase
+        .from('users')
+        .select('id, username')
+        .ilike('username', name)
+        .neq('id', session!.user.id)
+        .maybeSingle()
+      if (companion) {
+        companionId = companion.id
+        companionName = companion.username
+      }
+    }
+    const { error } = await supabase
+      .from('user_match_logs')
+      .update({ attended_with: companionName, attended_with_user_id: companionId })
+      .eq('user_id', session!.user.id)
+      .eq('match_id', id)
+      .eq('attended', true)
+    if (!error) {
+      setAttendedWith(companionName ? { name: companionName, isUser: !!companionId } : null)
+      setWithEditing(false)
+      setWithInput('')
     }
   }
 
@@ -463,9 +505,40 @@ export default function MatchScreen() {
           </Pressable>
 
           {attended && (
-            <Pressable style={styles.ticketLink} onPress={() => setTicketOpen(true)}>
-              <Text style={styles.ticketLinkText}>🎟 View your matchday ticket</Text>
-            </Pressable>
+            <>
+              <Pressable style={styles.ticketLink} onPress={() => setTicketOpen(true)}>
+                <Text style={styles.ticketLinkText}>🎟 View your matchday ticket</Text>
+              </Pressable>
+              {withEditing ? (
+                <View style={styles.withRow}>
+                  <Input
+                    placeholder="Name or @username"
+                    value={withInput}
+                    onChangeText={setWithInput}
+                    maxLength={50}
+                    autoFocus
+                    style={{ flex: 1 }}
+                  />
+                  <Pressable style={styles.withSave} onPress={saveWatchedWith}>
+                    <Text style={styles.withSaveText}>Save</Text>
+                  </Pressable>
+                  <Pressable onPress={() => { setWithEditing(false); setWithInput('') }} hitSlop={6}>
+                    <Text style={styles.withCancel}>Cancel</Text>
+                  </Pressable>
+                </View>
+              ) : (
+                <Pressable
+                  style={styles.withLine}
+                  onPress={() => { setWithEditing(true); setWithInput(attendedWith?.name ?? '') }}
+                >
+                  <Text style={styles.withText}>
+                    {attendedWith
+                      ? `Watched with ${attendedWith.isUser ? '@' : ''}${attendedWith.name} · edit`
+                      : '+ Who did you watch it with?'}
+                  </Text>
+                </Pressable>
+              )}
+            </>
           )}
 
           <View style={styles.rateBox}>
@@ -663,18 +736,23 @@ export default function MatchScreen() {
                     {match.home_team?.logo_url ? (
                       <Image source={{ uri: match.home_team.logo_url }} style={styles.ticketLogo} contentFit="contain" />
                     ) : <View style={[styles.ticketLogo, styles.ticketLogoPh]} />}
-                    <Text style={styles.ticketTeamName} numberOfLines={1}>{match.home_team?.name}</Text>
+                    <Text style={styles.ticketTeamName} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{match.home_team?.name}</Text>
                   </View>
                   <Text style={styles.ticketVs}>VS</Text>
                   <View style={styles.ticketTeamCol}>
                     {match.away_team?.logo_url ? (
                       <Image source={{ uri: match.away_team.logo_url }} style={styles.ticketLogo} contentFit="contain" />
                     ) : <View style={[styles.ticketLogo, styles.ticketLogoPh]} />}
-                    <Text style={styles.ticketTeamName} numberOfLines={1}>{match.away_team?.name}</Text>
+                    <Text style={styles.ticketTeamName} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{match.away_team?.name}</Text>
                   </View>
                 </View>
-                <Text style={styles.ticketHolderLabel}>TICKET HOLDER</Text>
-                <Text style={styles.ticketHolder}>@{profile?.username ?? 'fan'}</Text>
+                <Text style={styles.ticketHolderLabel}>
+                  {attendedWith ? 'TICKET HOLDERS' : 'TICKET HOLDER'}
+                </Text>
+                <Text style={styles.ticketHolder} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
+                  @{profile?.username ?? 'fan'}
+                  {attendedWith ? `  &  ${attendedWith.isUser ? '@' : ''}${attendedWith.name}` : ''}
+                </Text>
                 <Text style={styles.ticketDate}>
                   {new Date(match.kickoff_at).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }).toUpperCase()}
                   {'  ·  '}
@@ -815,6 +893,17 @@ const styles = StyleSheet.create({
   attendMark: { color: colors.textSub, fontSize: 16, fontWeight: '700' },
   ticketLink: { alignItems: 'center', marginTop: spacing.sm },
   ticketLinkText: { color: colors.gold, fontSize: 13, fontWeight: '600' },
+  withRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.sm },
+  withSave: {
+    backgroundColor: colors.orange,
+    borderRadius: radius.sm,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+  },
+  withSaveText: { color: '#1a1a1a', fontSize: 12, fontWeight: '700' },
+  withCancel: { color: colors.textFaint, fontSize: 12 },
+  withLine: { alignItems: 'center', marginTop: 6 },
+  withText: { color: colors.textSub, fontSize: 12 },
   ticketBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.75)',
