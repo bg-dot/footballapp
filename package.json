@@ -8,7 +8,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "pilot:bsd": "node scripts/bsd-pilot.js"
+    "pilot:bsd": "node scripts/bsd-pilot.js",
+    "sync:bsd": "node scripts/bsd-sync.js"
   },
   "dependencies": {
     "@supabase/ssr": "^0.10.2",
