@@ -135,7 +135,7 @@ function normalizeTeamName(name) {
   return name
     .toLowerCase()
     .normalize('NFD').replace(/[̀-ͯ]/g, '') // strip accents
-    .replace(/\b(fc|fk|sk|ac|cf|sc|jk|caykur|spor kulübü)\b/g, '')
+    .replace(/\b(fc|fk|sk|ac|cf|sc|jk|afc|club|de|caykur|spor kulübü)\b/g, '')
     .replace(/spor\b/g, '')
     .replace(/[^a-z0-9]/g, '');
 }
