@@ -436,6 +436,7 @@ async function verifyEnrich(league, year, limit) {
 
 const mode = process.argv.find((a) => a.startsWith('--mode='))?.split('=')[1] ?? 'inspect';
 const leagueArg = process.argv.find((a) => a.startsWith('--league='))?.split('=')[1] ?? 'super-lig';
+const leaguesArg = process.argv.find((a) => a.startsWith('--leagues='))?.split('=')[1];
 const yearArg = process.argv.find((a) => a.startsWith('--year='))?.split('=')[1];
 const yearsArg = process.argv.find((a) => a.startsWith('--years='))?.split('=')[1];
 const limitArg = process.argv.find((a) => a.startsWith('--limit='))?.split('=')[1];
@@ -458,15 +459,28 @@ if (mode === 'find-leagues') {
   await debugSeasons(await getLeague(leagueArg), parseInt(yearArg, 10));
 } else if (mode === 'backfill') {
   if (!yearsArg) throw new Error('--years=YYYY,YYYY,... is required for --mode=backfill');
-  const league = await getLeague(leagueArg);
+  const slugs = leaguesArg ? leaguesArg.split(',').map((s) => s.trim()) : [leagueArg];
   const years = yearsArg.split(',').map((y) => parseInt(y.trim(), 10));
-  for (const year of years) {
-    console.log(`\n=== ${league.competitionName} ${year} — sync ===`);
-    await syncSeason(league, year);
-    console.log(`\n=== ${league.competitionName} ${year} — enrich ===`);
-    await enrichSeason(league, year, null);
+  for (const slug of slugs) {
+    let league;
+    try {
+      league = await getLeague(slug);
+    } catch (e) {
+      console.log(`\n### ${slug}: ${e.message} — skipping league`);
+      continue;
+    }
+    for (const year of years) {
+      try {
+        console.log(`\n=== ${league.competitionName} ${year} — sync ===`);
+        await syncSeason(league, year);
+        console.log(`\n=== ${league.competitionName} ${year} — enrich ===`);
+        await enrichSeason(league, year, null);
+      } catch (e) {
+        console.log(`\n### ${league.competitionName} ${year}: ${e.message} — skipping season`);
+      }
+    }
   }
 } else {
-  console.error(`Unknown mode: ${mode}. Use --mode=inspect|find-leagues|season|enrich|verify-enrich|debug-seasons --year=YYYY|backfill --years=Y1,Y2,... [--league=slug] [--limit=N]`);
+  console.error(`Unknown mode: ${mode}. Use --mode=inspect|find-leagues|season|enrich|verify-enrich|debug-seasons --year=YYYY|backfill --years=Y1,Y2,... [--league=slug|--leagues=slug1,slug2,...] [--limit=N]`);
   process.exit(1);
 }
