@@ -289,6 +289,7 @@ async function verifyEnrich(year, limit) {
 
 const mode = process.argv.find((a) => a.startsWith('--mode='))?.split('=')[1] ?? 'inspect';
 const yearArg = process.argv.find((a) => a.startsWith('--year='))?.split('=')[1];
+const yearsArg = process.argv.find((a) => a.startsWith('--years='))?.split('=')[1];
 const limitArg = process.argv.find((a) => a.startsWith('--limit='))?.split('=')[1];
 
 if (mode === 'inspect') {
@@ -302,7 +303,16 @@ if (mode === 'inspect') {
 } else if (mode === 'verify-enrich') {
   if (!yearArg) throw new Error('--year=YYYY is required for --mode=verify-enrich');
   await verifyEnrich(parseInt(yearArg, 10), limitArg ? parseInt(limitArg, 10) : null);
+} else if (mode === 'backfill') {
+  if (!yearsArg) throw new Error('--years=YYYY,YYYY,... is required for --mode=backfill');
+  const years = yearsArg.split(',').map((y) => parseInt(y.trim(), 10));
+  for (const year of years) {
+    console.log(`\n=== ${year}/${year + 1} — sync ===`);
+    await syncSeason(year);
+    console.log(`\n=== ${year}/${year + 1} — enrich ===`);
+    await enrichSeason(year, null);
+  }
 } else {
-  console.error(`Unknown mode: ${mode}. Use --mode=inspect|season|enrich|verify-enrich --year=YYYY [--limit=N]`);
+  console.error(`Unknown mode: ${mode}. Use --mode=inspect|season|enrich|verify-enrich --year=YYYY|backfill --years=Y1,Y2,... [--limit=N]`);
   process.exit(1);
 }
