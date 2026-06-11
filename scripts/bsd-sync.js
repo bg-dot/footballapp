@@ -130,6 +130,25 @@ async function resolveTeam(bsdTeam, ourTeamsByNorm, ourTeamsByBsdId) {
   return created.id;
 }
 
+// ── Debug: BSD season ids ───────────────────────────────────
+
+async function debugSeasons(year) {
+  const bsdSeasons = await bsdFetch(`/leagues/${BSD_LEAGUE_ID}/seasons/`);
+  console.log(`[debug] ${bsdSeasons.seasons.length} season(s) on file for league ${BSD_LEAGUE_ID}:`);
+  for (const s of bsdSeasons.seasons) {
+    console.log(`  id=${s.id} year=${s.year} name="${s.name}"`);
+  }
+
+  const candidates = bsdSeasons.seasons.filter((s) => s.year === year);
+  console.log(`\n[debug] candidate(s) for year=${year}: ${candidates.map((s) => s.id).join(', ') || '(none)'}`);
+  for (const s of candidates) {
+    const page = await bsdFetch('/events/', { league_id: BSD_LEAGUE_ID, season_id: s.id, limit: 5 });
+    const items = Array.isArray(page) ? page : page.results ?? [];
+    const total = Array.isArray(page) ? items.length : page.count ?? items.length;
+    console.log(`  season_id=${s.id}: ${total} event(s) total, sample=${items.map((e) => e.id).join(', ')}`);
+  }
+}
+
 // ── Season import ────────────────────────────────────────────
 
 async function syncSeason(year) {
@@ -311,6 +330,9 @@ if (mode === 'inspect') {
 } else if (mode === 'verify-enrich') {
   if (!yearArg) throw new Error('--year=YYYY is required for --mode=verify-enrich');
   await verifyEnrich(parseInt(yearArg, 10), limitArg ? parseInt(limitArg, 10) : null);
+} else if (mode === 'debug-seasons') {
+  if (!yearArg) throw new Error('--year=YYYY is required for --mode=debug-seasons');
+  await debugSeasons(parseInt(yearArg, 10));
 } else if (mode === 'backfill') {
   if (!yearsArg) throw new Error('--years=YYYY,YYYY,... is required for --mode=backfill');
   const years = yearsArg.split(',').map((y) => parseInt(y.trim(), 10));
@@ -321,6 +343,6 @@ if (mode === 'inspect') {
     await enrichSeason(year, null);
   }
 } else {
-  console.error(`Unknown mode: ${mode}. Use --mode=inspect|season|enrich|verify-enrich --year=YYYY|backfill --years=Y1,Y2,... [--limit=N]`);
+  console.error(`Unknown mode: ${mode}. Use --mode=inspect|season|enrich|verify-enrich|debug-seasons --year=YYYY|backfill --years=Y1,Y2,... [--limit=N]`);
   process.exit(1);
 }
