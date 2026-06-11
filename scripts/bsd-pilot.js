@@ -250,10 +250,13 @@ async function main() {
     if (unmatched.length) {
       console.log('  unmatched:', unmatched.map((t) => t.name).join(', '));
       for (const team of unmatched) {
-        const searchName = team.name.split(' ')[0];
-        const result = await bsdFetch('/teams/', { name: searchName, limit: 10 });
-        const hits = Array.isArray(result) ? result : result.results ?? [];
-        console.log(`  [lookup] "${team.name}" -> /teams/?name=${searchName}: ${hits.map((h) => `${h.name} (id=${h.id})`).join(', ') || 'no hits'}`);
+        const candidates = [team.name.split(' ')[0], team.name.replace(/spor$/i, '')];
+        for (const searchName of [...new Set(candidates)]) {
+          const result = await bsdFetch('/teams/', { name: searchName, limit: 10 });
+          const hits = Array.isArray(result) ? result : result.results ?? [];
+          console.log(`  [lookup] "${team.name}" -> /teams/?name=${searchName}: ${hits.map((h) => `${h.name} (id=${h.id})`).join(', ') || 'no hits'}`);
+          if (hits.length) break;
+        }
       }
     }
   } else {
