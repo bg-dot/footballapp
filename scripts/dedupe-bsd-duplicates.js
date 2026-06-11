@@ -157,13 +157,32 @@ async function main() {
         continue;
       }
 
-      const { error: bsdErr } = await supabase
+      const { data: primaryBsd, error: primaryBsdErr } = await supabase
         .from('bsd_match_data')
-        .update({ match_id: primary.id })
-        .eq('match_id', dupe.id);
-      if (bsdErr) {
-        console.log(`  [error] failed to move bsd_match_data: ${bsdErr.message}`);
+        .select('match_id')
+        .eq('match_id', primary.id)
+        .maybeSingle();
+      if (primaryBsdErr) {
+        console.log(`  [error] failed to check primary bsd_match_data: ${primaryBsdErr.message}`);
         continue;
+      }
+
+      if (primaryBsd) {
+        // Primary already has its own bsd_match_data row; just drop the dupe's.
+        const { error: delBsdErr } = await supabase.from('bsd_match_data').delete().eq('match_id', dupe.id);
+        if (delBsdErr) {
+          console.log(`  [error] failed to delete duplicate bsd_match_data: ${delBsdErr.message}`);
+          continue;
+        }
+      } else {
+        const { error: bsdErr } = await supabase
+          .from('bsd_match_data')
+          .update({ match_id: primary.id })
+          .eq('match_id', dupe.id);
+        if (bsdErr) {
+          console.log(`  [error] failed to move bsd_match_data: ${bsdErr.message}`);
+          continue;
+        }
       }
 
       const { error: delErr } = await supabase.from('matches').delete().eq('id', dupe.id);
