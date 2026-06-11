@@ -94,10 +94,8 @@ export default function Navbar() {
   return (
     <>
       <header style={{
-        background: scrolled || mobileOpen ? '#141414' : 'rgba(18,18,18,0.38)',
-        backdropFilter: 'blur(8px)',
-        WebkitBackdropFilter: 'blur(8px)',
-        borderBottom: scrolled || mobileOpen ? '1px solid #2e2e2e' : '1px solid rgba(255,255,255,0.06)',
+        background: scrolled || mobileOpen ? '#141414' : 'transparent',
+        borderBottom: scrolled || mobileOpen ? '1px solid #2e2e2e' : '1px solid transparent',
         position: 'fixed',
         top: 0,
         left: 0,
