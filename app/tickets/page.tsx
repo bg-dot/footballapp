@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { getHeroPhoto } from '@/lib/hero-photo'
 import MatchTicket, { TicketData } from '@/components/MatchTicket'
+import StadiumMap, { StadiumPoint } from '@/components/StadiumMap'
 
 export const dynamic = 'force-dynamic'
 
@@ -57,6 +58,35 @@ async function getTickets(userId: string, username: string): Promise<TicketData[
     }))
 }
 
+// Coordinates for the venues this user has visited (from the venues table,
+// populated by scripts/geocode-venues.js). Venues without coordinates yet
+// simply don't appear on the map.
+async function getStadiumPoints(tickets: TicketData[]): Promise<StadiumPoint[]> {
+  const names = [...new Set(tickets.map(t => t.venue).filter((v): v is string => !!v))]
+  if (names.length === 0) return []
+
+  const supabase = createSupabaseAdminClient()
+  const { data } = await supabase
+    .from('venues')
+    .select('name, city, country, lat, lng')
+    .in('name', names)
+    .not('lat', 'is', null)
+
+  const countByVenue: Record<string, number> = {}
+  for (const t of tickets) {
+    if (t.venue) countByVenue[t.venue] = (countByVenue[t.venue] ?? 0) + 1
+  }
+
+  return (data ?? []).map(v => ({
+    name: v.name,
+    city: v.city,
+    country: v.country,
+    lat: v.lat,
+    lng: v.lng,
+    matchCount: countByVenue[v.name] ?? 0,
+  }))
+}
+
 export default async function TicketsPage() {
   const authClient = await createSupabaseServerClient()
   const { data: { session } } = await authClient.auth.getSession()
@@ -70,6 +100,7 @@ export default async function TicketsPage() {
     .single()
 
   const tickets = await getTickets(session.user.id, user?.username ?? 'fan')
+  const stadiumPoints = await getStadiumPoints(tickets)
 
   return (
     <div className="container" style={{ padding: '48px 20px', maxWidth: '860px' }}>
@@ -82,13 +113,17 @@ export default async function TicketsPage() {
           : 'Your stadium memories will live here.'}
       </p>
 
+      {stadiumPoints.length > 0 && <StadiumMap points={stadiumPoints} />}
+
       {tickets.length > 0 && (() => {
         const venues = new Set(tickets.map(t => t.venue).filter(Boolean)).size
+        const countries = new Set(stadiumPoints.map(p => p.country).filter(Boolean)).size
         const comps = new Set(tickets.map(t => t.competition).filter(Boolean)).size
         const thisYear = tickets.filter(t => new Date(t.kickoffAt).getFullYear() === new Date().getFullYear()).length
         const stats = [
           { value: tickets.length, label: 'matches live' },
           { value: venues, label: venues === 1 ? 'stadium' : 'stadiums' },
+          ...(countries > 0 ? [{ value: countries, label: countries === 1 ? 'country' : 'countries' }] : []),
           { value: comps, label: comps === 1 ? 'competition' : 'competitions' },
           { value: thisYear, label: `in ${new Date().getFullYear()}` },
         ]
