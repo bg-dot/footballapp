@@ -1,27 +1,33 @@
 // ============================================================
 // Fill missing matchweek (`round`) values.
 //
-// Two strategies:
+// Trust model: a round value is only treated as OFFICIAL if the
+// match row came from API-Football (api_football_id != null).
+// Rounds on BSD-imported rows (api_football_id null) are always
+// recomputed — they were either empty or previously derived by
+// this script, so recomputing is safe and idempotent. This also
+// self-repairs seasons that an earlier version of this script
+// mis-filled (e.g. Championship 2025, where the only anchors were
+// 6 play-off matches labeled "Semifinals"/"Final" and the whole
+// regular season got sucked into those two rounds).
 //
-// 1. Anchored fill (seasons with SOME rounds already set):
-//    Existing official round values define date windows (min/max
-//    kickoff per round). Each match missing a round is assigned
-//    the round whose window contains its kickoff (or the nearest
-//    window). Works for both leagues ("Regular Season - 12") and
-//    cups ("Round of 16", "Group Stage - 3", ...) since the label
-//    is copied verbatim from the anchors.
+// Strategies per season:
 //
-// 2. Gap-fill derivation (seasons with NO rounds at all, plus the
-//    seasons previously derived with the old inflated counter —
-//    listed in REDERIVE_SEASON_IDS):
-//    Matches are processed chronologically; each match gets the
-//    SMALLEST round number not yet used by either team. In an
-//    undisturbed round-robin this reproduces official week numbers
-//    exactly, and a postponed match naturally falls into the round
-//    both teams skipped — so the max round stays at 2*(teams-1)
-//    instead of inflating past it. Matches that still overflow the
-//    theoretical round count (e.g. Championship play-offs) are
-//    labeled "Play-offs" instead of a bogus week number.
+// 1. Anchored fill (seasons WITH official anchors):
+//    Official rounds define date windows (min/max kickoff per
+//    round label). Each non-official match is assigned the round
+//    whose window is nearest to its kickoff. Works for leagues
+//    ("Regular Season - 12") and cups ("Round of 16", ...) alike.
+//
+// 2. Gap-fill derivation (league seasons with NO official anchors):
+//    Matches processed chronologically; each gets the SMALLEST
+//    round number not yet used by either team. Reproduces official
+//    week numbers for undisturbed schedules; postponed matches fall
+//    into the round both teams skipped. Matches beyond the
+//    theoretical 2*(teams-1) rounds are labeled "Play-offs".
+//
+// 3. Cup seasons with no official anchors (e.g. UCL 2021) are
+//    skipped — week numbers make no sense for knockout football.
 //
 // Usage:
 //   node scripts/derive-rounds.js              # dry run
@@ -39,22 +45,6 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 const apply = process.argv.includes('--apply');
 const debug = process.argv.includes('--debug');
 
-// Seasons whose rounds were derived by the old inflated algorithm
-// ("Regular Season - 53" etc.) — cleared and re-derived from scratch.
-const REDERIVE_SEASON_IDS = new Set([
-  'a50021f1-6c92-4a3b-8d37-04d7c219cfdb', // Brasileirão Série A 2025
-  '9dbec36d-c382-45c4-8eea-c9f19133f336', // Süper Lig 2025
-  'b8ff7cbf-ea9e-47fc-8056-1165772ae6b7', // Liga Portugal 2021
-  '008fbc0c-e05c-4c12-926f-66376223ce49', // Brasileirão Série A 2024
-  'dfb140d9-5218-43ae-9636-edc87c9626bd', // Saudi Pro League 2025
-  'e295b6cd-a436-4fb3-9442-150d0e0d011c', // Championship 2024
-  'b4138429-4a85-424a-bc99-50551bc4bb36', // Championship 2023
-  '735e9901-e6fc-4584-99f0-6516fe6db677', // Championship 2022
-]);
-
-// Cup-format competitions (group + knockout) can be anchored-filled
-// from existing official round labels, but must never be gap-fill
-// derived — round-robin week numbers make no sense for them.
 const CUP_COMPETITIONS = ['UEFA Champions League', 'UEFA Europa League', 'UEFA Conference League', 'FIFA World Cup'];
 
 async function fetchAll(table, select) {
@@ -70,12 +60,13 @@ async function fetchAll(table, select) {
 }
 
 const hasRound = (m) => m.round != null && m.round !== '';
+const isOfficial = (m) => hasRound(m) && m.api_football_id != null;
 
 // ── Strategy 1: anchored fill ────────────────────────────────
 function anchoredFill(rows) {
   const windows = new Map(); // round label -> { min, max }
   for (const m of rows) {
-    if (!hasRound(m)) continue;
+    if (!isOfficial(m)) continue;
     const t = new Date(m.kickoff_at).getTime();
     const w = windows.get(m.round);
     if (!w) windows.set(m.round, { min: t, max: t });
@@ -84,11 +75,10 @@ function anchoredFill(rows) {
       w.max = Math.max(w.max, t);
     }
   }
-  if (windows.size === 0) return [];
 
   const updates = [];
   for (const m of rows) {
-    if (hasRound(m)) continue;
+    if (m.api_football_id != null) continue; // official rows untouched
     const t = new Date(m.kickoff_at).getTime();
     let best = null;
     let bestDist = Infinity;
@@ -99,7 +89,7 @@ function anchoredFill(rows) {
         best = label;
       }
     }
-    updates.push({ id: m.id, round: best });
+    if (best != null && best !== m.round) updates.push({ id: m.id, round: best });
   }
   return updates;
 }
@@ -126,7 +116,9 @@ function gapFillDerive(rows) {
     while (h.has(r) || a.has(r)) r++;
     h.add(r);
     a.add(r);
-    updates.push({ id: m.id, round: r > maxRound ? 'Play-offs' : `Regular Season - ${r}` });
+    if (m.api_football_id != null) continue; // official rows keep their labels
+    const label = r > maxRound ? 'Play-offs' : `Regular Season - ${r}`;
+    if (label !== m.round) updates.push({ id: m.id, round: label });
   }
   return { updates, maxRound };
 }
@@ -139,7 +131,7 @@ async function main() {
   const seasonById = new Map(seasons.map((s) => [s.id, s]));
 
   console.log('Fetching all matches...');
-  const matches = await fetchAll('matches', 'id, season_id, home_team_id, away_team_id, kickoff_at, round');
+  const matches = await fetchAll('matches', 'id, season_id, home_team_id, away_team_id, kickoff_at, round, api_football_id');
   console.log(`${matches.length} matches total.\n`);
 
   const bySeason = new Map();
@@ -155,36 +147,45 @@ async function main() {
     const season = seasonById.get(seasonId);
     const comp = season ? compById.get(season.competition_id) : null;
     const label = `${comp?.name ?? '?'} ${season?.year ?? '?'}`;
+    const isCup = CUP_COMPETITIONS.includes(comp?.name);
 
-    const rederive = REDERIVE_SEASON_IDS.has(seasonId);
-    const effective = rederive ? rows.map((m) => ({ ...m, round: null })) : rows;
-    const missing = effective.filter((m) => !hasRound(m)).length;
+    const officialCount = rows.filter(isOfficial).length;
+    const unofficialCount = rows.length - rows.filter((m) => m.api_football_id != null).length;
 
     if (debug) {
-      console.log(`[debug] season_id=${seasonId} ${label} — ${rows.length} matches, ${missing} missing round${rederive ? ' (re-derive)' : ''}`);
+      console.log(`[debug] season_id=${seasonId} ${label} — ${rows.length} matches, ${officialCount} official anchors, ${unofficialCount} BSD rows`);
     }
-    if (missing === 0) continue;
+    if (unofficialCount === 0) continue;
 
-    const anyKnown = effective.some(hasRound);
-    if (anyKnown) {
-      const updates = anchoredFill(effective);
-      console.log(`[anchored] ${label} — filling ${updates.length} of ${rows.length} matches from existing rounds`);
-      allUpdates.push(...updates);
-    } else if (CUP_COMPETITIONS.includes(comp?.name)) {
-      console.log(`[skip] ${label} — cup competition with no round anchors, left untouched`);
+    // For league seasons, sparse anchors are dangerous: e.g. Championship
+    // 2025's only official rounds were 6 play-off matches ("Semifinals"/
+    // "Final"), and anchored fill would pull the entire regular season into
+    // those two rounds. Require anchors to cover a meaningful share of the
+    // season; otherwise gap-fill the BSD rows (official rows stay untouched).
+    const anchorsUsable = isCup ? officialCount > 0 : officialCount >= rows.length * 0.25;
+
+    if (anchorsUsable) {
+      const updates = anchoredFill(rows);
+      if (updates.length > 0) {
+        console.log(`[anchored] ${label} — ${updates.length} of ${rows.length} matches (${officialCount} official anchors)`);
+        allUpdates.push(...updates);
+      }
+    } else if (isCup) {
+      console.log(`[skip] ${label} — cup competition with no official anchors, left untouched`);
     } else {
-      const { updates, maxRound } = gapFillDerive(effective);
-      const playoffs = updates.filter((u) => u.round === 'Play-offs').length;
-      console.log(
-        `[derived] ${label} — ${updates.length} matches, rounds 1-${maxRound}${playoffs ? `, ${playoffs} labeled Play-offs` : ''}`
-      );
-      allUpdates.push(...updates);
+      const { updates, maxRound } = gapFillDerive(rows);
+      if (updates.length > 0) {
+        const playoffs = updates.filter((u) => u.round === 'Play-offs').length;
+        console.log(
+          `[derived] ${label} — ${updates.length} of ${rows.length} matches, rounds 1-${maxRound}${playoffs ? `, ${playoffs} labeled Play-offs` : ''}`
+        );
+        allUpdates.push(...updates);
+      }
     }
   }
 
   if (apply) {
-    // Batch: one update per distinct round value (chunked), instead of
-    // one round-trip per match.
+    // Batch: one update per distinct round value (chunked).
     const byRound = new Map();
     for (const u of allUpdates) {
       if (!byRound.has(u.round)) byRound.set(u.round, []);
