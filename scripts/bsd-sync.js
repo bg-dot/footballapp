@@ -4,6 +4,16 @@
 // Usage:
 //   node scripts/bsd-sync.js --mode=inspect
 //     Dumps Süper Lig seasons in our DB + match counts per season.
+//
+//   node scripts/bsd-sync.js --mode=season --year=2025
+//     Imports/updates one Süper Lig season's matches (+ teams) from BSD
+//     into our `seasons`/`teams`/`matches` tables, keyed by bsd_event_id /
+//     bsd_team_id. Run scripts/migrate-bsd.sql first.
+//
+//   node scripts/bsd-sync.js --mode=enrich --year=2025
+//     For matches in that season already linked to a bsd_event_id, fetches
+//     /lineups/, /incidents/, /h2h/, /prediction/, /stats/ and upserts them
+//     into bsd_match_data.
 // ============================================================
 import dotenv from 'dotenv';
 dotenv.config({ path: '.env.local' });
@@ -14,6 +24,65 @@ const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 const SUPER_LIG_COMPETITION_ID = 'eb055469-62df-4be0-b6b4-e31195c54d4e';
+const BSD_LEAGUE_ID = 11; // Trendyol Süper Lig
+
+// ── BSD client ──────────────────────────────────────────────
+
+const BSD_BASE = 'https://sports.bzzoiro.com/api/v2';
+const BSD_KEY = process.env.BIZZORIO_API_KEY;
+const authHeaders = { Authorization: `Token ${BSD_KEY}` };
+
+async function bsdFetch(path, params = {}) {
+  const url = new URL(`${BSD_BASE}${path}`);
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== undefined && v !== null) url.searchParams.set(k, String(v));
+  });
+  const res = await fetch(url, { headers: authHeaders });
+  if (!res.ok) throw new Error(`${path} -> ${res.status} ${res.statusText}`);
+  return res.json();
+}
+
+async function bsdFetchAll(path, params = {}) {
+  const limit = 200;
+  let offset = 0;
+  const all = [];
+  for (;;) {
+    const page = await bsdFetch(path, { ...params, limit, offset });
+    const items = Array.isArray(page) ? page : page.results ?? [];
+    all.push(...items);
+    const total = Array.isArray(page) ? items.length : page.count ?? items.length;
+    offset += items.length;
+    if (items.length === 0 || offset >= total) break;
+  }
+  return all;
+}
+
+// ── Helpers ──────────────────────────────────────────────────
+
+function normalizeTeamName(name) {
+  return name
+    .toLowerCase()
+    .normalize('NFD').replace(/[̀-ͯ]/g, '') // strip accents
+    .replace(/\b(fc|fk|sk|ac|cf|sc|jk|caykur|spor kulübü)\b/g, '')
+    .replace(/spor\b/g, '')
+    .replace(/[^a-z0-9]/g, '');
+}
+
+const STATUS_MAP = {
+  notstarted: 'scheduled',
+  '1st_half': 'live',
+  '2nd_half': 'live',
+  inprogress: 'live',
+  extratime: 'live',
+  halftime: 'halftime',
+  finished: 'finished',
+  aet: 'finished',
+  penalties: 'finished',
+  postponed: 'postponed',
+  cancelled: 'cancelled',
+};
+
+// ── Inspect ──────────────────────────────────────────────────
 
 async function inspect() {
   const { data: seasons, error } = await supabase
@@ -32,25 +101,171 @@ async function inspect() {
       .eq('season_id', s.id);
     console.log(`  id=${s.id} year=${s.year} current=${s.current} matches=${count}`);
   }
-
-  const { data: sampleMatch } = await supabase
-    .from('matches')
-    .select('*')
-    .eq('season_id', seasons[0].id)
-    .limit(1)
-    .maybeSingle();
-  console.log('\n[matches] sample row columns:', sampleMatch ? Object.keys(sampleMatch) : 'none found');
-  console.log('[matches] sample row:', sampleMatch);
-
-  const { data: sampleTeam } = await supabase.from('teams').select('*').limit(1).maybeSingle();
-  console.log('\n[teams] sample row columns:', sampleTeam ? Object.keys(sampleTeam) : 'none found');
 }
 
+// ── Team resolution ──────────────────────────────────────────
+
+async function resolveTeam(bsdTeam, ourTeamsByNorm, ourTeamsByBsdId) {
+  const existingByBsdId = ourTeamsByBsdId.get(bsdTeam.id);
+  if (existingByBsdId) return existingByBsdId;
+
+  const norm = normalizeTeamName(bsdTeam.name);
+  const existingByName = ourTeamsByNorm.get(norm);
+  if (existingByName) {
+    await supabase.from('teams').update({ bsd_team_id: bsdTeam.id }).eq('id', existingByName.id);
+    ourTeamsByBsdId.set(bsdTeam.id, existingByName.id);
+    return existingByName.id;
+  }
+
+  const { data: created, error } = await supabase
+    .from('teams')
+    .insert({ name: bsdTeam.name, country: 'Turkey', bsd_team_id: bsdTeam.id })
+    .select('id')
+    .single();
+  if (error) throw error;
+
+  console.log(`  [teams] created new team "${bsdTeam.name}" (bsd_team_id=${bsdTeam.id})`);
+  ourTeamsByBsdId.set(bsdTeam.id, created.id);
+  ourTeamsByNorm.set(norm, { id: created.id, name: bsdTeam.name });
+  return created.id;
+}
+
+// ── Season import ────────────────────────────────────────────
+
+async function syncSeason(year) {
+  const { data: season, error: seasonErr } = await supabase
+    .from('seasons')
+    .select('id, year')
+    .eq('competition_id', SUPER_LIG_COMPETITION_ID)
+    .eq('year', String(year))
+    .single();
+  if (seasonErr || !season) {
+    throw new Error(`No seasons row for Süper Lig year=${year}. Run scripts/migrate-bsd.sql first.`);
+  }
+
+  const bsdSeasons = await bsdFetch(`/leagues/${BSD_LEAGUE_ID}/seasons/`);
+  const bsdSeason = bsdSeasons.seasons.find((s) => s.year === year);
+  if (!bsdSeason) throw new Error(`BSD has no season for year=${year}`);
+
+  console.log(`[season] our season ${season.id} <-> BSD season ${bsdSeason.id} (${bsdSeason.name})`);
+
+  const events = await bsdFetchAll('/events/', { league_id: BSD_LEAGUE_ID, season_id: bsdSeason.id });
+  console.log(`[events] ${events.length} events fetched from BSD`);
+
+  const { data: ourTeams } = await supabase.from('teams').select('id, name, bsd_team_id');
+  const ourTeamsByNorm = new Map(ourTeams.map((t) => [normalizeTeamName(t.name), t]));
+  const ourTeamsByBsdId = new Map(ourTeams.filter((t) => t.bsd_team_id != null).map((t) => [t.bsd_team_id, t.id]));
+
+  let upserted = 0;
+  for (const event of events) {
+    const homeTeamId = await resolveTeam(
+      { id: event.home_team_id, name: event.home_team },
+      ourTeamsByNorm,
+      ourTeamsByBsdId
+    );
+    const awayTeamId = await resolveTeam(
+      { id: event.away_team_id, name: event.away_team },
+      ourTeamsByNorm,
+      ourTeamsByBsdId
+    );
+
+    const { error } = await supabase.from('matches').upsert({
+      season_id: season.id,
+      home_team_id: homeTeamId,
+      away_team_id: awayTeamId,
+      home_score: event.home_score,
+      away_score: event.away_score,
+      status: STATUS_MAP[event.status] ?? 'scheduled',
+      kickoff_at: event.event_date,
+      round: event.round_name ?? (event.round_number ? `Round ${event.round_number}` : null),
+      bsd_event_id: event.id,
+    }, { onConflict: 'bsd_event_id' });
+
+    if (error) throw error;
+    upserted++;
+  }
+
+  console.log(`[matches] ${upserted} upserted for Süper Lig ${year}/${year + 1}`);
+}
+
+// ── Enrichment ───────────────────────────────────────────────
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function enrichSeason(year, limit) {
+  const { data: season, error: seasonErr } = await supabase
+    .from('seasons')
+    .select('id')
+    .eq('competition_id', SUPER_LIG_COMPETITION_ID)
+    .eq('year', String(year))
+    .single();
+  if (seasonErr || !season) throw new Error(`No seasons row for Süper Lig year=${year}`);
+
+  let query = supabase
+    .from('matches')
+    .select('id, bsd_event_id, home_team_id, away_team_id')
+    .eq('season_id', season.id)
+    .not('bsd_event_id', 'is', null)
+    .order('kickoff_at', { ascending: true });
+  if (limit) query = query.limit(limit);
+
+  const { data: matches, error } = await query;
+  if (error) throw error;
+
+  const { data: existing } = await supabase
+    .from('bsd_match_data')
+    .select('match_id')
+    .in('match_id', matches.map((m) => m.id));
+  const done = new Set((existing ?? []).map((e) => e.match_id));
+  const toFetch = matches.filter((m) => !done.has(m.id));
+
+  console.log(`[enrich] ${toFetch.length} match(es) to enrich (${matches.length - toFetch.length} already cached)`);
+
+  let count = 0;
+  for (const match of toFetch) {
+    const id = match.bsd_event_id;
+    const [lineups, incidents, h2h, prediction, stats] = await Promise.all([
+      bsdFetch(`/events/${id}/lineups/`).catch((e) => ({ error: e.message })),
+      bsdFetch(`/events/${id}/incidents/`).catch((e) => ({ error: e.message })),
+      bsdFetch(`/events/${id}/h2h/`).catch((e) => ({ error: e.message })),
+      bsdFetch(`/events/${id}/prediction/`).catch((e) => ({ error: e.message })),
+      bsdFetch(`/events/${id}/stats/`).catch((e) => ({ error: e.message })),
+    ]);
+
+    const { error: upsertErr } = await supabase.from('bsd_match_data').upsert({
+      match_id: match.id,
+      lineups,
+      incidents,
+      h2h,
+      prediction,
+      stats,
+      fetched_at: new Date().toISOString(),
+    }, { onConflict: 'match_id' });
+    if (upsertErr) throw upsertErr;
+
+    count++;
+    if (count % 20 === 0) console.log(`[enrich] ${count}/${toFetch.length} done`);
+    await sleep(150);
+  }
+
+  console.log(`[enrich] done — ${count} match(es) enriched`);
+}
+
+// ── Main ─────────────────────────────────────────────────────
+
 const mode = process.argv.find((a) => a.startsWith('--mode='))?.split('=')[1] ?? 'inspect';
+const yearArg = process.argv.find((a) => a.startsWith('--year='))?.split('=')[1];
+const limitArg = process.argv.find((a) => a.startsWith('--limit='))?.split('=')[1];
 
 if (mode === 'inspect') {
   await inspect();
+} else if (mode === 'season') {
+  if (!yearArg) throw new Error('--year=YYYY is required for --mode=season');
+  await syncSeason(parseInt(yearArg, 10));
+} else if (mode === 'enrich') {
+  if (!yearArg) throw new Error('--year=YYYY is required for --mode=enrich');
+  await enrichSeason(parseInt(yearArg, 10), limitArg ? parseInt(limitArg, 10) : null);
 } else {
-  console.error(`Unknown mode: ${mode}. Use --mode=inspect`);
+  console.error(`Unknown mode: ${mode}. Use --mode=inspect|season|enrich --year=YYYY [--limit=N]`);
   process.exit(1);
 }
