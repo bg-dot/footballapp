@@ -45,7 +45,14 @@ export async function POST(req: NextRequest) {
       upsert: true,
     })
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) {
+    // Log the real cause server-side; never leak storage internals to the user
+    console.error('avatar upload failed:', error.message)
+    return NextResponse.json(
+      { error: "We couldn't upload your photo right now. Please try again." },
+      { status: 500 }
+    )
+  }
 
   const { data: { publicUrl } } = admin.storage.from('avatars').getPublicUrl(path)
   return NextResponse.json({ url: publicUrl + '?t=' + Date.now() })
