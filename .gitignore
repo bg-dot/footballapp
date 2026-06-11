@@ -48,3 +48,4 @@ ai/model/
 # Raw source images (processed copies live in public/)
 imports/
 scripts/venue-overrides.json
+scripts/venue-overrides-filled.json
