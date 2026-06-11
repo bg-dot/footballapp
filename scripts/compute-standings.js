@@ -89,7 +89,10 @@ async function main() {
   const compById = new Map(competitions.map((c) => [c.id, c]));
 
   const existing = await fetchAll('standings', 'season_id');
-  const seasonsWithStandings = new Set(existing.map((s) => s.season_id));
+  const standingsCount = new Map();
+  for (const s of existing) {
+    standingsCount.set(s.season_id, (standingsCount.get(s.season_id) ?? 0) + 1);
+  }
 
   console.log('Fetching all matches...');
   const matches = await fetchAll('matches', 'id, season_id, home_team_id, away_team_id, kickoff_at, status, home_score, away_score');
@@ -108,13 +111,21 @@ async function main() {
     const comp = compById.get(season.competition_id);
     const label = `${comp?.name ?? '?'} ${season.year}`;
     if (CUP_COMPETITIONS.includes(comp?.name)) continue;
-    if (seasonsWithStandings.has(season.id)) continue;
 
     const finished = bySeason.get(season.id) ?? [];
     if (finished.length === 0) continue;
 
     const table = computeTable(finished);
     if (table.length === 0) continue;
+
+    // Skip seasons that already have a COMPLETE standings table
+    // (API/BSD-synced). Incomplete ones (e.g. a broken BSD table
+    // missing teams) are recomputed and overwritten.
+    const existingRows = standingsCount.get(season.id) ?? 0;
+    if (existingRows >= table.length) continue;
+    if (existingRows > 0) {
+      console.log(`[repair] ${label} — existing standings have ${existingRows} rows but ${table.length} teams played; recomputing`);
+    }
 
     computed++;
     console.log(`[compute] ${label} — ${table.length} teams from ${finished.length} finished matches (leader: position 1 with ${table[0].points} pts)`);

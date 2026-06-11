@@ -114,6 +114,18 @@ function extractRows(json) {
   return null;
 }
 
+// Same normalization as bsd-sync.js, so name-fallback resolution
+// matches the way teams were merged (e.g. "Club Atlético de Madrid"
+// resolves to our "Atletico Madrid" row).
+function normalizeTeamName(name) {
+  return name
+    .toLowerCase()
+    .normalize('NFD').replace(/[̀-ͯ]/g, '') // strip accents
+    .replace(/\b(fc|fk|sk|ac|cf|sc|jk|afc|club|de|caykur|spor kulübü)\b/g, '')
+    .replace(/spor\b/g, '')
+    .replace(/[^a-z0-9]/g, '');
+}
+
 const pick = (row, ...keys) => {
   for (const k of keys) {
     if (row[k] != null) return row[k];
@@ -199,11 +211,31 @@ async function syncLeague(slug, year, teamsByBsdId, teamsByName) {
     return;
   }
 
+  // Sanity check: BSD's table for some seasons is incomplete (e.g.
+  // Süper Lig 24/25 ships 17 rows with Galatasaray and Fenerbahçe
+  // missing, throwing off every total). Compare against how many teams
+  // actually appear in our season's matches.
+  const { data: seasonMatches } = await supabase
+    .from('matches')
+    .select('home_team_id, away_team_id')
+    .eq('season_id', season.id)
+    .limit(2000);
+  const teamCount = new Set((seasonMatches ?? []).flatMap((m) => [m.home_team_id, m.away_team_id])).size;
+  if (teamCount > 0 && rawRows.length < teamCount) {
+    console.log(
+      `[skip] ${comp.name} ${year} — BSD table has ${rawRows.length} rows but our matches involve ${teamCount} teams. ` +
+      `BSD data incomplete; use compute-standings.js for this season instead.`
+    );
+    return;
+  }
+
   const mapped = rawRows.map(mapRow);
   let resolved = 0;
   const upserts = [];
   for (const r of mapped) {
-    const teamId = teamsByBsdId.get(r.bsd_team_id) ?? teamsByName.get(String(r.team_name ?? '').toLowerCase());
+    const teamId =
+      teamsByBsdId.get(r.bsd_team_id) ??
+      teamsByName.get(normalizeTeamName(String(r.team_name ?? '')));
     if (!teamId) {
       console.log(`  [warn] could not resolve team "${r.team_name}" (bsd_team_id=${r.bsd_team_id}) — row skipped`);
       continue;
@@ -244,7 +276,7 @@ async function main() {
 
   const teams = await fetchAllRows('teams', 'id, name, bsd_team_id');
   const teamsByBsdId = new Map(teams.filter((t) => t.bsd_team_id != null).map((t) => [t.bsd_team_id, t.id]));
-  const teamsByName = new Map(teams.map((t) => [t.name.toLowerCase(), t.id]));
+  const teamsByName = new Map(teams.map((t) => [normalizeTeamName(t.name), t.id]));
 
   const slugs = all ? Object.keys(LEAGUES) : [leagueArg];
   for (const slug of slugs) {
