@@ -183,13 +183,27 @@ async function main() {
   }
 
   if (apply) {
+    // Batch: one update per distinct round value (chunked), instead of
+    // one round-trip per match.
+    const byRound = new Map();
     for (const u of allUpdates) {
-      const { error } = await supabase.from('matches').update({ round: u.round }).eq('id', u.id);
-      if (error) {
-        console.log(`  [error] failed to update match ${u.id}: ${error.message}`);
-        continue;
+      if (!byRound.has(u.round)) byRound.set(u.round, []);
+      byRound.get(u.round).push(u.id);
+    }
+    const CHUNK = 200;
+    let done = 0;
+    for (const [round, ids] of byRound.entries()) {
+      for (let i = 0; i < ids.length; i += CHUNK) {
+        const chunk = ids.slice(i, i + CHUNK);
+        const { error } = await supabase.from('matches').update({ round }).in('id', chunk);
+        if (error) {
+          console.log(`  [error] failed to update ${chunk.length} matches (round="${round}"): ${error.message}`);
+          continue;
+        }
+        matchesUpdated += chunk.length;
+        done += chunk.length;
+        if (done % 2000 < CHUNK) console.log(`  ...${done}/${allUpdates.length} updated`);
       }
-      matchesUpdated++;
     }
   }
 
