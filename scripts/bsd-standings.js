@@ -182,6 +182,17 @@ async function syncLeague(slug, year, teamsByBsdId, teamsByName) {
     return;
   }
 
+  // The endpoint may ignore season_id and return the current season —
+  // verify the response is actually for the season we asked for.
+  const returnedSeason = json.season;
+  if (returnedSeason && returnedSeason.id !== bsdSeason.id) {
+    console.log(
+      `[skip] ${comp.name} ${year} — asked for BSD season ${bsdSeason.id} (${bsdSeason.name ?? year}) ` +
+      `but endpoint returned season ${returnedSeason.id} ("${returnedSeason.name}"). Not writing wrong-season data.`
+    );
+    return;
+  }
+
   const rawRows = extractRows(json);
   if (!rawRows || rawRows.length === 0) {
     console.log(`[skip] ${comp.name} ${year} — ${endpoint} responded but no row array found. Run with --inspect and share the output.`);
@@ -215,7 +226,10 @@ async function syncLeague(slug, year, teamsByBsdId, teamsByName) {
     });
   }
 
-  console.log(`[standings] ${comp.name} ${year} — ${resolved}/${rawRows.length} rows resolved (leader: "${mapped[0]?.team_name}" ${mapped[0]?.points} pts)`);
+  console.log(
+    `[standings] ${comp.name} ${year} — BSD season "${returnedSeason?.name ?? bsdSeason.name ?? year}", ` +
+    `${resolved}/${rawRows.length} rows resolved (leader: "${mapped[0]?.team_name}" ${mapped[0]?.points} pts)`
+  );
 
   if (!apply) return;
 
