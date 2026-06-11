@@ -14,18 +14,49 @@ function toLabel(key: string) {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
+function isPrimitive(v: unknown): v is number | string {
+  return typeof v === 'number' || typeof v === 'string'
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 function rowFrom(item: any): StatRow | null {
   if (!item || typeof item !== 'object') return null
   const label = item.name ?? item.label ?? item.key ?? item.type ?? item.stat
   const home = item.home ?? item.home_value ?? item.homeValue
   const away = item.away ?? item.away_value ?? item.awayValue
-  if (label == null || home == null || away == null) return null
+  if (label == null || !isPrimitive(home) || !isPrimitive(away)) return null
   return { label: toLabel(String(label)), home, away }
+}
+
+// Order mirrors what fans expect to see first; anything not listed is appended.
+const PREFERRED_ORDER = [
+  'ball_possession', 'expected_goals', 'xg', 'total_shots', 'shots_on_target',
+  'shots_off_target', 'blocked_shots', 'big_chances', 'big_chances_scored',
+  'big_chances_missed', 'corner_kicks', 'accurate_passes', 'pass_accuracy_pct',
+  'fouls', 'yellow_cards', 'offsides', 'goalkeeper_saves', 'tackles',
+]
+
+// BSD shape: { home: { xg: .., ball_possession: .., ... }, away: { ... } }
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function rowsFromSides(home: any, away: any): StatRow[] {
+  if (!home || !away || typeof home !== 'object' || typeof away !== 'object') return []
+  const keys = Object.keys(home).filter(k => isPrimitive(home[k]) && isPrimitive(away[k]))
+  keys.sort((a, b) => {
+    const ia = PREFERRED_ORDER.indexOf(a); const ib = PREFERRED_ORDER.indexOf(b)
+    return (ia === -1 ? PREFERRED_ORDER.length : ia) - (ib === -1 ? PREFERRED_ORDER.length : ib)
+  })
+  return keys.map(k => ({ label: toLabel(k), home: home[k], away: away[k] }))
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function parseStats(stats: any): StatRow[] {
   if (!stats || typeof stats !== 'object' || stats.error) return []
+
+  // BSD's actual shape: { home: {...}, away: {...} } (possibly nested under `stats`)
+  const sides = rowsFromSides(stats.home, stats.away)
+  if (sides.length > 0) return sides
+  const nestedSides = rowsFromSides(stats.stats?.home, stats.stats?.away)
+  if (nestedSides.length > 0) return nestedSides
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const candidates: any[] = []
