@@ -39,6 +39,11 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 const apply = process.argv.includes('--apply');
 const debug = process.argv.includes('--debug');
 
+// Cup-format competitions (group stage + knockout rounds) don't fit a
+// round-robin "Regular Season - N" numbering scheme, so they're skipped
+// even when round is fully empty.
+const CUP_COMPETITIONS = ['UEFA Champions League', 'UEFA Europa League', 'UEFA Conference League', 'FIFA World Cup'];
+
 async function fetchAll(table, select) {
   const rows = [];
   const pageSize = 1000;
@@ -83,7 +88,7 @@ async function main() {
       console.log(`[debug] season_id=${seasonId} ${label} — ${rows.length} matches, ${nullCount} null round`);
     }
 
-    if (!allNull) {
+    if (!allNull || CUP_COMPETITIONS.includes(comp?.name)) {
       seasonsSkipped++;
       continue;
     }
