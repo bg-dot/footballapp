@@ -160,20 +160,7 @@ async function main() {
       continue;
     }
 
-    // 1. Merge fields into primary
-    const update = { bsd_event_id: dupe.bsd_event_id };
-    if (best.round == null && dupe.round != null) update.round = dupe.round;
-    if (best.home_score == null && dupe.home_score != null) update.home_score = dupe.home_score;
-    if (best.away_score == null && dupe.away_score != null) update.away_score = dupe.away_score;
-    if (best.status === 'scheduled' && dupe.status && dupe.status !== 'scheduled') update.status = dupe.status;
-
-    const { error: updErr } = await supabase.from('matches').update(update).eq('id', best.id);
-    if (updErr) {
-      console.log(`  [error] failed to update primary: ${updErr.message}`);
-      continue;
-    }
-
-    // 2. Move bsd_match_data row (if any) to the primary match
+    // 1. Move bsd_match_data row (if any) to the primary match
     const { error: bsdErr } = await supabase
       .from('bsd_match_data')
       .update({ match_id: best.id })
@@ -183,10 +170,24 @@ async function main() {
       continue;
     }
 
-    // 3. Delete the duplicate
+    // 2. Delete the duplicate first — bsd_event_id is UNIQUE, so it must be
+    // freed up before the primary row can take it over.
     const { error: delErr } = await supabase.from('matches').delete().eq('id', dupe.id);
     if (delErr) {
       console.log(`  [error] failed to delete duplicate: ${delErr.message}`);
+      continue;
+    }
+
+    // 3. Merge fields into primary
+    const update = { bsd_event_id: dupe.bsd_event_id };
+    if (best.round == null && dupe.round != null) update.round = dupe.round;
+    if (best.home_score == null && dupe.home_score != null) update.home_score = dupe.home_score;
+    if (best.away_score == null && dupe.away_score != null) update.away_score = dupe.away_score;
+    if (best.status === 'scheduled' && dupe.status && dupe.status !== 'scheduled') update.status = dupe.status;
+
+    const { error: updErr } = await supabase.from('matches').update(update).eq('id', best.id);
+    if (updErr) {
+      console.log(`  [error] failed to update primary: ${updErr.message}`);
       continue;
     }
 
