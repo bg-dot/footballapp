@@ -59,6 +59,23 @@ const apply = process.argv.includes('--apply');
 const MIN_COOCCURRENCE = 5;
 const MS_36H = 36 * 60 * 60 * 1000;
 
+// Pairs confirmed by eyeballing the NEEDS-REVIEW clusters' edges:
+// the strong within-club edges were obvious, but spurious cross-club
+// edges (from scheduled fixtures sharing placeholder kickoff dates)
+// chained them into unsafe clusters. First name = primary to keep.
+const MANUAL_CLUSTERS = [
+  ['Bologna', 'Bologna FC 1909'],
+  ['Stade Brestois 29', 'Stade Brestois'],
+  ['Parma', 'Parma Calcio 1913'],
+  ['Lens', 'RC Lens', 'Racing Club de Lens'],
+  ['Inter', 'FC Internazionale Milano'],
+  ['Sporting CP', 'Sporting Clube de Portugal'],
+  ['Benfica', 'Sport Lisboa e Benfica'],
+  ['Rennes', 'Stade Rennais', 'Stade Rennais FC 1901'],
+  ['Vfl Bochum', 'VfL Bochum 1848'],
+  ['Hertha Berlin', 'Hertha BSC'],
+];
+
 async function fetchAll(table, select) {
   const rows = [];
   const pageSize = 1000;
@@ -73,6 +90,59 @@ async function fetchAll(table, select) {
 
 function pairKey(a, b) {
   return a < b ? `${a}|${b}` : `${b}|${a}`;
+}
+
+async function mergeCluster(primary, dupes) {
+  let merged = 0;
+  const needs = ['country', 'logo_url', 'short_name', 'bsd_team_id', 'api_football_id'].filter((f) => primary[f] == null);
+
+  for (const dupe of dupes) {
+    await supabase.from('matches').update({ home_team_id: primary.id }).eq('home_team_id', dupe.id);
+    await supabase.from('matches').update({ away_team_id: primary.id }).eq('away_team_id', dupe.id);
+    await supabase.from('users').update({ favorite_team_id: primary.id }).eq('favorite_team_id', dupe.id);
+
+    const { data: dupeStandings } = await supabase
+      .from('standings')
+      .select('id, season_id')
+      .eq('team_id', dupe.id);
+    for (const s of dupeStandings ?? []) {
+      const { data: existing } = await supabase
+        .from('standings')
+        .select('id')
+        .eq('season_id', s.season_id)
+        .eq('team_id', primary.id)
+        .maybeSingle();
+      if (existing) {
+        await supabase.from('standings').delete().eq('id', s.id);
+      } else {
+        await supabase.from('standings').update({ team_id: primary.id }).eq('id', s.id);
+      }
+    }
+
+    const { error: delErr } = await supabase.from('teams').delete().eq('id', dupe.id);
+    if (delErr) {
+      console.log(`  [error] failed to delete duplicate team ${dupe.id}: ${delErr.message}`);
+      continue;
+    }
+
+    const fill = {};
+    for (let i = needs.length - 1; i >= 0; i--) {
+      const field = needs[i];
+      if (dupe[field] != null) {
+        fill[field] = dupe[field];
+        needs.splice(i, 1);
+      }
+    }
+    if (Object.keys(fill).length > 0) {
+      const { error } = await supabase.from('teams').update(fill).eq('id', primary.id);
+      if (error) console.log(`  [error] failed to fill primary fields from "${dupe.name}": ${error.message}`);
+      else Object.assign(primary, fill);
+    }
+
+    console.log(`  [merged] "${dupe.name}" -> "${primary.name}"`);
+    merged++;
+  }
+  return merged;
 }
 
 async function main() {
@@ -193,55 +263,34 @@ async function main() {
     }
 
     if (!apply) continue;
+    merged += await mergeCluster(primary, dupes);
+  }
 
-    const needs = ['country', 'logo_url', 'short_name', 'bsd_team_id', 'api_football_id'].filter((f) => primary[f] == null);
-
-    for (const dupe of dupes) {
-      await supabase.from('matches').update({ home_team_id: primary.id }).eq('home_team_id', dupe.id);
-      await supabase.from('matches').update({ away_team_id: primary.id }).eq('away_team_id', dupe.id);
-      await supabase.from('users').update({ favorite_team_id: primary.id }).eq('favorite_team_id', dupe.id);
-
-      const { data: dupeStandings } = await supabase
-        .from('standings')
-        .select('id, season_id')
-        .eq('team_id', dupe.id);
-      for (const s of dupeStandings ?? []) {
-        const { data: existing } = await supabase
-          .from('standings')
-          .select('id')
-          .eq('season_id', s.season_id)
-          .eq('team_id', primary.id)
-          .maybeSingle();
-        if (existing) {
-          await supabase.from('standings').delete().eq('id', s.id);
-        } else {
-          await supabase.from('standings').update({ team_id: primary.id }).eq('id', s.id);
-        }
-      }
-
-      const { error: delErr } = await supabase.from('teams').delete().eq('id', dupe.id);
-      if (delErr) {
-        console.log(`  [error] failed to delete duplicate team ${dupe.id}: ${delErr.message}`);
-        continue;
-      }
-
-      const fill = {};
-      for (let i = needs.length - 1; i >= 0; i--) {
-        const field = needs[i];
-        if (dupe[field] != null) {
-          fill[field] = dupe[field];
-          needs.splice(i, 1);
-        }
-      }
-      if (Object.keys(fill).length > 0) {
-        const { error } = await supabase.from('teams').update(fill).eq('id', primary.id);
-        if (error) console.log(`  [error] failed to fill primary fields from "${dupe.name}": ${error.message}`);
-        else Object.assign(primary, fill);
-      }
-
-      console.log(`  [merged] "${dupe.name}" -> "${primary.name}"`);
-      merged++;
+  // ── Manual clusters ─────────────────────────────────────────
+  const mergedIds = new Set(); // rows deleted by the auto pass can't reappear
+  for (const names of MANUAL_CLUSTERS) {
+    const rows = names
+      .map((n) => teams.find((t) => t.name === n))
+      .filter((t) => t && !mergedIds.has(t.id));
+    if (rows.length < 2) {
+      console.log(`[manual] "${names[0]}" — fewer than 2 rows found, skipping (already merged?)`);
+      continue;
     }
+    const apiRows = rows.filter((t) => t.api_football_id != null);
+    if (apiRows.length > 1) {
+      console.log(`[manual] "${names[0]}" — ${apiRows.length} API rows, refusing`);
+      continue;
+    }
+    const primary = rows[0];
+    const dupes = rows.slice(1);
+    clusterNum++;
+    console.log(`[manual cluster] keep "${primary.name}" (api=${primary.api_football_id ?? 'null'}, bsd=${primary.bsd_team_id ?? 'null'})`);
+    for (const d of dupes) {
+      console.log(`    merge "${d.name}" (api=${d.api_football_id ?? 'null'}, bsd=${d.bsd_team_id ?? 'null'}) — co-occurred ${countFor(primary.id, d.id)}x`);
+      mergedIds.add(d.id);
+    }
+    if (!apply) continue;
+    merged += await mergeCluster(primary, dupes);
   }
 
   console.log(`\nDone. ${clusterNum} cluster(s) (${skippedClusters} skipped for review), ${merged} team row(s) merged${apply ? '' : ' (dry run)'}.`);
