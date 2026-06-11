@@ -156,9 +156,29 @@ async function main() {
 
   let merged = 0;
   let clusterNum = 0;
+  let skippedClusters = 0;
   for (const rows of clusters.values()) {
     if (rows.length < 2) continue;
     clusterNum++;
+
+    // Hard safety: a cluster with 2+ API-Football rows means transitive
+    // chaining glued distinct real clubs together. Refuse it and dump the
+    // contributing edges for manual review.
+    const apiRows = rows.filter((t) => t.api_football_id != null);
+    if (apiRows.length > 1) {
+      skippedClusters++;
+      console.log(`[NEEDS REVIEW — skipped] cluster contains ${apiRows.length} API-Football teams; not merging:`);
+      for (const t of rows) {
+        console.log(`    "${t.name}" (api=${t.api_football_id ?? 'null'}, bsd=${t.bsd_team_id ?? 'null'})`);
+      }
+      console.log('  contributing edges:');
+      for (const { a, b, count } of candidates) {
+        if (rows.some((t) => t.id === a.id) && rows.some((t) => t.id === b.id)) {
+          console.log(`    "${a.name}" <-> "${b.name}" — ${count}x`);
+        }
+      }
+      continue;
+    }
 
     const primary =
       rows.find((t) => t.api_football_id != null) ??
@@ -224,7 +244,7 @@ async function main() {
     }
   }
 
-  console.log(`\nDone. ${clusterNum} cluster(s), ${merged} team row(s) merged${apply ? '' : ' (dry run)'}.`);
+  console.log(`\nDone. ${clusterNum} cluster(s) (${skippedClusters} skipped for review), ${merged} team row(s) merged${apply ? '' : ' (dry run)'}.`);
   if (!apply && clusterNum > 0) {
     console.log('Check the clusters above, then re-run with --apply.');
   }
