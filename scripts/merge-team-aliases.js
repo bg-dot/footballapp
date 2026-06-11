@@ -8,13 +8,17 @@
 // through their schedules: both rows hold a full copy of the SAME
 // season — same kickoff slots, round after round.
 //
-// Detection: within each season, group matches by kickoff day.
-// For every pair of distinct matches in the same slot, count the
-// positional team pairs (homeA~homeB and awayA~awayB). A true
-// alias pair co-occurs once per matchweek (~30-45 times per
-// season); coincidental same-slot pairs only a handful of times.
-// Pairs with count >= MIN_COOCCURRENCE become merge candidates,
-// clustered via union-find.
+// Detection (shared-opponent anchoring): if two matches in the
+// same season share the SAME home team but have different away
+// teams within 36h of each other, they must be the same fixture
+// recorded twice — a real team never plays two different
+// opponents inside 36 hours. The two away teams are therefore
+// aliases (and vice versa for shared away teams). Counting these
+// events across all seasons gives a near-noise-free signal: true
+// duplicate pairs accumulate one count per fixture they share via
+// an already-merged opponent (typically 10-60), coincidences
+// essentially never happen. Pairs with count >= MIN_COOCCURRENCE
+// become merge candidates, clustered via union-find.
 //
 // Safety:
 //   - Legitimate low-game teams (play-off guests like Hamburger
@@ -52,7 +56,8 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 const apply = process.argv.includes('--apply');
 
-const MIN_COOCCURRENCE = 15;
+const MIN_COOCCURRENCE = 5;
+const MS_36H = 36 * 60 * 60 * 1000;
 
 async function fetchAll(table, select) {
   const rows = [];
@@ -77,34 +82,38 @@ async function main() {
   const matches = await fetchAll('matches', 'id, season_id, home_team_id, away_team_id, kickoff_at');
   console.log(`${teams.length} teams, ${matches.length} matches.\n`);
 
-  // ── Detect: co-occurrence counting per kickoff-day slot ─────
-  const slots = new Map(); // `${season}|${day}` -> matches[]
-  for (const m of matches) {
-    const day = m.kickoff_at?.slice(0, 10);
-    if (!day) continue;
-    const key = `${m.season_id}|${day}`;
-    if (!slots.has(key)) slots.set(key, []);
-    slots.get(key).push(m);
-  }
-
+  // ── Detect: shared-opponent anchoring ───────────────────────
+  // Group matches by (season, anchor team on one side); within each
+  // group, two matches within 36h whose OTHER side differs reveal an
+  // alias pair — a real team can't play two opponents inside 36h.
   const counts = new Map(); // pairKey -> count
-  for (const ms of slots.values()) {
-    if (ms.length < 2) continue;
-    for (let i = 0; i < ms.length; i++) {
-      for (let j = i + 1; j < ms.length; j++) {
-        const a = ms[i];
-        const b = ms[j];
-        if (a.home_team_id !== b.home_team_id) {
-          const k = pairKey(a.home_team_id, b.home_team_id);
-          counts.set(k, (counts.get(k) ?? 0) + 1);
-        }
-        if (a.away_team_id !== b.away_team_id) {
-          const k = pairKey(a.away_team_id, b.away_team_id);
+
+  function scan(keyFn, otherFn) {
+    const groups = new Map();
+    for (const m of matches) {
+      if (!m.kickoff_at) continue;
+      const key = `${m.season_id}|${keyFn(m)}`;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(m);
+    }
+    for (const ms of groups.values()) {
+      if (ms.length < 2) continue;
+      const sorted = [...ms].sort((a, b) => new Date(a.kickoff_at) - new Date(b.kickoff_at));
+      for (let i = 0; i < sorted.length; i++) {
+        for (let j = i + 1; j < sorted.length; j++) {
+          if (new Date(sorted[j].kickoff_at) - new Date(sorted[i].kickoff_at) > MS_36H) break;
+          const x = otherFn(sorted[i]);
+          const y = otherFn(sorted[j]);
+          if (x === y) continue;
+          const k = pairKey(x, y);
           counts.set(k, (counts.get(k) ?? 0) + 1);
         }
       }
     }
   }
+
+  scan((m) => m.home_team_id, (m) => m.away_team_id); // shared home -> away aliases
+  scan((m) => m.away_team_id, (m) => m.home_team_id); // shared away -> home aliases
 
   // Candidate pairs above threshold, filtered for source sanity:
   // two rows from the same source are distinct real clubs.
