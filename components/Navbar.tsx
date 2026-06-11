@@ -14,8 +14,18 @@ export default function Navbar() {
   const [searchQuery, setSearchQuery] = useState('')
   const [menuOpen, setMenuOpen] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [scrolled, setScrolled] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
   const [supabase] = useState(createSupabaseBrowserClient)
+
+  useEffect(() => {
+    function handleScroll() {
+      setScrolled(window.scrollY > 24)
+    }
+    handleScroll()
+    window.addEventListener('scroll', handleScroll, { passive: true })
+    return () => window.removeEventListener('scroll', handleScroll)
+  }, [])
 
   useEffect(() => {
     async function loadUser(userId: string) {
@@ -84,11 +94,14 @@ export default function Navbar() {
   return (
     <>
       <header style={{
-        background: '#141414',
-        borderBottom: '1px solid #2e2e2e',
-        position: 'sticky',
+        background: scrolled || mobileOpen ? '#141414' : 'transparent',
+        borderBottom: scrolled || mobileOpen ? '1px solid #2e2e2e' : '1px solid transparent',
+        position: 'fixed',
         top: 0,
+        left: 0,
+        right: 0,
         zIndex: 50,
+        transition: 'background 0.2s ease, border-color 0.2s ease',
       }}>
         <div className="container" style={{
           display: 'flex',

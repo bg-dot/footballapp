@@ -56,31 +56,32 @@ export default function FeaturesSection() {
         <p className="text-center" style={{ maxWidth: '700px', margin: '0 auto 4rem', color: '#8a8278' }}>
           90X is where football fans rate, review, predict and argue about the matches that matter to them.
         </p>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-10">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
           {features.map((feature) => (
             <Link
               key={feature.title}
               href={feature.href}
               style={{
-                display: 'block',
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: '12px',
                 background: '#1e1e1e',
                 border: '1px solid #2e2e2e',
                 borderRadius: '6px',
-                padding: '22px',
+                padding: '14px 16px',
                 textDecoration: 'none',
                 transition: 'border-color 0.15s',
               }}
             >
-              <div className="text-4xl" style={{ marginBottom: '14px' }}>{feature.icon}</div>
-              <h3 className="text-base font-semibold" style={{ color: '#eee8dc', marginBottom: '8px' }}>
-                {feature.title}
-              </h3>
-              <p className="text-sm leading-relaxed" style={{ color: '#8a8278', marginBottom: '14px' }}>
-                {feature.description}
-              </p>
-              <span style={{ fontSize: '13px', fontWeight: 600, color: '#c8782a' }}>
-                {feature.cta} →
-              </span>
+              <div className="text-xl" style={{ flexShrink: 0, lineHeight: 1, marginTop: '2px' }}>{feature.icon}</div>
+              <div style={{ minWidth: 0 }}>
+                <h3 className="text-sm font-semibold" style={{ color: '#eee8dc', marginBottom: '3px' }}>
+                  {feature.title}
+                </h3>
+                <p style={{ fontSize: '12px', lineHeight: 1.5, color: '#8a8278' }}>
+                  {feature.description}
+                </p>
+              </div>
             </Link>
           ))}
         </div>

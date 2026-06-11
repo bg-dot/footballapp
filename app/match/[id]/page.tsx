@@ -254,7 +254,7 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
   return (
     <div>
       {/* ── Stadium Hero ── */}
-      <div style={{ position: 'relative', overflow: 'hidden', borderBottom: '1px solid #111' }}>
+      <div style={{ position: 'relative', marginTop: '-52px', overflow: 'hidden', borderBottom: '1px solid #111' }}>
         {/* Stadium photo */}
         <div style={{
           position: 'absolute',
@@ -270,7 +270,7 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
           background: 'linear-gradient(to bottom, rgba(15,15,15,0.65) 0%, rgba(15,15,15,0.78) 45%, rgba(20,20,20,0.95) 80%, #1a1a1a 100%)',
         }} />
 
-        <div className="container" style={{ position: 'relative', zIndex: 1, padding: '32px 20px 52px' }}>
+        <div className="container" style={{ position: 'relative', zIndex: 1, padding: '84px 20px 52px' }}>
 
           {/* Breadcrumb */}
           <div style={{ fontSize: '12px', color: '#6a6460', marginBottom: '24px', display: 'flex', gap: '6px', alignItems: 'center' }}>

@@ -41,8 +41,15 @@ export default async function RecentMatchesSection() {
   if (!matches.length) return null
 
   return (
-    <section style={{ background: '#1a1a1a', padding: '48px 0' }}>
-      <div className="container">
+    <section style={{
+      position: 'relative',
+      padding: '48px 0',
+      background: 'radial-gradient(ellipse 70% 60% at 85% 0%, rgba(200,120,42,0.10), transparent 65%), linear-gradient(180deg, #1d1d1d 0%, #1a1a1a 100%)',
+      borderTop: '1px solid #2a2a2a',
+      borderBottom: '1px solid #2a2a2a',
+      overflow: 'hidden',
+    }}>
+      <div className="container" style={{ position: 'relative' }}>
         <div style={{
           display: 'flex',
           alignItems: 'center',
