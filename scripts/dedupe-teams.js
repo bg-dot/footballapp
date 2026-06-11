@@ -88,18 +88,10 @@ async function main() {
 
     if (!apply) continue;
 
-    // Fill in missing fields on primary from the first duplicate that has them
-    const fill = {};
-    for (const field of ['country', 'logo_url', 'short_name', 'bsd_team_id']) {
-      if (primary[field] == null) {
-        const source = dupes.find((d) => d[field] != null);
-        if (source) fill[field] = source[field];
-      }
-    }
-    if (Object.keys(fill).length > 0) {
-      const { error } = await supabase.from('teams').update(fill).eq('id', primary.id);
-      if (error) console.log(`  [error] failed to fill primary fields: ${error.message}`);
-    }
+    // Track which fields primary still needs (filled in after each dupe is
+    // deleted, since e.g. bsd_team_id is UNIQUE and would collide while the
+    // dupe row still holds that value).
+    const needs = ['country', 'logo_url', 'short_name', 'bsd_team_id'].filter((f) => primary[f] == null);
 
     for (const dupe of dupes) {
       // Repoint matches
@@ -133,6 +125,23 @@ async function main() {
         console.log(`  [error] failed to delete duplicate team ${dupe.id}: ${delErr.message}`);
         continue;
       }
+
+      // Now that the dupe is gone, fill any still-missing primary fields
+      // from it (e.g. bsd_team_id, which is UNIQUE).
+      const fill = {};
+      for (let i = needs.length - 1; i >= 0; i--) {
+        const field = needs[i];
+        if (dupe[field] != null) {
+          fill[field] = dupe[field];
+          needs.splice(i, 1);
+        }
+      }
+      if (Object.keys(fill).length > 0) {
+        const { error } = await supabase.from('teams').update(fill).eq('id', primary.id);
+        if (error) console.log(`  [error] failed to fill primary fields from "${dupe.name}": ${error.message}`);
+        else Object.assign(primary, fill);
+      }
+
       console.log(`  [merged] "${dupe.name}" (${dupe.id}) -> ${primary.id}`);
       merged++;
     }
