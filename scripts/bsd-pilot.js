@@ -103,11 +103,6 @@ async function findSuperLig() {
   return null;
 }
 
-async function getSeasons(leagueId) {
-  const seasons = await bsdFetch(`/leagues/${leagueId}/seasons/`);
-  return Array.isArray(seasons) ? seasons : seasons.results ?? [];
-}
-
 async function getEvents(leagueId, seasonId) {
   const events = await bsdFetch('/events/', { league_id: leagueId, season_id: seasonId, limit: 200 });
   return Array.isArray(events) ? events : events.results ?? [];
@@ -203,18 +198,22 @@ async function main() {
     return;
   }
   console.log(`\n[league] found: id=${league.id} name="${league.name}" country=${league.country} active=${league.is_active}`);
+  console.log(`[league] current_season (embedded):`, league.current_season);
 
-  const seasons = await getSeasons(league.id);
-  console.log(`\n[seasons] ${seasons.length} season(s) on file:`);
+  const seasonsRaw = await bsdFetch(`/leagues/${league.id}/seasons/`);
+  console.log(`\n[seasons] raw response:`, JSON.stringify(seasonsRaw).slice(0, 1000));
+  const seasons = Array.isArray(seasonsRaw) ? seasonsRaw : seasonsRaw?.results ?? seasonsRaw?.seasons ?? [];
+  console.log(`[seasons] ${seasons.length} season(s) on file:`);
   for (const s of seasons) {
     console.log(`  id=${s.id} ${s.name ?? ''} (${s.start_date} -> ${s.end_date}) current=${s.is_current}`);
   }
 
-  const currentSeason = seasons.find((s) => s.is_current) ?? seasons[0];
+  const currentSeason = league.current_season ?? seasons.find((s) => s.is_current) ?? seasons[0];
   if (!currentSeason) {
     console.error('\nNo seasons available for Süper Lig. Go/no-go: NO.');
     return;
   }
+  console.log(`\n[season] using id=${currentSeason.id} (${currentSeason.start_date} -> ${currentSeason.end_date})`);
 
   const events = await getEvents(league.id, currentSeason.id);
   const statusCounts = events.reduce((acc, e) => {
