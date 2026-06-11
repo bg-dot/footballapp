@@ -67,20 +67,27 @@ async function fetchAllMatches() {
   return rows;
 }
 
-async function countDependents(matchId) {
-  const counts = {};
+// One bulk pass instead of one query per duplicate: for each dependent
+// table, find which of the candidate match ids have at least one row.
+// Returns a Map<matchId, string[]> of table names with dependent rows.
+async function findDependents(matchIds) {
+  const result = new Map();
+  const CHUNK = 500;
   for (const table of DEPENDENT_TABLES) {
-    const { count, error } = await supabase
-      .from(table)
-      .select('id', { count: 'exact', head: true })
-      .eq('match_id', matchId);
-    if (error) {
-      // table may not exist in this project — ignore
-      continue;
+    for (let i = 0; i < matchIds.length; i += CHUNK) {
+      const chunk = matchIds.slice(i, i + CHUNK);
+      const { data, error } = await supabase
+        .from(table)
+        .select('match_id')
+        .in('match_id', chunk);
+      if (error) break; // table may not exist in this project — skip it
+      for (const row of data) {
+        if (!result.has(row.match_id)) result.set(row.match_id, []);
+        result.get(row.match_id).push(table);
+      }
     }
-    if (count) counts[table] = count;
   }
-  return counts;
+  return result;
 }
 
 async function main() {
@@ -95,11 +102,10 @@ async function main() {
     groups.get(key).push(m);
   }
 
-  let pairsFound = 0;
-  let merged = 0;
-  let skippedDependents = 0;
   let skippedNoPair = 0;
 
+  // Pass 1: find all candidate pairs (no network calls)
+  const pairs = [];
   for (const rows of groups.values()) {
     if (rows.length < 2) continue;
 
@@ -111,7 +117,7 @@ async function main() {
     }
 
     for (const dupe of dupes) {
-      // pick the closest-in-time primary that hasn't already been claimed
+      // pick the closest-in-time primary
       let best = null;
       let bestDiff = Infinity;
       for (const p of primaries) {
@@ -122,58 +128,70 @@ async function main() {
         }
       }
       if (!best || bestDiff > MS_48H) continue;
-
-      pairsFound++;
-      console.log(
-        `\n[pair] primary=${best.id} (api_football_id=${best.api_football_id}, venue=${best.venue ?? 'null'}) ` +
-        `<-> duplicate=${dupe.id} (bsd_event_id=${dupe.bsd_event_id}), kickoff diff=${(bestDiff / 3600000).toFixed(1)}h`
-      );
-
-      const deps = await countDependents(dupe.id);
-      if (Object.keys(deps).length > 0) {
-        console.log(`  [skip] duplicate has dependent rows, needs manual review: ${JSON.stringify(deps)}`);
-        skippedDependents++;
-        continue;
-      }
-
-      if (!apply) {
-        console.log('  [dry-run] would merge bsd_event_id, fill missing fields, move bsd_match_data, delete duplicate');
-        continue;
-      }
-
-      // 1. Merge fields into primary
-      const update = { bsd_event_id: dupe.bsd_event_id };
-      if (best.round == null && dupe.round != null) update.round = dupe.round;
-      if (best.home_score == null && dupe.home_score != null) update.home_score = dupe.home_score;
-      if (best.away_score == null && dupe.away_score != null) update.away_score = dupe.away_score;
-      if (best.status === 'scheduled' && dupe.status && dupe.status !== 'scheduled') update.status = dupe.status;
-
-      const { error: updErr } = await supabase.from('matches').update(update).eq('id', best.id);
-      if (updErr) {
-        console.log(`  [error] failed to update primary: ${updErr.message}`);
-        continue;
-      }
-
-      // 2. Move bsd_match_data row (if any) to the primary match
-      const { error: bsdErr } = await supabase
-        .from('bsd_match_data')
-        .update({ match_id: best.id })
-        .eq('match_id', dupe.id);
-      if (bsdErr) {
-        console.log(`  [error] failed to move bsd_match_data: ${bsdErr.message}`);
-        continue;
-      }
-
-      // 3. Delete the duplicate
-      const { error: delErr } = await supabase.from('matches').delete().eq('id', dupe.id);
-      if (delErr) {
-        console.log(`  [error] failed to delete duplicate: ${delErr.message}`);
-        continue;
-      }
-
-      console.log('  [merged]');
-      merged++;
+      pairs.push({ best, dupe, bestDiff });
     }
+  }
+
+  console.log(`${pairs.length} candidate duplicate pairs found. Checking for dependent rows...`);
+
+  // Pass 2: bulk-check which duplicates have dependent rows elsewhere
+  const dependents = await findDependents(pairs.map((p) => p.dupe.id));
+
+  let pairsFound = 0;
+  let merged = 0;
+  let skippedDependents = 0;
+
+  for (const { best, dupe, bestDiff } of pairs) {
+    pairsFound++;
+    const deps = dependents.get(dupe.id);
+    if (deps) {
+      console.log(
+        `[skip] duplicate=${dupe.id} (bsd_event_id=${dupe.bsd_event_id}) has dependent rows in: ${deps.join(', ')} — needs manual review`
+      );
+      skippedDependents++;
+      continue;
+    }
+
+    if (!apply) {
+      console.log(
+        `[pair] primary=${best.id} (api_football_id=${best.api_football_id}, venue=${best.venue ?? 'null'}) ` +
+        `<-> duplicate=${dupe.id} (bsd_event_id=${dupe.bsd_event_id}), kickoff diff=${(bestDiff / 3600000).toFixed(1)}h — would merge`
+      );
+      continue;
+    }
+
+    // 1. Merge fields into primary
+    const update = { bsd_event_id: dupe.bsd_event_id };
+    if (best.round == null && dupe.round != null) update.round = dupe.round;
+    if (best.home_score == null && dupe.home_score != null) update.home_score = dupe.home_score;
+    if (best.away_score == null && dupe.away_score != null) update.away_score = dupe.away_score;
+    if (best.status === 'scheduled' && dupe.status && dupe.status !== 'scheduled') update.status = dupe.status;
+
+    const { error: updErr } = await supabase.from('matches').update(update).eq('id', best.id);
+    if (updErr) {
+      console.log(`  [error] failed to update primary: ${updErr.message}`);
+      continue;
+    }
+
+    // 2. Move bsd_match_data row (if any) to the primary match
+    const { error: bsdErr } = await supabase
+      .from('bsd_match_data')
+      .update({ match_id: best.id })
+      .eq('match_id', dupe.id);
+    if (bsdErr) {
+      console.log(`  [error] failed to move bsd_match_data: ${bsdErr.message}`);
+      continue;
+    }
+
+    // 3. Delete the duplicate
+    const { error: delErr } = await supabase.from('matches').delete().eq('id', dupe.id);
+    if (delErr) {
+      console.log(`  [error] failed to delete duplicate: ${delErr.message}`);
+      continue;
+    }
+
+    console.log(`[merged] primary=${best.id} <- duplicate=${dupe.id}`);
+    merged++;
   }
 
   console.log(`\nDone. ${pairsFound} duplicate pairs found, ${merged} merged, ${skippedDependents} skipped (dependent rows), ${skippedNoPair} groups with no clean api/bsd pair.`);
