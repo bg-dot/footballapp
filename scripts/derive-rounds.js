@@ -52,6 +52,11 @@ const REDERIVE_SEASON_IDS = new Set([
   '735e9901-e6fc-4584-99f0-6516fe6db677', // Championship 2022
 ]);
 
+// Cup-format competitions (group + knockout) can be anchored-filled
+// from existing official round labels, but must never be gap-fill
+// derived — round-robin week numbers make no sense for them.
+const CUP_COMPETITIONS = ['UEFA Champions League', 'UEFA Europa League', 'UEFA Conference League', 'FIFA World Cup'];
+
 async function fetchAll(table, select) {
   const rows = [];
   const pageSize = 1000;
@@ -165,6 +170,8 @@ async function main() {
       const updates = anchoredFill(effective);
       console.log(`[anchored] ${label} — filling ${updates.length} of ${rows.length} matches from existing rounds`);
       allUpdates.push(...updates);
+    } else if (CUP_COMPETITIONS.includes(comp?.name)) {
+      console.log(`[skip] ${label} — cup competition with no round anchors, left untouched`);
     } else {
       const { updates, maxRound } = gapFillDerive(effective);
       const playoffs = updates.filter((u) => u.round === 'Play-offs').length;
