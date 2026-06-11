@@ -118,6 +118,7 @@ export default function Navbar() {
             color: '#e8e0d8',
             letterSpacing: '0.01em',
             flexShrink: 0,
+            textShadow: scrolled ? 'none' : '0 1px 3px rgba(0,0,0,0.7)',
           }}>
             90<span style={{ color: '#c8782a' }}>X</span>
           </Link>
@@ -127,11 +128,12 @@ export default function Navbar() {
             {links.map(({ href, label }) => (
               <Link key={href} href={href} style={{
                 fontSize: '13px',
-                fontWeight: 400,
-                color: path === href ? '#e8e0d8' : '#6a6260',
+                fontWeight: 700,
+                color: path === href ? '#ffffff' : '#cbc4ba',
                 padding: '4px 10px',
                 borderRadius: '3px',
                 background: path === href ? '#2a2a2a' : 'transparent',
+                textShadow: scrolled ? 'none' : '0 1px 3px rgba(0,0,0,0.7)',
                 transition: 'color 0.1s',
               }}>
                 {label}
@@ -212,7 +214,10 @@ export default function Navbar() {
               </div>
             ) : (
               <>
-                <Link href="/login" style={{ fontSize: '13px', color: '#6a6260', padding: '5px 10px' }}>
+                <Link href="/login" style={{
+                  fontSize: '13px', fontWeight: 700, color: '#cbc4ba', padding: '5px 10px',
+                  textShadow: scrolled ? 'none' : '0 1px 3px rgba(0,0,0,0.7)',
+                }}>
                   Sign in
                 </Link>
                 <Link href="/signup" style={{

@@ -49,7 +49,7 @@ export default async function HeroSection() {
         fill
         priority
         className="object-cover"
-        style={{ objectPosition: 'center 20%' }}
+        style={{ objectPosition: 'center 8%' }}
         sizes="100vw"
       />
 
