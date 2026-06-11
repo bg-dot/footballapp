@@ -86,7 +86,8 @@ function normalizeTeamName(name) {
   return name
     .toLowerCase()
     .normalize('NFD').replace(/[̀-ͯ]/g, '') // strip accents
-    .replace(/\b(fc|sk|ac|cf|sc|spor kulübü|spor)\b/g, '')
+    .replace(/\b(fc|fk|sk|ac|cf|sc|jk|caykur|spor kulübü)\b/g, '')
+    .replace(/spor\b/g, '')
     .replace(/[^a-z0-9]/g, '');
 }
 
@@ -248,6 +249,12 @@ async function main() {
     console.log(`\n[match-rate] ${matched.length}/${ourTeams.length} of our Süper Lig teams matched by name in BSD`);
     if (unmatched.length) {
       console.log('  unmatched:', unmatched.map((t) => t.name).join(', '));
+      for (const team of unmatched) {
+        const searchName = team.name.split(' ')[0];
+        const result = await bsdFetch('/teams/', { name: searchName, limit: 10 });
+        const hits = Array.isArray(result) ? result : result.results ?? [];
+        console.log(`  [lookup] "${team.name}" -> /teams/?name=${searchName}: ${hits.map((h) => `${h.name} (id=${h.id})`).join(', ') || 'no hits'}`);
+      }
     }
   } else {
     console.log('\n[match-rate] skipped — could not load our Süper Lig teams from Supabase (see [db] messages above)');
