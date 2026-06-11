@@ -25,10 +25,105 @@ export type LineupsData = {
   updated_at: string | null
 }
 
-const POSITION_LABEL: Record<string, string> = {
-  G: 'Goalkeeper', D: 'Defence', M: 'Midfield', F: 'Attack',
+// Groups the XI into formation lines (GK + each formation segment), relying on
+// the BSD player order: goalkeeper first, then defence through attack.
+function formationLines(side: LineupSide): LineupPlayer[][] | null {
+  const segments = side.formation.split('-').map(n => parseInt(n, 10))
+  if (segments.some(Number.isNaN)) return null
+  const counts = [1, ...segments]
+  if (counts.reduce((s, n) => s + n, 0) !== side.players.length) return null
+
+  const lines: LineupPlayer[][] = []
+  let idx = 0
+  for (const count of counts) {
+    lines.push(side.players.slice(idx, idx + count))
+    idx += count
+  }
+  return lines
 }
-const POSITION_ORDER = ['G', 'D', 'M', 'F']
+
+function PlayerDot({ p, color, x, y }: { p: LineupPlayer; color: string; x: number; y: number }) {
+  return (
+    <div style={{
+      position: 'absolute',
+      left: `${x}%`,
+      top: `${y}%`,
+      transform: 'translate(-50%, -50%)',
+      display: 'flex',
+      flexDirection: 'column',
+      alignItems: 'center',
+      gap: '3px',
+      width: '90px',
+    }}>
+      <div style={{
+        width: '30px', height: '30px', borderRadius: '50%',
+        background: color, border: '2px solid rgba(255,255,255,0.85)',
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        fontSize: '12px', fontWeight: 700, color: '#fff',
+        boxShadow: '0 1px 4px rgba(0,0,0,0.4)',
+      }}>
+        {p.jersey_number ?? ''}
+      </div>
+      <div style={{
+        fontSize: '10px', fontWeight: 600, color: '#fff', textAlign: 'center',
+        lineHeight: 1.2, textShadow: '0 1px 3px rgba(0,0,0,0.8)',
+        maxWidth: '90px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+      }}>
+        {p.short_name || p.name}
+      </div>
+    </div>
+  )
+}
+
+function SideDots({ side, color, mirrored }: { side: LineupSide; color: string; mirrored: boolean }) {
+  const lines = formationLines(side)
+  if (!lines) return null
+
+  return (
+    <>
+      {lines.map((line, li) => {
+        // GK hugs the goal line; outfield lines spread toward the halfway line
+        const depth = lines.length > 1 ? (li / (lines.length - 1)) * 0.82 + 0.06 : 0.5
+        const x = mirrored ? 100 - depth * 50 : depth * 50
+        return line.map((p, pi) => {
+          const y = ((pi + 1) / (line.length + 1)) * 100
+          return <PlayerDot key={`${li}-${pi}`} p={p} color={color} x={x} y={mirrored ? y : 100 - y} />
+        })
+      })}
+    </>
+  )
+}
+
+function Pitch({ home, away }: { home: LineupSide; away: LineupSide }) {
+  const line = 'rgba(255,255,255,0.35)'
+  return (
+    <div style={{
+      position: 'relative',
+      width: '100%',
+      aspectRatio: '16 / 10',
+      background: 'linear-gradient(90deg, #3e7d3a 0%, #468743 25%, #3e7d3a 50%, #468743 75%, #3e7d3a 100%)',
+      borderRadius: '8px',
+      border: '1px solid #2a5228',
+      overflow: 'hidden',
+    }}>
+      {/* pitch markings */}
+      <div style={{ position: 'absolute', inset: '3%', border: `2px solid ${line}` }} />
+      <div style={{ position: 'absolute', left: '50%', top: '3%', bottom: '3%', width: '2px', background: line }} />
+      <div style={{
+        position: 'absolute', left: '50%', top: '50%', width: '16%', aspectRatio: '1',
+        border: `2px solid ${line}`, borderRadius: '50%', transform: 'translate(-50%, -50%)',
+      }} />
+      {/* penalty boxes */}
+      <div style={{ position: 'absolute', left: '3%', top: '26%', bottom: '26%', width: '13%', border: `2px solid ${line}`, borderLeft: 'none' }} />
+      <div style={{ position: 'absolute', right: '3%', top: '26%', bottom: '26%', width: '13%', border: `2px solid ${line}`, borderRight: 'none' }} />
+      <div style={{ position: 'absolute', left: '3%', top: '38%', bottom: '38%', width: '5%', border: `2px solid ${line}`, borderLeft: 'none' }} />
+      <div style={{ position: 'absolute', right: '3%', top: '38%', bottom: '38%', width: '5%', border: `2px solid ${line}`, borderRight: 'none' }} />
+
+      <SideDots side={home} color="#2563ad" mirrored={false} />
+      <SideDots side={away} color="#1f8a4c" mirrored={true} />
+    </div>
+  )
+}
 
 function PlayerRow({ p }: { p: LineupPlayer }) {
   return (
@@ -44,35 +139,30 @@ function PlayerRow({ p }: { p: LineupPlayer }) {
   )
 }
 
-function SideColumn({ side }: { side: LineupSide }) {
-  const byPosition: Record<string, LineupPlayer[]> = {}
-  for (const p of side.players) {
-    (byPosition[p.position] ??= []).push(p)
-  }
-
+function SideList({ side, showXI }: { side: LineupSide; showXI: boolean }) {
   return (
     <div>
-      <div style={{ marginBottom: '14px' }}>
+      <div style={{ marginBottom: '12px' }}>
         <div style={{ fontFamily: 'Georgia, serif', fontSize: '15px', fontWeight: 700, color: '#eee8dc' }}>
           {side.team_name}
         </div>
         <div style={{ fontSize: '12px', color: '#c8782a', marginTop: '2px' }}>{side.formation}</div>
       </div>
 
-      {POSITION_ORDER.filter(pos => byPosition[pos]?.length).map(pos => (
-        <div key={pos} style={{ marginBottom: '12px' }}>
+      {showXI && (
+        <div style={{ marginBottom: '14px' }}>
           <div style={{
             fontSize: '10px', color: '#525050', textTransform: 'uppercase',
             letterSpacing: '0.08em', marginBottom: '4px',
           }}>
-            {POSITION_LABEL[pos] ?? pos}
+            Starting XI
           </div>
-          {byPosition[pos].map((p, i) => <PlayerRow key={`${p.name}-${i}`} p={p} />)}
+          {side.players.map((p, i) => <PlayerRow key={`${p.name}-${i}`} p={p} />)}
         </div>
-      ))}
+      )}
 
       {side.substitutes.length > 0 && (
-        <div style={{ marginTop: '18px', paddingTop: '14px', borderTop: '1px solid #242424' }}>
+        <div>
           <div style={{
             fontSize: '10px', color: '#525050', textTransform: 'uppercase',
             letterSpacing: '0.08em', marginBottom: '4px',
@@ -95,6 +185,9 @@ export default function MatchLineups({ data }: { data: LineupsData }) {
     )
   }
 
+  const { home, away } = data.lineups
+  const pitchReady = formationLines(home) && formationLines(away)
+
   return (
     <div>
       {data.lineup_status === 'predicted' && (
@@ -107,9 +200,32 @@ export default function MatchLineups({ data }: { data: LineupsData }) {
           Predicted lineup
         </div>
       )}
+
+      {pitchReady && (
+        <>
+          {/* formation header above the pitch */}
+          <div style={{
+            display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+            marginBottom: '10px',
+          }}>
+            <div style={{ fontSize: '13px', color: '#ddd8cc', fontWeight: 600 }}>
+              <span style={{ display: 'inline-block', width: '10px', height: '10px', borderRadius: '50%', background: '#2563ad', marginRight: '7px' }} />
+              {home.team_name} · <span style={{ color: '#c8782a' }}>{home.formation}</span>
+            </div>
+            <div style={{ fontSize: '13px', color: '#ddd8cc', fontWeight: 600 }}>
+              <span style={{ color: '#c8782a' }}>{away.formation}</span> · {away.team_name}
+              <span style={{ display: 'inline-block', width: '10px', height: '10px', borderRadius: '50%', background: '#1f8a4c', marginLeft: '7px' }} />
+            </div>
+          </div>
+          <div style={{ marginBottom: '28px' }}>
+            <Pitch home={home} away={away} />
+          </div>
+        </>
+      )}
+
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '36px' }}>
-        <SideColumn side={data.lineups.home} />
-        <SideColumn side={data.lineups.away} />
+        <SideList side={home} showXI={!pitchReady} />
+        <SideList side={away} showXI={!pitchReady} />
       </div>
     </div>
   )
