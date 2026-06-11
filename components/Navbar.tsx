@@ -94,8 +94,10 @@ export default function Navbar() {
   return (
     <>
       <header style={{
-        background: scrolled || mobileOpen ? '#141414' : 'transparent',
-        borderBottom: scrolled || mobileOpen ? '1px solid #2e2e2e' : '1px solid transparent',
+        background: scrolled || mobileOpen ? '#141414' : 'rgba(18,18,18,0.38)',
+        backdropFilter: 'blur(8px)',
+        WebkitBackdropFilter: 'blur(8px)',
+        borderBottom: scrolled || mobileOpen ? '1px solid #2e2e2e' : '1px solid rgba(255,255,255,0.06)',
         position: 'fixed',
         top: 0,
         left: 0,
@@ -127,8 +129,10 @@ export default function Navbar() {
           <nav className="nav-desktop" style={{ gap: '4px' }}>
             {links.map(({ href, label }) => (
               <Link key={href} href={href} style={{
-                fontSize: '13px',
+                fontSize: '12px',
                 fontWeight: 700,
+                textTransform: 'uppercase',
+                letterSpacing: '0.06em',
                 color: path === href ? '#ffffff' : '#cbc4ba',
                 padding: '4px 10px',
                 borderRadius: '3px',
@@ -215,15 +219,16 @@ export default function Navbar() {
             ) : (
               <>
                 <Link href="/login" style={{
-                  fontSize: '13px', fontWeight: 700, color: '#cbc4ba', padding: '5px 10px',
+                  fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em',
+                  color: '#cbc4ba', padding: '5px 10px',
                   textShadow: scrolled ? 'none' : '0 1px 3px rgba(0,0,0,0.7)',
                 }}>
                   Sign in
                 </Link>
                 <Link href="/signup" style={{
-                  fontSize: '13px', fontWeight: 600,
+                  fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em',
                   background: '#c8782a', color: '#fff',
-                  padding: '5px 14px', borderRadius: '3px',
+                  padding: '6px 14px', borderRadius: '3px',
                 }}>
                   Create account
                 </Link>
