@@ -73,7 +73,7 @@ async function main() {
   let matchesUpdated = 0;
 
   for (const [seasonId, rows] of bySeason.entries()) {
-    const nullCount = rows.filter((m) => m.round == null).length;
+    const nullCount = rows.filter((m) => m.round == null || m.round === '').length;
     const allNull = nullCount === rows.length;
     const season = seasonById.get(seasonId);
     const comp = season ? compById.get(season.competition_id) : null;
