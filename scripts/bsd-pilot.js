@@ -37,18 +37,25 @@ const supabase = SUPABASE_URL && SUPABASE_KEY
 // and lock onto whichever returns 200 first.
 
 const AUTH_VARIANTS = [
+  { label: 'Authorization: Token <key> (DRF default)', headers: { Authorization: `Token ${BSD_KEY}` } },
   { label: 'Authorization: Bearer <key>', headers: { Authorization: `Bearer ${BSD_KEY}` } },
   { label: 'Authorization: Api-Key <key>', headers: { Authorization: `Api-Key ${BSD_KEY}` } },
   { label: 'X-API-Key: <key>', headers: { 'X-API-Key': BSD_KEY } },
   { label: 'X-Api-Key: <key> (lowercase variant)', headers: { 'x-api-key': BSD_KEY } },
-  { label: 'no auth header (key not required)', headers: {} },
+  { label: '?api_key=<key> query param', headers: {}, query: { api_key: BSD_KEY } },
+  { label: '?key=<key> query param', headers: {}, query: { key: BSD_KEY } },
+  { label: '?token=<key> query param', headers: {}, query: { token: BSD_KEY } },
+  { label: 'no auth (key not required)', headers: {} },
 ];
 
 let activeAuth = null;
 
 async function discoverAuth() {
   for (const variant of AUTH_VARIANTS) {
-    const res = await fetch(`${BSD_BASE}/bookmakers/`, { headers: variant.headers });
+    const url = new URL(`${BSD_BASE}/bookmakers/`);
+    Object.entries(variant.query ?? {}).forEach(([k, v]) => url.searchParams.set(k, v));
+
+    const res = await fetch(url, { headers: variant.headers });
     if (res.ok) {
       activeAuth = variant;
       console.log(`[auth] using "${variant.label}" (${res.status})`);
@@ -64,6 +71,7 @@ async function bsdFetch(path, params = {}) {
   Object.entries(params).forEach(([k, v]) => {
     if (v !== undefined && v !== null) url.searchParams.set(k, String(v));
   });
+  Object.entries(activeAuth.query ?? {}).forEach(([k, v]) => url.searchParams.set(k, v));
 
   const res = await fetch(url, { headers: activeAuth.headers });
   if (!res.ok) {
