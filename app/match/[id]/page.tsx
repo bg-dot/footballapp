@@ -2,6 +2,10 @@ import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/sup
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import MatchActions, { SidebarLogButton } from '@/components/MatchActions'
+import MatchTabs, { type MatchTab } from '@/components/MatchTabs'
+import MatchLineups, { type LineupsData } from '@/components/MatchLineups'
+import MatchTimeline, { type IncidentsData } from '@/components/MatchTimeline'
+import MatchStats, { parseStats } from '@/components/MatchStats'
 import { matchBlurb } from '@/lib/match-blurb'
 import { getHeroPhoto } from '@/lib/hero-photo'
 
@@ -86,6 +90,17 @@ async function getPrediction(matchId: string) {
     home_win_prob: number; draw_prob: number; away_win_prob: number; model_accuracy: number
     likely_home_score?: number | null; likely_away_score?: number | null; score_prob?: number | null
   } | null
+}
+
+async function getBsdMatchData(matchId: string) {
+  const supabase = createSupabaseAdminClient()
+  const { data } = await supabase
+    .from('bsd_match_data')
+    .select('lineups, incidents, stats')
+    .eq('match_id', matchId)
+    .maybeSingle()
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return data as { lineups: any; incidents: any; stats: any } | null
 }
 
 async function getWatchCount(matchId: string) {
@@ -207,7 +222,7 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
   const match = await getMatch(id)
   if (!match) notFound()
 
-  const [ratingData, comments, watchCount, likeCount, ratingDist, userInteraction, prediction] = await Promise.all([
+  const [ratingData, comments, watchCount, likeCount, ratingDist, userInteraction, prediction, bsdData] = await Promise.all([
     getRatingSummary(match.id),
     getComments(match.id),
     getWatchCount(match.id),
@@ -215,6 +230,7 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
     getRatingDistribution(match.id),
     getUserInteraction(match.id),
     getPrediction(match.id),
+    getBsdMatchData(match.id),
   ])
   const likedCommentIds = await getLikedCommentIds(match.id, userInteraction.session?.user.id ?? null)
 
@@ -230,6 +246,10 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
 
   const isLoggedIn = !!userInteraction.session
   const heroPhoto = getHeroPhoto(match)
+
+  const lineupsData = (bsdData?.lineups && !bsdData.lineups.error ? bsdData.lineups : null) as LineupsData | null
+  const incidentsData = (bsdData?.incidents && !bsdData.incidents.error ? bsdData.incidents : null) as IncidentsData | null
+  const statRows = parseStats(bsdData?.stats)
 
   return (
     <div>
@@ -395,8 +415,11 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
       <div className="container" style={{ padding: '36px 20px' }}>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 280px', gap: '48px' }}>
 
-          {/* Left — rating + comments */}
+          {/* Left — tabbed: community / stats / lineups / timeline */}
           <div>
+          {(() => {
+          const communityContent = (
+          <>
             {/* Community stats */}
             <div style={{ marginBottom: '32px' }}>
               <div className="section-header" style={{ marginBottom: '16px' }}>
@@ -528,6 +551,34 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
                 username: userInteraction.username,
               } : null}
             />
+          </>
+          )
+
+          const tabs: MatchTab[] = [
+            { key: 'community', label: 'Community', content: communityContent },
+          ]
+          if (statRows.length > 0) {
+            tabs.push({
+              key: 'stats',
+              label: 'Stats',
+              content: (
+                <MatchStats
+                  rows={statRows}
+                  homeName={match.home_team?.name ?? 'Home'}
+                  awayName={match.away_team?.name ?? 'Away'}
+                />
+              ),
+            })
+          }
+          if (lineupsData && lineupsData.lineup_status !== 'unavailable') {
+            tabs.push({ key: 'lineups', label: 'Lineups', content: <MatchLineups data={lineupsData} /> })
+          }
+          if (incidentsData?.incidents?.length) {
+            tabs.push({ key: 'timeline', label: 'Timeline', content: <MatchTimeline data={incidentsData} /> })
+          }
+
+          return tabs.length > 1 ? <MatchTabs tabs={tabs} /> : communityContent
+          })()}
           </div>
 
           {/* Sidebar */}
