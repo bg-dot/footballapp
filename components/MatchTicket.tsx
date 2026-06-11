@@ -24,13 +24,23 @@ function seeded(seedStr: string): () => number {
   }
 }
 
+// Remote images are routed through our same-origin proxy so the canvas can
+// read them back as a JPG without CORS taint. Local assets (/stadiums/...)
+// load directly.
+function proxied(src: string): string {
+  if (src.startsWith('http://') || src.startsWith('https://')) {
+    return `/api/img?url=${encodeURIComponent(src)}`
+  }
+  return src
+}
+
 function loadImage(src: string): Promise<HTMLImageElement | null> {
   return new Promise(resolve => {
     const img = new Image()
     img.crossOrigin = 'anonymous'
     img.onload = () => resolve(img)
     img.onerror = () => resolve(null)
-    img.src = src
+    img.src = proxied(src)
   })
 }
 
@@ -73,11 +83,6 @@ async function drawTicket(canvas: HTMLCanvasElement, t: TicketData) {
   canvas.height = H
   const ctx = canvas.getContext('2d')
   if (!ctx) return
-
-  const rand = seeded(t.matchId + t.username)
-  const sec = Math.floor(rand() * 40) + 1
-  const row = String.fromCharCode(65 + Math.floor(rand() * 26))
-  const seat = Math.floor(rand() * 120) + 1
 
   const [photo, homeLogo, awayLogo] = await Promise.all([
     loadImage(t.photoUrl),
@@ -122,6 +127,14 @@ async function drawTicket(canvas: HTMLCanvasElement, t: TicketData) {
   ctx.fillRect(stubX, M, stubW, TH)
   ctx.restore()
 
+  // accent: orange band down the left edge of the stub
+  ctx.fillStyle = '#c8782a'
+  ctx.fillRect(stubX, M, 6, TH)
+
+  // accent: thin gold rule separating photo from panel
+  ctx.fillStyle = '#c8a040'
+  ctx.fillRect(panelX, M, 3, TH)
+
   // perforation between panel and stub
   ctx.save()
   ctx.strokeStyle = '#8a8278'
@@ -140,6 +153,10 @@ async function drawTicket(canvas: HTMLCanvasElement, t: TicketData) {
   ctx.textAlign = 'center'
   ctx.textBaseline = 'alphabetic'
   ctx.fillText('90X  ·  MATCHDAY TICKET', cx, M + 44)
+
+  // accent: short underline under the header
+  ctx.fillStyle = '#c8a040'
+  ctx.fillRect(cx - 30, M + 54, 60, 3)
 
   // team names
   ctx.fillStyle = '#141414'
@@ -206,29 +223,25 @@ async function drawTicket(canvas: HTMLCanvasElement, t: TicketData) {
   const venueLine = [t.venue, t.competition].filter(Boolean).join('  ·  ').toUpperCase()
   if (venueLine) ctx.fillText(venueLine, cx, M + TH - 26)
 
-  // stub: barcode
-  const stubCx = stubX + stubW / 2
+  // stub: vertical barcode strip (decorative)
+  const stubCx = stubX + stubW / 2 + 3
   const barRand = seeded(t.matchId)
-  let by = M + 28
-  while (by < M + 140) {
+  let by = M + 30
+  while (by < M + TH - 80) {
     const bh = 3 + Math.floor(barRand() * 6)
     ctx.fillStyle = '#f5f2ea'
     ctx.fillRect(stubCx - 44, by, 88, bh)
     by += bh + 3 + Math.floor(barRand() * 5)
   }
 
-  // stub: rotated SEC / ROW / SEAT
-  ctx.save()
-  ctx.translate(stubCx, M + TH - 130)
-  ctx.rotate(-Math.PI / 2)
+  // stub: 90X wordmark at the bottom
   ctx.textAlign = 'center'
-  ctx.fillStyle = '#f5f2ea'
-  ctx.font = '700 22px Helvetica, Arial, sans-serif'
-  ctx.fillText(`SEC ${sec}   ROW ${row}   SEAT ${seat}`, 0, -10)
   ctx.fillStyle = '#c8782a'
-  ctx.font = '700 16px Georgia, serif'
-  ctx.fillText('90X', 0, 24)
-  ctx.restore()
+  ctx.font = '800 26px Georgia, serif'
+  ctx.fillText('90X', stubCx, M + TH - 36)
+  ctx.fillStyle = '#8a8278'
+  ctx.font = '600 10px Helvetica, Arial, sans-serif'
+  ctx.fillText('ADMIT ONE', stubCx, M + TH - 18)
 }
 
 export default function MatchTicket({ ticket }: { ticket: TicketData }) {

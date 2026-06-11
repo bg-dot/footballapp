@@ -137,10 +137,29 @@ export default function SettingsScreen() {
       setAvatarChangedAt(now)
       await refreshProfile()
       setSaved(true)
-    } catch (e: any) {
-      setError(e?.message ?? 'Avatar upload failed.')
+    } catch {
+      // never surface raw storage/db errors to the user
+      setError("We couldn't upload your photo right now. Please try again.")
     }
     setAvatarUploading(false)
+  }
+
+  // Removing your photo always works (it's not an upload), so a failed
+  // upload never leaves you stuck with a broken avatar
+  async function removeAvatar() {
+    if (!session) return
+    setError(null)
+    setSaved(false)
+    const { error: updateError } = await supabase
+      .from('users')
+      .update({ avatar_url: null })
+      .eq('id', session.user.id)
+    if (updateError) {
+      setError("We couldn't update your avatar. Please try again.")
+      return
+    }
+    await refreshProfile()
+    setSaved(true)
   }
 
   async function save() {
@@ -186,7 +205,7 @@ export default function SettingsScreen() {
       .from('users').update(update).eq('id', session.user.id)
     setLoading(false)
     if (updateError) {
-      setError(updateError.message)
+      setError("We couldn't save your changes. Please try again.")
       return
     }
     if (usernameChanged) setUsernameChangedAt(new Date().toISOString())
@@ -211,6 +230,11 @@ export default function SettingsScreen() {
               onPress={changeAvatar}
               loading={avatarUploading}
             />
+            {profile?.avatar_url ? (
+              <Pressable onPress={removeAvatar} hitSlop={6}>
+                <Text style={styles.removePhoto}>Remove photo</Text>
+              </Pressable>
+            ) : null}
             {avatarCooldownLeft > 0 && (
               <Text style={styles.hint}>
                 Photo can be changed again in {Math.ceil(avatarCooldownLeft / 3600000)}h.
@@ -300,4 +324,5 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   teamResultText: { color: colors.text, fontSize: 13 },
+  removePhoto: { color: colors.textSub, fontSize: 12 },
 })

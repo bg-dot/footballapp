@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import TeamPicker, { PickedTeam } from '@/components/TeamPicker'
+import { PRESET_AVATARS } from '@/lib/avatars'
 
 const inputStyle: React.CSSProperties = {
   width: '100%',
@@ -48,6 +49,8 @@ export default function SettingsPage() {
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null)
   const [avatarFile, setAvatarFile] = useState<File | null>(null)
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null)
+  const [presetAvatar, setPresetAvatar] = useState<string | null>(null)
+  const [removeAvatar, setRemoveAvatar] = useState(false)
   const [userId, setUserId] = useState<string | null>(null)
   const [usernameCooldown, setUsernameCooldown] = useState<string | null>(null)
   const [avatarCooldown, setAvatarCooldown] = useState<string | null>(null)
@@ -99,6 +102,24 @@ export default function SettingsPage() {
     if (!file) return
     setAvatarFile(file)
     setAvatarPreview(URL.createObjectURL(file))
+    setPresetAvatar(null)
+    setRemoveAvatar(false)
+    setSuccess(false)
+  }
+
+  function choosePreset(url: string) {
+    setPresetAvatar(url)
+    setAvatarFile(null)
+    setAvatarPreview(null)
+    setRemoveAvatar(false)
+    setSuccess(false)
+  }
+
+  function clearAvatar() {
+    setRemoveAvatar(true)
+    setPresetAvatar(null)
+    setAvatarFile(null)
+    setAvatarPreview(null)
     setSuccess(false)
   }
 
@@ -109,46 +130,66 @@ export default function SettingsPage() {
     setError(null)
     setSuccess(false)
 
-    let finalAvatarUrl: string | null | undefined = avatarFile ? null : undefined
+    // undefined = leave avatar unchanged; null = remove; string = preset/upload
+    let finalAvatarUrl: string | null | undefined = undefined
 
     if (avatarFile) {
       const fd = new FormData()
       fd.append('file', avatarFile)
-      const uploadRes = await fetch('/api/upload-avatar', { method: 'POST', body: fd })
-      const uploadJson = await uploadRes.json()
-      if (!uploadRes.ok) {
-        setError('Photo upload failed: ' + uploadJson.error)
+      let uploadJson: { url?: string; error?: string }
+      try {
+        const uploadRes = await fetch('/api/upload-avatar', { method: 'POST', body: fd })
+        uploadJson = await uploadRes.json()
+        if (!uploadRes.ok) {
+          setError(uploadJson.error ?? "We couldn't upload your photo. Please try again.")
+          setLoading(false)
+          return
+        }
+      } catch {
+        setError("We couldn't reach the server. Check your connection and try again.")
         setLoading(false)
         return
       }
       finalAvatarUrl = uploadJson.url
+    } else if (presetAvatar) {
+      finalAvatarUrl = presetAvatar
+    } else if (removeAvatar) {
+      finalAvatarUrl = null
     }
 
-    const body: Record<string, any> = { username, bio, favorite_team_id: favoriteTeam?.id ?? null }
+    const body: Record<string, string | null> = { username, bio, favorite_team_id: favoriteTeam?.id ?? null }
     if (finalAvatarUrl !== undefined) body.avatar_url = finalAvatarUrl
 
-    const res = await fetch('/api/update-profile', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    })
-    const json = await res.json()
-
-    if (!res.ok) {
-      setError(json.error)
+    let json: { ok?: boolean; error?: string }
+    try {
+      const res = await fetch('/api/update-profile', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+      json = await res.json()
+      if (!res.ok) {
+        setError(json.error ?? "We couldn't save your changes. Please try again.")
+        setLoading(false)
+        return
+      }
+    } catch {
+      setError("We couldn't reach the server. Check your connection and try again.")
       setLoading(false)
       return
     }
 
-    if (finalAvatarUrl) setAvatarUrl(finalAvatarUrl)
+    if (finalAvatarUrl !== undefined) setAvatarUrl(finalAvatarUrl)
     setAvatarFile(null)
     setAvatarPreview(null)
+    setPresetAvatar(null)
+    setRemoveAvatar(false)
     setSuccess(true)
     setLoading(false)
     router.refresh()
   }
 
-  const displayAvatar = avatarPreview || avatarUrl
+  const displayAvatar = avatarPreview || presetAvatar || (removeAvatar ? null : avatarUrl)
 
   if (initializing) {
     return (
@@ -238,6 +279,7 @@ export default function SettingsPage() {
                   justifyContent: 'center',
                 }}>
                   {displayAvatar ? (
+                    // eslint-disable-next-line @next/next/no-img-element
                     <img src={displayAvatar} alt="Avatar" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                   ) : (
                     <span style={{ fontSize: '28px', color: '#525050' }}>👤</span>
@@ -254,7 +296,7 @@ export default function SettingsPage() {
                     border: `1px solid ${avatarCooldown ? '#3a3a3a' : '#c8782a'}`,
                     borderRadius: '3px',
                   }}>
-                    {displayAvatar ? 'Change photo' : 'Upload photo'}
+                    Upload photo
                     <input
                       type="file"
                       accept="image/*"
@@ -263,11 +305,52 @@ export default function SettingsPage() {
                       style={{ display: 'none' }}
                     />
                   </label>
+                  {displayAvatar && (
+                    <button
+                      type="button"
+                      onClick={clearAvatar}
+                      style={{
+                        display: 'block', marginTop: '6px', fontSize: '12px',
+                        color: '#8a8278', background: 'none', border: 'none',
+                        cursor: 'pointer', padding: 0,
+                      }}
+                    >
+                      Remove photo
+                    </button>
+                  )}
                   {avatarFile && (
                     <div style={{ fontSize: '11px', color: '#8a8278', marginTop: '4px' }}>
                       {avatarFile.name}
                     </div>
                   )}
+                </div>
+              </div>
+
+              {/* Preset avatars — always available, no upload needed */}
+              <div style={{ marginTop: '14px' }}>
+                <div style={{ fontSize: '11px', color: '#8a8278', marginBottom: '8px' }}>
+                  Or pick a built-in avatar
+                </div>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  {PRESET_AVATARS.map(url => {
+                    const selected = presetAvatar === url || (!avatarPreview && !removeAvatar && avatarUrl === url)
+                    return (
+                      <button
+                        key={url}
+                        type="button"
+                        onClick={() => choosePreset(url)}
+                        style={{
+                          width: '40px', height: '40px', borderRadius: '50%',
+                          padding: 0, cursor: 'pointer', overflow: 'hidden',
+                          border: selected ? '2px solid #c8782a' : '2px solid transparent',
+                          background: 'none',
+                        }}
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={url} alt="" style={{ width: '100%', height: '100%' }} />
+                      </button>
+                    )
+                  })}
                 </div>
               </div>
             </div>
