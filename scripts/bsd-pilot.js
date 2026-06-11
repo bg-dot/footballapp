@@ -1,0 +1,244 @@
+// ============================================================
+// BSD (sports.bzzoiro.com) — Phase 0 Pilot
+//
+// Goal: decide go/no-go on BSD as a data source for Süper Lig.
+// Measures:
+//   1. Auth — which header format the API key works with
+//   2. Coverage — Süper Lig league/season(s) found, historical depth
+//   3. Match rate — BSD team names vs our Supabase teams for Süper Lig
+//   4. Stats quality — for a sample of finished matches, which
+//      sub-resources (stats/lineups/incidents/prediction/odds) are populated
+//
+// Usage:
+//   node scripts/bsd-pilot.js
+// ============================================================
+import dotenv from 'dotenv';
+dotenv.config({ path: '.env.local' });
+import { createClient } from '@supabase/supabase-js';
+
+const BSD_BASE = 'https://sports.bzzoiro.com/api/v2';
+const BSD_KEY = process.env.BIZZORIO_API_KEY;
+
+const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+if (!BSD_KEY) {
+  console.error('Missing BIZZORIO_API_KEY in .env.local');
+  process.exit(1);
+}
+
+const supabase = SUPABASE_URL && SUPABASE_KEY
+  ? createClient(SUPABASE_URL, SUPABASE_KEY)
+  : null;
+
+// ── Auth discovery ──────────────────────────────────────────
+// Docs mark every endpoint "Authorizations: None", but a key was
+// issued, so we probe a few common schemes against a cheap endpoint
+// and lock onto whichever returns 200 first.
+
+const AUTH_VARIANTS = [
+  { label: 'Authorization: Bearer <key>', headers: { Authorization: `Bearer ${BSD_KEY}` } },
+  { label: 'Authorization: Api-Key <key>', headers: { Authorization: `Api-Key ${BSD_KEY}` } },
+  { label: 'X-API-Key: <key>', headers: { 'X-API-Key': BSD_KEY } },
+  { label: 'X-Api-Key: <key> (lowercase variant)', headers: { 'x-api-key': BSD_KEY } },
+  { label: 'no auth header (key not required)', headers: {} },
+];
+
+let activeAuth = null;
+
+async function discoverAuth() {
+  for (const variant of AUTH_VARIANTS) {
+    const res = await fetch(`${BSD_BASE}/bookmakers/`, { headers: variant.headers });
+    if (res.ok) {
+      activeAuth = variant;
+      console.log(`[auth] using "${variant.label}" (${res.status})`);
+      return;
+    }
+    console.log(`[auth] "${variant.label}" -> ${res.status}`);
+  }
+  throw new Error('No working auth scheme found against /bookmakers/');
+}
+
+async function bsdFetch(path, params = {}) {
+  const url = new URL(`${BSD_BASE}${path}`);
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== undefined && v !== null) url.searchParams.set(k, String(v));
+  });
+
+  const res = await fetch(url, { headers: activeAuth.headers });
+  if (!res.ok) {
+    throw new Error(`${path} -> ${res.status} ${res.statusText}`);
+  }
+  return res.json();
+}
+
+// ── Helpers ──────────────────────────────────────────────────
+
+function normalizeTeamName(name) {
+  return name
+    .toLowerCase()
+    .normalize('NFD').replace(/[̀-ͯ]/g, '') // strip accents
+    .replace(/\b(fc|sk|ac|cf|sc|spor kulübü|spor)\b/g, '')
+    .replace(/[^a-z0-9]/g, '');
+}
+
+// ── Steps ────────────────────────────────────────────────────
+
+async function findSuperLig() {
+  for (const country of ['Turkey', 'Türkiye']) {
+    const leagues = await bsdFetch('/leagues/', { country, limit: 200 });
+    const list = Array.isArray(leagues) ? leagues : leagues.results ?? [];
+    const match = list.find((l) => /s.per\s*lig/i.test(l.name));
+    if (match) return match;
+    if (list.length) console.log(`[leagues] country="${country}" -> ${list.map((l) => l.name).join(', ')}`);
+  }
+  return null;
+}
+
+async function getSeasons(leagueId) {
+  const seasons = await bsdFetch(`/leagues/${leagueId}/seasons/`);
+  return Array.isArray(seasons) ? seasons : seasons.results ?? [];
+}
+
+async function getEvents(leagueId, seasonId) {
+  const events = await bsdFetch('/events/', { league_id: leagueId, season_id: seasonId, limit: 200 });
+  return Array.isArray(events) ? events : events.results ?? [];
+}
+
+async function getBsdTeams(leagueId) {
+  const teams = await bsdFetch('/teams/', { league_id: leagueId, limit: 200 });
+  return Array.isArray(teams) ? teams : teams.results ?? [];
+}
+
+async function getOurSuperLigTeams() {
+  if (!supabase) return null;
+
+  const { data: comp, error: compErr } = await supabase
+    .from('competitions')
+    .select('id, name')
+    .ilike('name', '%süper lig%')
+    .limit(1)
+    .maybeSingle();
+
+  if (compErr || !comp) {
+    console.log(`[db] couldn't find a "Süper Lig" competition row (${compErr?.message ?? 'no match'})`);
+    return null;
+  }
+
+  const { data: season } = await supabase
+    .from('seasons')
+    .select('id, year')
+    .eq('competition_id', comp.id)
+    .eq('current', true)
+    .maybeSingle();
+
+  if (!season) {
+    console.log('[db] no current season row for Süper Lig competition');
+    return null;
+  }
+
+  const { data: matches, error: matchErr } = await supabase
+    .from('matches')
+    .select('home_team_id, away_team_id')
+    .eq('season_id', season.id);
+
+  if (matchErr || !matches?.length) {
+    console.log(`[db] no matches found for Süper Lig season ${season.year} (${matchErr?.message ?? ''})`);
+    return null;
+  }
+
+  const teamIds = [...new Set(matches.flatMap((m) => [m.home_team_id, m.away_team_id]))];
+  const { data: teams } = await supabase.from('teams').select('id, name').in('id', teamIds);
+  return teams ?? [];
+}
+
+async function sampleStatsQuality(events) {
+  const finished = events.filter((e) => e.status === 'finished');
+  const sample = finished.slice(0, 5);
+
+  if (!sample.length) {
+    console.log('[stats] no finished matches in this season to sample');
+    return;
+  }
+
+  const subResources = ['stats', 'lineups', 'incidents', 'h2h', 'prediction'];
+  const tally = Object.fromEntries(subResources.map((r) => [r, 0]));
+
+  for (const event of sample) {
+    for (const resource of subResources) {
+      try {
+        const data = await bsdFetch(`/events/${event.id}/${resource}/`);
+        const populated = data && (Array.isArray(data) ? data.length > 0 : Object.keys(data).length > 0);
+        if (populated) tally[resource]++;
+      } catch (err) {
+        console.log(`[stats] event ${event.id} /${resource}/ -> error: ${err.message}`);
+      }
+    }
+  }
+
+  console.log(`\n[stats] sub-resource population on ${sample.length} sampled finished matches:`);
+  for (const resource of subResources) {
+    console.log(`  /${resource}/: ${tally[resource]}/${sample.length}`);
+  }
+}
+
+// ── Main ─────────────────────────────────────────────────────
+
+async function main() {
+  console.log('=== BSD Phase 0 Pilot — Süper Lig ===\n');
+
+  await discoverAuth();
+
+  const league = await findSuperLig();
+  if (!league) {
+    console.error('\nSüper Lig not found in /leagues/ for Turkey/Türkiye. Stopping here — go/no-go: NO.');
+    return;
+  }
+  console.log(`\n[league] found: id=${league.id} name="${league.name}" country=${league.country} active=${league.is_active}`);
+
+  const seasons = await getSeasons(league.id);
+  console.log(`\n[seasons] ${seasons.length} season(s) on file:`);
+  for (const s of seasons) {
+    console.log(`  id=${s.id} ${s.name ?? ''} (${s.start_date} -> ${s.end_date}) current=${s.is_current}`);
+  }
+
+  const currentSeason = seasons.find((s) => s.is_current) ?? seasons[0];
+  if (!currentSeason) {
+    console.error('\nNo seasons available for Süper Lig. Go/no-go: NO.');
+    return;
+  }
+
+  const events = await getEvents(league.id, currentSeason.id);
+  const statusCounts = events.reduce((acc, e) => {
+    acc[e.status] = (acc[e.status] ?? 0) + 1;
+    return acc;
+  }, {});
+  console.log(`\n[events] season ${currentSeason.id}: ${events.length} matches`);
+  console.log('  status breakdown:', statusCounts);
+
+  const bsdTeams = await getBsdTeams(league.id);
+  console.log(`\n[teams] BSD lists ${bsdTeams.length} teams for this league:`);
+  console.log('  ' + bsdTeams.map((t) => t.name).join(', '));
+
+  const ourTeams = await getOurSuperLigTeams();
+  if (ourTeams) {
+    const bsdNorm = new Set(bsdTeams.map((t) => normalizeTeamName(t.name)));
+    const matched = ourTeams.filter((t) => bsdNorm.has(normalizeTeamName(t.name)));
+    const unmatched = ourTeams.filter((t) => !bsdNorm.has(normalizeTeamName(t.name)));
+    console.log(`\n[match-rate] ${matched.length}/${ourTeams.length} of our Süper Lig teams matched by name in BSD`);
+    if (unmatched.length) {
+      console.log('  unmatched:', unmatched.map((t) => t.name).join(', '));
+    }
+  } else {
+    console.log('\n[match-rate] skipped — could not load our Süper Lig teams from Supabase (see [db] messages above)');
+  }
+
+  await sampleStatsQuality(events);
+
+  console.log('\n=== Pilot done. Review the numbers above against the Faz 0 go/no-go criteria. ===');
+}
+
+main().catch((err) => {
+  console.error('\nPilot failed:', err);
+  process.exit(1);
+});
