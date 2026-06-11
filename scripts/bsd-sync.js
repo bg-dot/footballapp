@@ -117,6 +117,16 @@ const LEAGUE_CANDIDATES = [
   { slug: 'europa-league',     countries: ['World', 'Europe', 'International'], pattern: /europa league/i },
   { slug: 'conference-league', countries: ['World', 'Europe', 'International'], pattern: /conference league/i },
   { slug: 'world-cup',         countries: ['World', 'International'], pattern: /world cup/i },
+  { slug: 'belgium-pro-league', countries: ['Belgium'],     pattern: /pro league/i },
+  { slug: 'saudi-pro-league',   countries: ['Saudi Arabia'], pattern: /pro league/i },
+  { slug: 'championship',       countries: ['England'],     pattern: /championship/i },
+  { slug: 'greece-super-league', countries: ['Greece'],     pattern: /super league/i },
+  { slug: 'j1-league',          countries: ['Japan'],       pattern: /j1\s*league/i },
+  { slug: 'brasileirao',        countries: ['Brazil'],      pattern: /serie a|brasileir/i },
+  { slug: 'norway-eliteserien', countries: ['Norway'],      pattern: /eliteserien/i },
+  { slug: 'finland-veikkausliiga', countries: ['Finland'],  pattern: /veikkausliiga/i },
+  { slug: 'sweden-allsvenskan', countries: ['Sweden'],      pattern: /allsvenskan/i },
+  { slug: 'switzerland-super-league', countries: ['Switzerland'], pattern: /super league/i },
 ];
 
 async function findLeagues() {
