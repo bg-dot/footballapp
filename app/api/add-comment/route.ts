@@ -1,20 +1,12 @@
 import { NextResponse } from 'next/server'
-import { createSupabaseServerClient } from '@/lib/supabase-server'
-import { rateLimit, tooManyRequests } from '@/lib/rate-limit'
+import { requireUser } from '@/lib/api-auth'
 
 const MAX_BODY_LENGTH = 2000
 
 export async function POST(request: Request) {
-  const supabase = await createSupabaseServerClient()
-  const { data: { session } } = await supabase.auth.getSession()
-
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
-
-  if (!rateLimit(`comment:${session.user.id}`, 5, 60_000)) {
-    return tooManyRequests('You are commenting too fast. Try again in a minute.')
-  }
+  const auth = await requireUser('comment', 5, 60_000)
+  if ('error' in auth) return auth.error
+  const { supabase, session } = auth
 
   const { match_id, body, parent_id } = await request.json()
 

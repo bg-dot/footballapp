@@ -1,4 +1,5 @@
 import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/supabase-server'
+import { timeAgo } from '@/lib/format'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import FollowButton from '@/components/FollowButton'
@@ -134,14 +135,6 @@ function formatDate(dateStr: string) {
   return new Date(dateStr).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
-function timeAgo(dateStr: string) {
-  const diff = Date.now() - new Date(dateStr).getTime()
-  const d = Math.floor(diff / 86400000)
-  const h = Math.floor(diff / 3600000)
-  if (d > 0) return `${d}d ago`
-  if (h > 0) return `${h}h ago`
-  return 'just now'
-}
 
 function fmt(n: number) {
   if (n >= 1000) return `${(n / 1000).toFixed(1)}K`

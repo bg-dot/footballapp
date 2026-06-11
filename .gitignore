@@ -44,3 +44,6 @@ next-env.d.ts
 __pycache__/
 *.pyc
 ai/model/
+
+# Raw source images (processed copies live in public/)
+imports/

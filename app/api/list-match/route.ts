@@ -1,14 +1,11 @@
 import { NextResponse } from 'next/server'
-import { createSupabaseServerClient } from '@/lib/supabase-server'
+import { requireUser } from '@/lib/api-auth'
 
 // Add a match to a list
 export async function POST(request: Request) {
-  const supabase = await createSupabaseServerClient()
-  const { data: { session } } = await supabase.auth.getSession()
-
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
+  const auth = await requireUser()
+  if ('error' in auth) return auth.error
+  const { supabase, session } = auth
 
   const { list_id, match_id, note } = await request.json()
 
@@ -40,12 +37,9 @@ export async function POST(request: Request) {
 
 // Remove a match from a list
 export async function DELETE(request: Request) {
-  const supabase = await createSupabaseServerClient()
-  const { data: { session } } = await supabase.auth.getSession()
-
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
+  const auth = await requireUser()
+  if ('error' in auth) return auth.error
+  const { supabase, session } = auth
 
   const { list_id, match_id } = await request.json()
 

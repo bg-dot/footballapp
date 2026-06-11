@@ -1,5 +1,6 @@
 'use client'
 import { useState } from 'react'
+import { timeAgo } from '@/lib/format'
 import Link from 'next/link'
 import MatchTicket, { TicketData } from './MatchTicket'
 
@@ -12,14 +13,6 @@ type Comment = {
   replies?: Comment[]
 }
 
-function timeAgo(dateStr: string) {
-  const diff = Date.now() - new Date(dateStr).getTime()
-  const d = Math.floor(diff / 86400000)
-  const h = Math.floor(diff / 3600000)
-  if (d > 0) return `${d}d ago`
-  if (h > 0) return `${h}h ago`
-  return 'just now'
-}
 
 // ─── SVG Icons ─────────────────────────────────────────────────────────────────
 function HeartIcon({ filled }: { filled: boolean }) {

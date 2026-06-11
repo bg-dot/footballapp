@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { createBrowserClient } from '@supabase/ssr'
+import { createSupabaseBrowserClient } from '@/lib/supabase-browser'
 
 const buttonStyle: React.CSSProperties = {
   display: 'inline-block',
@@ -17,10 +17,7 @@ const buttonStyle: React.CSSProperties = {
 // Signed-out visitors get the signup CTA; signed-in users go to their feed
 // instead of being bounced to the signup form.
 export default function HeroCta() {
-  const [supabase] = useState(() => createBrowserClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  ))
+  const [supabase] = useState(createSupabaseBrowserClient)
   const [signedIn, setSignedIn] = useState<boolean | null>(null)
 
   useEffect(() => {

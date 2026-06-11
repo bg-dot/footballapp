@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { createBrowserClient } from '@supabase/ssr'
+import { createSupabaseBrowserClient } from '@/lib/supabase-browser'
 
 type TeamMatch = {
   id: string
@@ -16,10 +16,7 @@ type TeamMatch = {
 // Client-side so the home page stays statically cached for everyone;
 // only signed-in users with a favorite team see this section.
 export default function YourTeamSection() {
-  const [supabase] = useState(() => createBrowserClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  ))
+  const [supabase] = useState(createSupabaseBrowserClient)
   const [team, setTeam] = useState<{ id: string; name: string; logo_url: string | null } | null>(null)
   const [next, setNext] = useState<TeamMatch | null>(null)
   const [recent, setRecent] = useState<TeamMatch[]>([])

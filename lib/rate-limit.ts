@@ -1,3 +1,5 @@
+import { NextResponse } from 'next/server'
+
 // Lightweight in-memory fixed-window rate limiter.
 //
 // Serverless caveat: each instance keeps its own counters, so the effective
@@ -41,5 +43,5 @@ export function clientIp(request: Request): string {
 }
 
 export function tooManyRequests(message = 'Too many requests, slow down.') {
-  return Response.json({ error: message }, { status: 429 })
+  return NextResponse.json({ error: message }, { status: 429 })
 }

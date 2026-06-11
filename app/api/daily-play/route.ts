@@ -1,20 +1,12 @@
 import { NextResponse } from 'next/server'
-import { createSupabaseServerClient } from '@/lib/supabase-server'
-import { rateLimit, tooManyRequests } from '@/lib/rate-limit'
+import { requireUser } from '@/lib/api-auth'
 import { getDailyMatch, todayUTC, dailyPoints, computeDailyStreak } from '@/lib/daily'
 
 // Submit today's daily-game guess. One play per UTC day (DB unique constraint).
 export async function POST(request: Request) {
-  const supabase = await createSupabaseServerClient()
-  const { data: { session } } = await supabase.auth.getSession()
-
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
-
-  if (!rateLimit(`daily:${session.user.id}`, 10, 60_000)) {
-    return tooManyRequests()
-  }
+  const auth = await requireUser('daily', 10, 60_000)
+  if ('error' in auth) return auth.error
+  const { supabase, session } = auth
 
   const { home_guess, away_guess } = await request.json()
   const valid = (n: unknown) => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 20
