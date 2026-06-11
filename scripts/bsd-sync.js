@@ -251,6 +251,40 @@ async function enrichSeason(year, limit) {
   console.log(`[enrich] done — ${count} match(es) enriched`);
 }
 
+// ── Verify enrichment ────────────────────────────────────────
+
+async function verifyEnrich(year, limit) {
+  const { data: season } = await supabase
+    .from('seasons')
+    .select('id')
+    .eq('competition_id', SUPER_LIG_COMPETITION_ID)
+    .eq('year', String(year))
+    .single();
+
+  const { data: matches } = await supabase
+    .from('matches')
+    .select('id, kickoff_at, status, home_team_id, away_team_id, bsd_match_data(*)')
+    .eq('season_id', season.id)
+    .not('bsd_event_id', 'is', null)
+    .order('kickoff_at', { ascending: true })
+    .limit(limit ?? 5);
+
+  for (const m of matches) {
+    const d = Array.isArray(m.bsd_match_data) ? m.bsd_match_data[0] : m.bsd_match_data;
+    if (!d) {
+      console.log(`${m.id} (${m.status}, ${m.kickoff_at}) -> no bsd_match_data row`);
+      continue;
+    }
+    const summary = ['lineups', 'incidents', 'h2h', 'prediction', 'stats'].map((field) => {
+      const v = d[field];
+      if (v?.error) return `${field}=ERROR(${v.error})`;
+      const populated = Array.isArray(v) ? v.length > 0 : v && Object.keys(v).length > 0;
+      return `${field}=${populated ? 'ok' : 'empty'}`;
+    });
+    console.log(`${m.id} (${m.status}, ${m.kickoff_at}) -> ${summary.join(', ')}`);
+  }
+}
+
 // ── Main ─────────────────────────────────────────────────────
 
 const mode = process.argv.find((a) => a.startsWith('--mode='))?.split('=')[1] ?? 'inspect';
@@ -265,7 +299,10 @@ if (mode === 'inspect') {
 } else if (mode === 'enrich') {
   if (!yearArg) throw new Error('--year=YYYY is required for --mode=enrich');
   await enrichSeason(parseInt(yearArg, 10), limitArg ? parseInt(limitArg, 10) : null);
+} else if (mode === 'verify-enrich') {
+  if (!yearArg) throw new Error('--year=YYYY is required for --mode=verify-enrich');
+  await verifyEnrich(parseInt(yearArg, 10), limitArg ? parseInt(limitArg, 10) : null);
 } else {
-  console.error(`Unknown mode: ${mode}. Use --mode=inspect|season|enrich --year=YYYY [--limit=N]`);
+  console.error(`Unknown mode: ${mode}. Use --mode=inspect|season|enrich|verify-enrich --year=YYYY [--limit=N]`);
   process.exit(1);
 }
