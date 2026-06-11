@@ -19,6 +19,7 @@ import { scheduleMatchReminder, cancelMatchReminder } from '../../lib/notificati
 import { useAuth } from '../../lib/auth'
 import Stars from '../../components/Stars'
 import Avatar from '../../components/Avatar'
+import MatchBsdData, { BsdMatchData } from '../../components/MatchBsdData'
 import { Screen, SectionTitle, Input, Button, Loading } from '../../components/UI'
 import { formatKickoff, statusLabel, timeAgo } from '../../lib/format'
 import { colors, radius, spacing } from '../../constants/theme'
@@ -36,6 +37,7 @@ export default function MatchScreen() {
   const [watchers, setWatchers] = useState(0)
   const [likes, setLikes] = useState(0)
   const [prediction, setPrediction] = useState<Prediction | null>(null)
+  const [bsdData, setBsdData] = useState<BsdMatchData | null>(null)
   const [comments, setComments] = useState<Comment[]>([])
   const [loading, setLoading] = useState(true)
 
@@ -94,12 +96,13 @@ export default function MatchScreen() {
 
   async function load() {
     if (!id) return
-    const [matchRes, ratingRes, watchRes, likesRes, predRes, commentsRes] = await Promise.all([
+    const [matchRes, ratingRes, watchRes, likesRes, predRes, bsdRes, commentsRes] = await Promise.all([
       supabase.from('matches').select(`${MATCH_CARD_SELECT}, venue`).eq('id', id).maybeSingle(),
       supabase.from('match_rating_summary').select('avg_rating, total_ratings').eq('match_id', id).maybeSingle(),
       supabase.from('match_watch_summary').select('total_watchers').eq('match_id', id).maybeSingle(),
       supabase.from('user_match_likes').select('id', { count: 'exact', head: true }).eq('match_id', id),
       supabase.from('match_predictions').select('*').eq('match_id', id).maybeSingle(),
+      supabase.from('bsd_match_data').select('lineups, incidents, stats').eq('match_id', id).maybeSingle(),
       supabase.from('comments')
         .select('id, body, created_at, likes_count, user:users(id, username, avatar_url)')
         .eq('match_id', id).is('parent_id', null)
@@ -111,6 +114,7 @@ export default function MatchScreen() {
     setWatchers(watchRes.data?.total_watchers ?? 0)
     setLikes(likesRes.count ?? 0)
     setPrediction((predRes.data as Prediction) ?? null)
+    setBsdData((bsdRes.data as BsdMatchData) ?? null)
 
     // Attach replies to their parent comments (oldest first, like a thread)
     let topComments = (commentsRes.data as unknown as Comment[]) ?? []
@@ -551,6 +555,17 @@ export default function MatchScreen() {
               {sharing ? 'Preparing card...' : '↗ Share this match'}
             </Text>
           </Pressable>
+
+          {/* Stats / Lineups / Timeline from BSD enrichment */}
+          {bsdData && (
+            <View style={{ marginTop: spacing.lg }}>
+              <MatchBsdData
+                data={bsdData}
+                homeName={match.home_team?.name ?? 'Home'}
+                awayName={match.away_team?.name ?? 'Away'}
+              />
+            </View>
+          )}
 
           {/* Prediction */}
           {prediction && (
