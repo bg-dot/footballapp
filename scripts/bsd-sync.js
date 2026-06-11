@@ -32,6 +32,18 @@ async function inspect() {
       .eq('season_id', s.id);
     console.log(`  id=${s.id} year=${s.year} current=${s.current} matches=${count}`);
   }
+
+  const { data: sampleMatch } = await supabase
+    .from('matches')
+    .select('*')
+    .eq('season_id', seasons[0].id)
+    .limit(1)
+    .maybeSingle();
+  console.log('\n[matches] sample row columns:', sampleMatch ? Object.keys(sampleMatch) : 'none found');
+  console.log('[matches] sample row:', sampleMatch);
+
+  const { data: sampleTeam } = await supabase.from('teams').select('*').limit(1).maybeSingle();
+  console.log('\n[teams] sample row columns:', sampleTeam ? Object.keys(sampleTeam) : 'none found');
 }
 
 const mode = process.argv.find((a) => a.startsWith('--mode='))?.split('=')[1] ?? 'inspect';
