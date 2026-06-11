@@ -1,6 +1,6 @@
-import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/supabase-server'
+import { createSupabaseAdminClient } from '@/lib/supabase-server'
 import { NextRequest, NextResponse } from 'next/server'
-import { rateLimit, tooManyRequests } from '@/lib/rate-limit'
+import { requireUser } from '@/lib/api-auth'
 
 const MAX_SIZE = 2 * 1024 * 1024 // 2MB
 
@@ -13,13 +13,9 @@ const ALLOWED_TYPES: Record<string, string> = {
 }
 
 export async function POST(req: NextRequest) {
-  const serverClient = await createSupabaseServerClient()
-  const { data: { session } } = await serverClient.auth.getSession()
-  if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  if (!rateLimit(`avatar:${session.user.id}`, 5, 15 * 60_000)) {
-    return tooManyRequests('Too many upload attempts. Try again later.')
-  }
+  const auth = await requireUser('avatar', 5, 15 * 60_000)
+  if ('error' in auth) return auth.error
+  const { supabase, session } = auth
 
   const formData = await req.formData()
   const file = formData.get('file') as File | null

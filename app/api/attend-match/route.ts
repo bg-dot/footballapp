@@ -1,20 +1,12 @@
 import { NextResponse } from 'next/server'
-import { createSupabaseServerClient } from '@/lib/supabase-server'
-import { rateLimit, tooManyRequests } from '@/lib/rate-limit'
+import { requireUser } from '@/lib/api-auth'
 
 // Toggles "I watched this at the stadium". Attending implies the match is
 // logged, so a missing log row is created with attended = true.
 export async function POST(request: Request) {
-  const supabase = await createSupabaseServerClient()
-  const { data: { session } } = await supabase.auth.getSession()
-
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
-
-  if (!rateLimit(`toggle:${session.user.id}`, 60, 60_000)) {
-    return tooManyRequests()
-  }
+  const auth = await requireUser('toggle')
+  if ('error' in auth) return auth.error
+  const { supabase, session } = auth
 
   const { match_id } = await request.json()
   if (!match_id) {

@@ -1,19 +1,11 @@
 import { NextResponse } from 'next/server'
-import { createSupabaseServerClient } from '@/lib/supabase-server'
-import { rateLimit, tooManyRequests } from '@/lib/rate-limit'
+import { requireUser } from '@/lib/api-auth'
 
 // Saves a score prediction. A DB trigger rejects picks once the match kicks off.
 export async function POST(request: Request) {
-  const supabase = await createSupabaseServerClient()
-  const { data: { session } } = await supabase.auth.getSession()
-
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
-
-  if (!rateLimit(`predict:${session.user.id}`, 60, 60_000)) {
-    return tooManyRequests()
-  }
+  const auth = await requireUser('predict')
+  if ('error' in auth) return auth.error
+  const { supabase, session } = auth
 
   const { match_id, home_score, away_score } = await request.json()
 

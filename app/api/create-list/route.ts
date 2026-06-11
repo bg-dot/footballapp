@@ -1,18 +1,10 @@
 import { NextResponse } from 'next/server'
-import { createSupabaseServerClient } from '@/lib/supabase-server'
-import { rateLimit, tooManyRequests } from '@/lib/rate-limit'
+import { requireUser } from '@/lib/api-auth'
 
 export async function POST(request: Request) {
-  const supabase = await createSupabaseServerClient()
-  const { data: { session } } = await supabase.auth.getSession()
-
-  if (!session) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
-
-  if (!rateLimit(`create-list:${session.user.id}`, 10, 10 * 60_000)) {
-    return tooManyRequests()
-  }
+  const auth = await requireUser('create-list', 10, 10 * 60_000)
+  if ('error' in auth) return auth.error
+  const { supabase, session } = auth
 
   const { name, description, is_public } = await request.json()
 

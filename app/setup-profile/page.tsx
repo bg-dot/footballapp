@@ -1,5 +1,5 @@
 'use client'
-import { createBrowserClient } from '@supabase/ssr'
+import { createSupabaseBrowserClient } from '@/lib/supabase-browser'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import TeamPicker, { PickedTeam } from '@/components/TeamPicker'
@@ -28,10 +28,7 @@ const labelStyle: React.CSSProperties = {
 
 export default function SetupProfilePage() {
   const router = useRouter()
-  const [supabase] = useState(() => createBrowserClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  ))
+  const [supabase] = useState(createSupabaseBrowserClient)
   const [username, setUsername] = useState('')
   const [bio, setBio] = useState('')
   const [favoriteTeam, setFavoriteTeam] = useState<PickedTeam | null>(null)

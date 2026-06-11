@@ -9,7 +9,3 @@ export const PRESET_AVATARS = [
   '/avatars/crimson.svg',
   '/avatars/slate.svg',
 ] as const
-
-export function isPresetAvatar(url: string | null | undefined): boolean {
-  return !!url && url.startsWith('/avatars/')
-}

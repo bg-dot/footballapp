@@ -1,7 +1,8 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
+import { timeAgo } from '@/lib/format'
 import Link from 'next/link'
-import { createBrowserClient } from '@supabase/ssr'
+import { createSupabaseBrowserClient } from '@/lib/supabase-browser'
 
 type Notification = {
   id: string
@@ -12,16 +13,6 @@ type Notification = {
   actor: { username: string; avatar_url: string | null } | null
 }
 
-function timeAgo(dateStr: string) {
-  const diff = Date.now() - new Date(dateStr).getTime()
-  const d = Math.floor(diff / 86400000)
-  const h = Math.floor(diff / 3600000)
-  const m = Math.floor(diff / 60000)
-  if (d > 0) return `${d}d`
-  if (h > 0) return `${h}h`
-  if (m > 0) return `${m}m`
-  return 'now'
-}
 
 function label(n: Notification): string {
   switch (n.type) {
@@ -32,10 +23,7 @@ function label(n: Notification): string {
 }
 
 export default function NotificationsBell({ userId }: { userId: string }) {
-  const [supabase] = useState(() => createBrowserClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  ))
+  const [supabase] = useState(createSupabaseBrowserClient)
   const [items, setItems] = useState<Notification[]>([])
   const [unread, setUnread] = useState(0)
   const [open, setOpen] = useState(false)

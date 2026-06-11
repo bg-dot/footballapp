@@ -1,4 +1,5 @@
 import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/supabase-server'
+import { timeAgo } from '@/lib/format'
 import Link from 'next/link'
 
 export const dynamic = 'force-dynamic'
@@ -117,16 +118,6 @@ async function getDiscoverFeed(excludeIds: string[]): Promise<FeedItem[]> {
     }))
 }
 
-function timeAgo(dateStr: string) {
-  const diff = Date.now() - new Date(dateStr).getTime()
-  const d = Math.floor(diff / 86400000)
-  const h = Math.floor(diff / 3600000)
-  const m = Math.floor(diff / 60000)
-  if (d > 0) return `${d}d ago`
-  if (h > 0) return `${h}h ago`
-  if (m > 0) return `${m}m ago`
-  return 'just now'
-}
 
 function matchLabel(match: FeedItem['match']): string {
   if (!match) return 'a match'

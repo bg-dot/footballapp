@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
-import { createBrowserClient } from '@supabase/ssr'
+import { createSupabaseBrowserClient } from '@/lib/supabase-browser'
 
 export type PickedTeam = { id: string; name: string; logo_url: string | null }
 
@@ -12,10 +12,7 @@ export default function TeamPicker({
   value: PickedTeam | null
   onChange: (team: PickedTeam | null) => void
 }) {
-  const [supabase] = useState(() => createBrowserClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  ))
+  const [supabase] = useState(createSupabaseBrowserClient)
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<PickedTeam[]>([])
   const [open, setOpen] = useState(false)
