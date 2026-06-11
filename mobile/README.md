@@ -65,7 +65,7 @@ as EAS build secrets/env vars, since `.env` is not committed.
 
 - Run `scripts/migrate-hardening.sql`, `scripts/migrate-social.sql`,
   `scripts/migrate-engagement.sql`, `scripts/migrate-90x.sql` and
-  `scripts/migrate-daily-notifications.sql` (repo root)
+  `scripts/migrate-daily-notifications.sql` and `scripts/migrate-attended-with.sql` (repo root)
   once each, in that order, in the Supabase SQL editor — they add the RLS
   floor, length limits, indexes, comment likes, avatar storage policies,
   the prediction game tables, favorite teams, list likes and the

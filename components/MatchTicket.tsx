@@ -12,6 +12,8 @@ export type TicketData = {
   competition: string | null
   photoUrl: string
   username: string
+  withName?: string | null
+  withIsUser?: boolean
 }
 
 // Deterministic pseudo seat numbers so a user's ticket never changes
@@ -158,18 +160,28 @@ async function drawTicket(canvas: HTMLCanvasElement, t: TicketData) {
   ctx.fillStyle = '#c8a040'
   ctx.fillRect(cx - 30, M + 54, 60, 3)
 
-  // team names
+  // team names: shrink the font until the full name fits, truncate only as a
+  // last resort at the minimum size
   ctx.fillStyle = '#141414'
-  ctx.font = '700 30px Georgia, serif'
   const nameY = M + 96
   const colHalf = panelW / 2 - 60
-  const shorten = (name: string, max: number) => {
-    let n = name.toUpperCase()
-    while (ctx.measureText(n).width > max && n.length > 3) n = n.slice(0, -1)
-    return n === name.toUpperCase() ? n : n + '…'
+  const drawTeamName = (name: string, x: number) => {
+    const text = name.toUpperCase()
+    let size = 30
+    ctx.font = `700 ${size}px Georgia, serif`
+    while (ctx.measureText(text).width > colHalf && size > 16) {
+      size -= 1
+      ctx.font = `700 ${size}px Georgia, serif`
+    }
+    let out = text
+    while (ctx.measureText(out).width > colHalf && out.length > 3) {
+      out = out.slice(0, -1)
+    }
+    if (out !== text) out += '…'
+    ctx.fillText(out, x, nameY)
   }
-  ctx.fillText(shorten(t.home, colHalf), panelX + panelW * 0.27, nameY)
-  ctx.fillText(shorten(t.away, colHalf), panelX + panelW * 0.73, nameY)
+  drawTeamName(t.home, panelX + panelW * 0.27)
+  drawTeamName(t.away, panelX + panelW * 0.73)
 
   ctx.fillStyle = '#8a8278'
   ctx.font = '700 16px Helvetica, Arial, sans-serif'
@@ -183,14 +195,22 @@ async function drawTicket(canvas: HTMLCanvasElement, t: TicketData) {
   if (awayLogo) ctx.drawImage(awayLogo, panelX + panelW * 0.73 - logoSize / 2, logoY, logoSize, logoSize)
   else drawCrestPlaceholder(ctx, panelX + panelW * 0.73, logoY + logoSize / 2, logoSize, t.away[0] ?? '?')
 
-  // ticket holder
+  // ticket holder (plus optional companion: "@you & @friend" or "@you & Dad")
   const holderY = logoY + logoSize + 44
   ctx.fillStyle = '#8a8278'
   ctx.font = '600 14px Helvetica, Arial, sans-serif'
-  ctx.fillText('TICKET HOLDER', cx, holderY)
+  ctx.fillText(t.withName ? 'TICKET HOLDERS' : 'TICKET HOLDER', cx, holderY)
   ctx.fillStyle = '#141414'
-  ctx.font = '700 24px Georgia, serif'
-  ctx.fillText('@' + t.username, cx, holderY + 32)
+  const holderText = t.withName
+    ? `@${t.username}  &  ${t.withIsUser ? '@' : ''}${t.withName}`
+    : '@' + t.username
+  let holderSize = 24
+  ctx.font = `700 ${holderSize}px Georgia, serif`
+  while (ctx.measureText(holderText).width > panelW - 60 && holderSize > 15) {
+    holderSize -= 1
+    ctx.font = `700 ${holderSize}px Georgia, serif`
+  }
+  ctx.fillText(holderText, cx, holderY + 32)
 
   // date / day / time boxes
   const kickoff = new Date(t.kickoffAt)
