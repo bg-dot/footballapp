@@ -25,6 +25,92 @@ export type LineupsData = {
   updated_at: string | null
 }
 
+// Per-player markers derived from the incidents feed (matched by player name,
+// since lineup player ids are often null).
+export type PlayerEvents = {
+  goals: number
+  ownGoals: number
+  yellow: boolean
+  red: boolean
+  subbedOutMinute: number | null
+  subbedInMinute: number | null
+}
+
+type Incident = {
+  type: string
+  minute: number
+  player?: string
+  is_home?: boolean
+  card_type?: string
+  goal_type?: string
+  player_in?: string
+  player_out?: string
+}
+
+export function buildPlayerEvents(incidents: Incident[] | undefined, isHome: boolean): Map<string, PlayerEvents> {
+  const map = new Map<string, PlayerEvents>()
+  const get = (name: string) => {
+    let e = map.get(name)
+    if (!e) {
+      e = { goals: 0, ownGoals: 0, yellow: false, red: false, subbedOutMinute: null, subbedInMinute: null }
+      map.set(name, e)
+    }
+    return e
+  }
+
+  for (const inc of incidents ?? []) {
+    if (inc.minute < 0) continue
+    if (inc.type === 'goal' && inc.player) {
+      // Own goals count for the opposite side's scoreboard but belong to this player
+      const ownGoal = inc.goal_type === 'own'
+      const belongsToSide = ownGoal ? inc.is_home !== isHome : inc.is_home === isHome
+      if (belongsToSide) {
+        const e = get(inc.player)
+        if (ownGoal) e.ownGoals++
+        else e.goals++
+      }
+    } else if (inc.type === 'card' && inc.player && inc.is_home === isHome) {
+      const e = get(inc.player)
+      if (inc.card_type === 'red') e.red = true
+      else e.yellow = true
+    } else if (inc.type === 'substitution' && inc.is_home === isHome) {
+      if (inc.player_out) get(inc.player_out).subbedOutMinute = inc.minute
+      if (inc.player_in) get(inc.player_in).subbedInMinute = inc.minute
+    }
+  }
+  return map
+}
+
+function eventsFor(p: LineupPlayer, events: Map<string, PlayerEvents> | null): PlayerEvents | null {
+  if (!events) return null
+  return events.get(p.name) ?? events.get(p.short_name) ?? null
+}
+
+function EventBadges({ e }: { e: PlayerEvents | null }) {
+  if (!e) return null
+  return (
+    <span style={{ display: 'inline-flex', gap: '2px', alignItems: 'center' }}>
+      {Array.from({ length: e.goals }).map((_, i) => (
+        <span key={`g${i}`} style={{ fontSize: '11px' }}>⚽</span>
+      ))}
+      {Array.from({ length: e.ownGoals }).map((_, i) => (
+        <span key={`og${i}`} title="Own goal" style={{ fontSize: '11px', filter: 'hue-rotate(140deg)' }}>⚽</span>
+      ))}
+      {e.red ? (
+        <span style={{ display: 'inline-block', width: '8px', height: '11px', borderRadius: '1.5px', background: '#d23c32' }} />
+      ) : e.yellow ? (
+        <span style={{ display: 'inline-block', width: '8px', height: '11px', borderRadius: '1.5px', background: '#e0b73c' }} />
+      ) : null}
+      {e.subbedOutMinute != null && (
+        <span style={{ fontSize: '10px', color: '#e86a5c', fontWeight: 700 }}>▼</span>
+      )}
+      {e.subbedInMinute != null && (
+        <span style={{ fontSize: '10px', color: '#7fc56f', fontWeight: 700 }}>▲</span>
+      )}
+    </span>
+  )
+}
+
 // Groups the XI into formation lines (GK + each formation segment), relying on
 // the BSD player order: goalkeeper first, then defence through attack.
 function formationLines(side: LineupSide): LineupPlayer[][] | null {
@@ -42,7 +128,11 @@ function formationLines(side: LineupSide): LineupPlayer[][] | null {
   return lines
 }
 
-function PlayerDot({ p, color, x, y }: { p: LineupPlayer; color: string; x: number; y: number }) {
+function PlayerDot({ p, color, x, y, events }: {
+  p: LineupPlayer; color: string; x: number; y: number
+  events: Map<string, PlayerEvents> | null
+}) {
+  const e = eventsFor(p, events)
   return (
     <div style={{
       position: 'absolute',
@@ -71,11 +161,15 @@ function PlayerDot({ p, color, x, y }: { p: LineupPlayer; color: string; x: numb
       }}>
         {p.short_name || p.name}
       </div>
+      {e && <EventBadges e={e} />}
     </div>
   )
 }
 
-function SideDots({ side, color, mirrored }: { side: LineupSide; color: string; mirrored: boolean }) {
+function SideDots({ side, color, mirrored, events }: {
+  side: LineupSide; color: string; mirrored: boolean
+  events: Map<string, PlayerEvents> | null
+}) {
   const lines = formationLines(side)
   if (!lines) return null
 
@@ -87,14 +181,18 @@ function SideDots({ side, color, mirrored }: { side: LineupSide; color: string; 
         const x = mirrored ? 100 - depth * 50 : depth * 50
         return line.map((p, pi) => {
           const y = ((pi + 1) / (line.length + 1)) * 100
-          return <PlayerDot key={`${li}-${pi}`} p={p} color={color} x={x} y={mirrored ? y : 100 - y} />
+          return <PlayerDot key={`${li}-${pi}`} p={p} color={color} x={x} y={mirrored ? y : 100 - y} events={events} />
         })
       })}
     </>
   )
 }
 
-function Pitch({ home, away }: { home: LineupSide; away: LineupSide }) {
+function Pitch({ home, away, homeEvents, awayEvents }: {
+  home: LineupSide; away: LineupSide
+  homeEvents: Map<string, PlayerEvents> | null
+  awayEvents: Map<string, PlayerEvents> | null
+}) {
   const line = 'rgba(255,255,255,0.35)'
   return (
     <div style={{
@@ -119,13 +217,14 @@ function Pitch({ home, away }: { home: LineupSide; away: LineupSide }) {
       <div style={{ position: 'absolute', left: '3%', top: '38%', bottom: '38%', width: '5%', border: `2px solid ${line}`, borderLeft: 'none' }} />
       <div style={{ position: 'absolute', right: '3%', top: '38%', bottom: '38%', width: '5%', border: `2px solid ${line}`, borderRight: 'none' }} />
 
-      <SideDots side={home} color="#2563ad" mirrored={false} />
-      <SideDots side={away} color="#1f8a4c" mirrored={true} />
+      <SideDots side={home} color="#2563ad" mirrored={false} events={homeEvents} />
+      <SideDots side={away} color="#1f8a4c" mirrored={true} events={awayEvents} />
     </div>
   )
 }
 
-function PlayerRow({ p }: { p: LineupPlayer }) {
+function PlayerRow({ p, events }: { p: LineupPlayer; events: Map<string, PlayerEvents> | null }) {
+  const e = eventsFor(p, events)
   return (
     <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px', padding: '4px 0' }}>
       <span style={{
@@ -135,11 +234,18 @@ function PlayerRow({ p }: { p: LineupPlayer }) {
         {p.jersey_number ?? '–'}
       </span>
       <span style={{ fontSize: '13px', color: '#ddd8cc' }}>{p.name}</span>
+      {e && <EventBadges e={e} />}
+      {e?.subbedInMinute != null && (
+        <span style={{ fontSize: '11px', color: '#6a6460' }}>{e.subbedInMinute}&apos;</span>
+      )}
     </div>
   )
 }
 
-function SideList({ side, showXI }: { side: LineupSide; showXI: boolean }) {
+function SideList({ side, showXI, events }: {
+  side: LineupSide; showXI: boolean
+  events: Map<string, PlayerEvents> | null
+}) {
   return (
     <div>
       <div style={{ marginBottom: '12px' }}>
@@ -157,7 +263,7 @@ function SideList({ side, showXI }: { side: LineupSide; showXI: boolean }) {
           }}>
             Starting XI
           </div>
-          {side.players.map((p, i) => <PlayerRow key={`${p.name}-${i}`} p={p} />)}
+          {side.players.map((p, i) => <PlayerRow key={`${p.name}-${i}`} p={p} events={events} />)}
         </div>
       )}
 
@@ -169,14 +275,14 @@ function SideList({ side, showXI }: { side: LineupSide; showXI: boolean }) {
           }}>
             Substitutes
           </div>
-          {side.substitutes.map((p, i) => <PlayerRow key={`${p.name}-${i}`} p={p} />)}
+          {side.substitutes.map((p, i) => <PlayerRow key={`${p.name}-${i}`} p={p} events={events} />)}
         </div>
       )}
     </div>
   )
 }
 
-export default function MatchLineups({ data }: { data: LineupsData }) {
+export default function MatchLineups({ data, incidents }: { data: LineupsData; incidents?: Incident[] }) {
   if (data.lineup_status === 'unavailable' || !data.lineups?.home || !data.lineups?.away) {
     return (
       <div style={{ fontSize: '13px', color: '#525050', fontStyle: 'italic' }}>
@@ -187,6 +293,8 @@ export default function MatchLineups({ data }: { data: LineupsData }) {
 
   const { home, away } = data.lineups
   const pitchReady = formationLines(home) && formationLines(away)
+  const homeEvents = incidents?.length ? buildPlayerEvents(incidents, true) : null
+  const awayEvents = incidents?.length ? buildPlayerEvents(incidents, false) : null
 
   return (
     <div>
@@ -218,14 +326,14 @@ export default function MatchLineups({ data }: { data: LineupsData }) {
             </div>
           </div>
           <div style={{ marginBottom: '28px' }}>
-            <Pitch home={home} away={away} />
+            <Pitch home={home} away={away} homeEvents={homeEvents} awayEvents={awayEvents} />
           </div>
         </>
       )}
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '36px' }}>
-        <SideList side={home} showXI={!pitchReady} />
-        <SideList side={away} showXI={!pitchReady} />
+        <SideList side={home} showXI={!pitchReady} events={homeEvents} />
+        <SideList side={away} showXI={!pitchReady} events={awayEvents} />
       </div>
     </div>
   )

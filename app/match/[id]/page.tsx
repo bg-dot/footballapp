@@ -571,7 +571,11 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
             })
           }
           if (lineupsData && lineupsData.lineup_status !== 'unavailable') {
-            tabs.push({ key: 'lineups', label: 'Lineups', content: <MatchLineups data={lineupsData} /> })
+            tabs.push({
+              key: 'lineups',
+              label: 'Lineups',
+              content: <MatchLineups data={lineupsData} incidents={incidentsData?.incidents} />,
+            })
           }
           if (incidentsData?.incidents?.length) {
             tabs.push({ key: 'timeline', label: 'Timeline', content: <MatchTimeline data={incidentsData} /> })
