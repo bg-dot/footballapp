@@ -169,6 +169,14 @@ async function syncSeason(year) {
       ourTeamsByBsdId
     );
 
+    if (homeTeamId === awayTeamId) {
+      console.log(
+        `  [skip] event ${event.id} (${event.event_date}): home "${event.home_team}" (bsd_id=${event.home_team_id}) ` +
+        `and away "${event.away_team}" (bsd_id=${event.away_team_id}) resolved to the same team ${homeTeamId} — skipping`
+      );
+      continue;
+    }
+
     const { error } = await supabase.from('matches').upsert({
       season_id: season.id,
       home_team_id: homeTeamId,
