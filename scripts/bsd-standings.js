@@ -134,6 +134,7 @@ function mapRow(row) {
     goals_for: pick(row, 'goals_for', 'scored', 'goals_scored', 'gf') ?? 0,
     goals_against: pick(row, 'goals_against', 'conceded', 'goals_conceded', 'ga') ?? 0,
     points: pick(row, 'points', 'pts') ?? 0,
+    form: pick(row, 'form'),
   };
 }
 
@@ -209,6 +210,7 @@ async function syncLeague(slug, year, teamsByBsdId, teamsByName) {
       goals_against: r.goals_against,
       goal_difference: r.goals_for - r.goals_against,
       points: r.points,
+      form: r.form,
       updated_at: new Date().toISOString(),
     });
   }
