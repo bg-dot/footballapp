@@ -432,6 +432,34 @@ async function verifyEnrich(league, year, limit) {
   }
 }
 
+// ── Dump raw enrichment data for one match (design aid) ──────
+
+async function dumpMatch(league, year) {
+  const { data: season } = await supabase
+    .from('seasons')
+    .select('id')
+    .eq('competition_id', league.competitionId)
+    .eq('year', String(year))
+    .single();
+
+  const { data: match } = await supabase
+    .from('matches')
+    .select('id, kickoff_at, status, bsd_match_data(*)')
+    .eq('season_id', season.id)
+    .eq('status', 'finished')
+    .not('bsd_event_id', 'is', null)
+    .order('kickoff_at', { ascending: false })
+    .limit(1)
+    .single();
+
+  const d = Array.isArray(match.bsd_match_data) ? match.bsd_match_data[0] : match.bsd_match_data;
+  if (!d) {
+    console.log('No bsd_match_data for the latest finished match — run --mode=enrich first.');
+    return;
+  }
+  console.log(JSON.stringify({ stats: d.stats, incidents: d.incidents, lineups: d.lineups }, null, 2));
+}
+
 // ── Main ─────────────────────────────────────────────────────
 
 const mode = process.argv.find((a) => a.startsWith('--mode='))?.split('=')[1] ?? 'inspect';
@@ -454,6 +482,9 @@ if (mode === 'find-leagues') {
 } else if (mode === 'verify-enrich') {
   if (!yearArg) throw new Error('--year=YYYY is required for --mode=verify-enrich');
   await verifyEnrich(await getLeague(leagueArg), parseInt(yearArg, 10), limitArg ? parseInt(limitArg, 10) : null);
+} else if (mode === 'dump') {
+  if (!yearArg) throw new Error('--year=YYYY is required for --mode=dump');
+  await dumpMatch(await getLeague(leagueArg), parseInt(yearArg, 10));
 } else if (mode === 'debug-seasons') {
   if (!yearArg) throw new Error('--year=YYYY is required for --mode=debug-seasons');
   await debugSeasons(await getLeague(leagueArg), parseInt(yearArg, 10));
