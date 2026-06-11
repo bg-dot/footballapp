@@ -105,38 +105,51 @@ async function findSuperLig() {
 
 async function getEvents(leagueId, seasonId) {
   const events = await bsdFetch('/events/', { league_id: leagueId, season_id: seasonId, limit: 200 });
-  return Array.isArray(events) ? events : events.results ?? [];
+  if (!Array.isArray(events)) {
+    console.log(`[events] response count=${events.count}, returned=${events.results?.length}`);
+    return events.results ?? [];
+  }
+  return events;
 }
 
 async function getBsdTeams(leagueId) {
   const teams = await bsdFetch('/teams/', { league_id: leagueId, limit: 200 });
-  return Array.isArray(teams) ? teams : teams.results ?? [];
+  if (!Array.isArray(teams)) {
+    console.log(`[teams] response count=${teams.count}, returned=${teams.results?.length}`);
+    return teams.results ?? [];
+  }
+  return teams;
 }
 
 async function getOurSuperLigTeams() {
   if (!supabase) return null;
 
-  const { data: comp, error: compErr } = await supabase
-    .from('competitions')
-    .select('id, name')
-    .ilike('name', '%süper lig%')
-    .limit(1)
-    .maybeSingle();
+  const { data: allComps, error: allCompErr } = await supabase.from('competitions').select('id, name');
+  if (allCompErr) {
+    console.log(`[db] error reading competitions: ${allCompErr.message}`);
+    return null;
+  }
+  console.log(`[db] competitions on file: ${allComps.map((c) => `${c.id}:${c.name}`).join(', ')}`);
 
-  if (compErr || !comp) {
-    console.log(`[db] couldn't find a "Süper Lig" competition row (${compErr?.message ?? 'no match'})`);
+  const comp = allComps.find((c) => /s.per\s*lig/i.test(c.name));
+  if (!comp) {
+    console.log('[db] no "Süper Lig" competition row found above');
     return null;
   }
 
-  const { data: season } = await supabase
+  const { data: allSeasons, error: seasonsErr } = await supabase
     .from('seasons')
-    .select('id, year')
-    .eq('competition_id', comp.id)
-    .eq('current', true)
-    .maybeSingle();
+    .select('id, year, current')
+    .eq('competition_id', comp.id);
+  if (seasonsErr) {
+    console.log(`[db] error reading seasons: ${seasonsErr.message}`);
+    return null;
+  }
+  console.log(`[db] seasons for competition ${comp.id}: ${JSON.stringify(allSeasons)}`);
 
+  const season = allSeasons.find((s) => s.current) ?? allSeasons[0];
   if (!season) {
-    console.log('[db] no current season row for Süper Lig competition');
+    console.log('[db] no season rows for Süper Lig competition');
     return null;
   }
 
