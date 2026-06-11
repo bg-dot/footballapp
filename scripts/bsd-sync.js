@@ -293,6 +293,17 @@ async function syncSeason(league, year) {
   const ourTeamsByNorm = new Map(ourTeams.map((t) => [normalizeTeamName(t.name), t]));
   const ourTeamsByBsdId = new Map(ourTeams.filter((t) => t.bsd_team_id != null).map((t) => [t.bsd_team_id, t.id]));
 
+  // Matches already in this season without a bsd_event_id (e.g. imported by
+  // scripts/sync.js from API-Football). If a BSD event matches one of these
+  // by team pair + kickoff time, update that row instead of inserting a new
+  // one — otherwise we'd create a duplicate that's missing venue etc.
+  const { data: existingMatches } = await supabase
+    .from('matches')
+    .select('id, home_team_id, away_team_id, kickoff_at')
+    .eq('season_id', season.id)
+    .is('bsd_event_id', null);
+  const MS_48H = 48 * 60 * 60 * 1000;
+
   let upserted = 0;
   for (const event of events) {
     const homeTeamId = await resolveTeam(
@@ -316,17 +327,36 @@ async function syncSeason(league, year) {
       continue;
     }
 
-    const { error } = await supabase.from('matches').upsert({
-      season_id: season.id,
-      home_team_id: homeTeamId,
-      away_team_id: awayTeamId,
+    const matchFields = {
       home_score: event.home_score,
       away_score: event.away_score,
       status: STATUS_MAP[event.status] ?? 'scheduled',
       kickoff_at: event.event_date,
       round: event.round_name ?? (event.round_number ? `Round ${event.round_number}` : null),
       bsd_event_id: event.id,
-    }, { onConflict: 'bsd_event_id' });
+    };
+
+    // Look for an existing API-Football-sourced row for this fixture
+    const eventTime = new Date(event.event_date).getTime();
+    const existing = existingMatches.find(
+      (m) =>
+        m.home_team_id === homeTeamId &&
+        m.away_team_id === awayTeamId &&
+        Math.abs(new Date(m.kickoff_at).getTime() - eventTime) <= MS_48H
+    );
+
+    let error;
+    if (existing) {
+      ({ error } = await supabase.from('matches').update(matchFields).eq('id', existing.id));
+      existingMatches.splice(existingMatches.indexOf(existing), 1);
+    } else {
+      ({ error } = await supabase.from('matches').upsert({
+        season_id: season.id,
+        home_team_id: homeTeamId,
+        away_team_id: awayTeamId,
+        ...matchFields,
+      }, { onConflict: 'bsd_event_id' }));
+    }
 
     if (error) throw error;
     upserted++;
