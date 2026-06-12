@@ -1,0 +1,211 @@
+// ============================================================
+// BSD (sports.bzzoiro.com) — player profile enrichment
+//
+// Usage:
+//   node scripts/bsd-sync-players.js --mode=match [--limit=N]
+//     For players in our `players` table without a bsd_player_id, looks
+//     them up via /api/v2/players/?name=<name> and, on a confident match,
+//     stores bsd_player_id plus the full profile (nationality, DOB,
+//     height/weight, market value, BSD rating/attributes, etc.) — the list
+//     endpoint already returns everything, no per-player detail call needed.
+//
+//   node scripts/bsd-sync-players.js --mode=refresh [--limit=N]
+//     Re-fetches /api/v2/players/{bsd_player_id}/ for players that already
+//     have a bsd_player_id, to pick up updated ratings/market values.
+// ============================================================
+import dotenv from 'dotenv';
+dotenv.config({ path: '.env.local' });
+import { createClient } from '@supabase/supabase-js';
+
+const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+const args = Object.fromEntries(process.argv.slice(2).map(a => {
+  const [k, v] = a.replace(/^--/, '').split('=');
+  return [k, v ?? true];
+}));
+const MODE = args.mode;
+const LIMIT = args.limit ? parseInt(args.limit, 10) : null;
+
+const BSD_BASE = 'https://sports.bzzoiro.com/api/v2';
+const BSD_KEY = process.env.BIZZORIO_API_KEY;
+const authHeaders = { Authorization: `Token ${BSD_KEY}` };
+
+async function bsdFetch(path, params = {}) {
+  const url = new URL(`${BSD_BASE}${path}`);
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== undefined && v !== null) url.searchParams.set(k, String(v));
+  });
+  const res = await fetch(url, { headers: authHeaders });
+  if (!res.ok) throw new Error(`${path} -> ${res.status} ${res.statusText}`);
+  return res.json();
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const norm = (s) => (s ?? '')
+  .normalize('NFD').replace(/\p{Diacritic}/gu, '')
+  .toLowerCase().trim();
+
+function profileUpdate(p) {
+  return {
+    bsd_player_id: p.id,
+    short_name: p.short_name || null,
+    specific_position: p.specific_position || null,
+    nationality: p.nationality || null,
+    date_of_birth: p.date_of_birth || null,
+    height_cm: p.height_cm || null,
+    weight_kg: p.weight_kg || null,
+    preferred_foot: p.preferred_foot || null,
+    market_value_eur: p.market_value_eur || null,
+    contract_until: p.contract_until || null,
+    availability: p.availability || null,
+    bsd_rating: p.rating ?? null,
+    potential: p.potential || null,
+    injury_risk: p.injury_risk || null,
+    wage_eur_annual: p.wage_eur_annual || null,
+    attributes: p.attributes ?? null,
+    strengths: p.strengths ?? null,
+    weaknesses: p.weaknesses ?? null,
+  };
+}
+
+// Pick the best BSD candidate for a player: prefer an exact (accent-insensitive)
+// name/short_name match, then one whose current club matches ours, else
+// fall back to a single unambiguous result.
+function pickBestMatch(candidates, player, teamBsdIdByTeamId) {
+  if (candidates.length === 0) return null;
+
+  const playerName = norm(player.name);
+  const exact = candidates.filter(c => norm(c.name) === playerName || norm(c.short_name) === playerName);
+  if (exact.length === 1) return exact[0];
+
+  const pool = exact.length > 1 ? exact : candidates;
+
+  if (player.current_team_id) {
+    const teamBsdId = teamBsdIdByTeamId.get(player.current_team_id);
+    if (teamBsdId) {
+      const teamMatch = pool.filter(c => c.current_team_id === teamBsdId);
+      if (teamMatch.length === 1) return teamMatch[0];
+    }
+  }
+
+  return pool.length === 1 ? pool[0] : null;
+}
+
+async function loadTeamBsdIds() {
+  const map = new Map(); // teams.id -> bsd_team_id
+  const pageSize = 1000;
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await supabase.from('teams').select('id, bsd_team_id').range(from, from + pageSize - 1);
+    if (error) throw error;
+    if (!data || data.length === 0) break;
+    for (const t of data) if (t.bsd_team_id) map.set(t.id, t.bsd_team_id);
+    if (data.length < pageSize) break;
+  }
+  return map;
+}
+
+async function modeMatch() {
+  const teamBsdIdByTeamId = await loadTeamBsdIds();
+
+  const players = [];
+  const pageSize = 1000;
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await supabase
+      .from('players')
+      .select('id, name, current_team_id')
+      .is('bsd_player_id', null)
+      .range(from, from + pageSize - 1);
+    if (error) throw error;
+    if (!data || data.length === 0) break;
+    players.push(...data);
+    if (data.length < pageSize) break;
+  }
+
+  const todo = LIMIT ? players.slice(0, LIMIT) : players;
+  console.log(`${players.length} players without a BSD match, processing ${todo.length}…`);
+
+  let matched = 0, ambiguous = 0, notFound = 0;
+  for (const player of todo) {
+    let candidates;
+    try {
+      const page = await bsdFetch('/players/', { name: player.name, limit: 10 });
+      candidates = Array.isArray(page) ? page : page.results ?? [];
+    } catch (err) {
+      console.error(`  ${player.name}: fetch failed — ${err.message}`);
+      await sleep(150);
+      continue;
+    }
+
+    const best = pickBestMatch(candidates, player, teamBsdIdByTeamId);
+    if (!best) {
+      if (candidates.length === 0) notFound++;
+      else ambiguous++;
+      await sleep(150);
+      continue;
+    }
+
+    const { error } = await supabase.from('players').update(profileUpdate(best)).eq('id', player.id);
+    if (error) {
+      // bsd_player_id already linked to another row (duplicate name match) — skip.
+      console.error(`  ${player.name}: update failed — ${error.message}`);
+    } else {
+      matched++;
+    }
+    await sleep(150);
+  }
+
+  console.log(`Done. matched=${matched} ambiguous=${ambiguous} not_found=${notFound}`);
+}
+
+async function modeRefresh() {
+  const players = [];
+  const pageSize = 1000;
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await supabase
+      .from('players')
+      .select('id, bsd_player_id')
+      .not('bsd_player_id', 'is', null)
+      .range(from, from + pageSize - 1);
+    if (error) throw error;
+    if (!data || data.length === 0) break;
+    players.push(...data);
+    if (data.length < pageSize) break;
+  }
+
+  const todo = LIMIT ? players.slice(0, LIMIT) : players;
+  console.log(`${players.length} players with a BSD link, refreshing ${todo.length}…`);
+
+  let refreshed = 0;
+  for (const player of todo) {
+    let bsdPlayer;
+    try {
+      bsdPlayer = await bsdFetch(`/players/${player.bsd_player_id}/`);
+    } catch (err) {
+      console.error(`  player ${player.id}: fetch failed — ${err.message}`);
+      await sleep(150);
+      continue;
+    }
+
+    const { error } = await supabase.from('players').update(profileUpdate(bsdPlayer)).eq('id', player.id);
+    if (error) console.error(`  player ${player.id}: update failed — ${error.message}`);
+    else refreshed++;
+    await sleep(150);
+  }
+
+  console.log(`Done. refreshed=${refreshed}`);
+}
+
+async function main() {
+  if (MODE === 'match') return modeMatch();
+  if (MODE === 'refresh') return modeRefresh();
+  console.error('Usage: node scripts/bsd-sync-players.js --mode=match|refresh [--limit=N]');
+  process.exit(1);
+}
+
+main().catch(err => {
+  console.error(err);
+  process.exit(1);
+});
