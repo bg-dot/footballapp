@@ -199,12 +199,16 @@ async function main() {
         if (label != null) labelByEventId.set(ev.id, label);
       }
 
+      const fetchedIds = new Set(events.map((ev) => ev.id));
+
       let updated = 0;
-      let missing = 0;
+      let missing = 0; // event fetched, but no round_name/round_number
+      let notFetched = 0; // our bsd_event_id absent from the /events/ response
       for (const m of ours) {
         const label = labelByEventId.get(m.bsd_event_id);
         if (label == null) {
-          missing++;
+          if (fetchedIds.has(m.bsd_event_id)) missing++;
+          else notFetched++;
           continue;
         }
         // API-Football rows that also carry a bsd_event_id keep their
@@ -216,8 +220,11 @@ async function main() {
         }
       }
       noRoundInfo += missing;
-      if (updated > 0 || missing > 0) {
-        console.log(`[${comp.name} ${season.year}] ${ours.length} BSD-linked matches — ${updated} to update, ${missing} events without round info`);
+      if (updated > 0 || missing > 0 || notFetched > 0) {
+        console.log(
+          `[${comp.name} ${season.year}] ${ours.length} BSD-linked matches — ${updated} to update, ` +
+          `${missing} events with no round fields, ${notFetched} of our bsd_event_ids NOT in the /events/ response`
+        );
       }
     }
   }
