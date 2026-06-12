@@ -80,7 +80,7 @@ export default function Navbar() {
     { href: '/leagues', label: 'Leagues' },
     { href: '/members', label: 'Members' },
     { href: '/lists', label: 'Lists' },
-    { href: '/world-cup', label: 'WC 2026' },
+    { href: '/world-cup', label: 'WC26' },
   ]
 
   return (
@@ -124,6 +124,7 @@ export default function Navbar() {
                 textTransform: 'uppercase',
                 letterSpacing: '0.06em',
                 color: href === '/world-cup' ? '#c8a040' : path === href ? '#ffffff' : '#cbc4ba',
+                whiteSpace: 'nowrap',
                 padding: '4px 10px',
                 borderRadius: '3px',
                 background: path === href ? '#2a2a2a' : 'transparent',
