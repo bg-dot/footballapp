@@ -4,6 +4,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { createSupabaseBrowserClient } from '@/lib/supabase-browser'
 import NotificationsBell from './NotificationsBell'
+import SearchBox from './SearchBox'
 
 export default function Navbar() {
   const path = usePathname()
@@ -11,7 +12,6 @@ export default function Navbar() {
   const [username, setUsername] = useState<string | null | undefined>(undefined)
   const [userId, setUserId] = useState<string | null>(null)
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null)
-  const [searchQuery, setSearchQuery] = useState('')
   const [menuOpen, setMenuOpen] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
@@ -70,16 +70,6 @@ export default function Navbar() {
     await supabase.auth.signOut()
     router.push('/')
     router.refresh()
-  }
-
-  function handleSearch(e: React.FormEvent) {
-    e.preventDefault()
-    const q = searchQuery.trim()
-    if (q) {
-      router.push(`/search?q=${encodeURIComponent(q)}`)
-      setSearchQuery('')
-      setMobileOpen(false)
-    }
   }
 
   const links = [
@@ -144,27 +134,9 @@ export default function Navbar() {
           </nav>
 
           {/* Desktop search */}
-          <form onSubmit={handleSearch} className="nav-desktop" style={{ flex: 1, justifyContent: 'center' }}>
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={e => setSearchQuery(e.target.value)}
-              placeholder="Search teams…"
-              style={{
-                background: '#1e1e1e',
-                border: '1px solid #2e2e2e',
-                borderRadius: '3px',
-                padding: '5px 12px',
-                fontSize: '13px',
-                color: '#ddd8cc',
-                outline: 'none',
-                width: '200px',
-                transition: 'border-color 0.15s',
-              }}
-              onFocus={e => { e.currentTarget.style.borderColor = '#4a4a4a' }}
-              onBlur={e => { e.currentTarget.style.borderColor = '#2e2e2e' }}
-            />
-          </form>
+          <div className="nav-desktop" style={{ flex: 1, justifyContent: 'center' }}>
+            <SearchBox />
+          </div>
 
           {/* Spacer on mobile */}
           <div style={{ flex: 1 }} />
@@ -290,24 +262,9 @@ export default function Navbar() {
         }}>
           <div className="container">
             {/* Search */}
-            <form onSubmit={handleSearch} style={{ marginBottom: '12px' }}>
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
-                placeholder="Search teams…"
-                style={{
-                  width: '100%',
-                  background: '#1e1e1e',
-                  border: '1px solid #2e2e2e',
-                  borderRadius: '4px',
-                  padding: '8px 12px',
-                  fontSize: '14px',
-                  color: '#ddd8cc',
-                  outline: 'none',
-                }}
-              />
-            </form>
+            <div style={{ marginBottom: '12px' }}>
+              <SearchBox mobile onNavigate={() => setMobileOpen(false)} />
+            </div>
 
             {/* Nav links */}
             {links.map(({ href, label }) => (
