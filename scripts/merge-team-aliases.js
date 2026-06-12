@@ -74,6 +74,11 @@ const MANUAL_CLUSTERS = [
   ['Rennes', 'Stade Rennais', 'Stade Rennais FC 1901'],
   ['Vfl Bochum', 'VfL Bochum 1848'],
   ['Hertha Berlin', 'Hertha BSC'],
+  // World Cup: one source names the team "USA", the other "United States
+  // of America" — normalizeTeamName can't match them, so bsd-sync created
+  // a second row and both show up in the Group D table. Names missing
+  // from the DB are filtered out, so listing all variants is safe.
+  ['USA', 'United States of America', 'United States'],
 ];
 
 async function fetchAll(table, select) {
