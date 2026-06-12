@@ -345,7 +345,11 @@ async function syncSeason(league, year) {
       away_score: event.away_score,
       status: STATUS_MAP[event.status] ?? 'scheduled',
       kickoff_at: event.event_date,
-      round: event.round_name ?? (event.round_number ? `Round ${event.round_number}` : null),
+      // BSD often sends round_name as '' (not null) alongside a valid
+      // round_number — `||` so empty strings fall through to the number.
+      round: event.round_name || (event.round_number != null
+        ? (league.country ? `Regular Season - ${event.round_number}` : `Round ${event.round_number}`)
+        : null),
       bsd_event_id: event.id,
     };
 

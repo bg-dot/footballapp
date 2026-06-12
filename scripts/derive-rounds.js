@@ -63,7 +63,12 @@ async function fetchAll(table, select) {
 }
 
 const hasRound = (m) => m.round != null && m.round !== '';
-const isOfficial = (m) => hasRound(m) && m.api_football_id != null;
+// Official: API-Football rows, plus BSD-linked rows whose round was
+// backfilled from BSD's round_name/round_number (scripts/bsd-rounds.js).
+// Run bsd-rounds.js --apply BEFORE this script so true rounds anchor
+// the few remaining unsourced rows instead of being guessed over.
+const isTrusted = (m) => m.api_football_id != null || m.bsd_event_id != null;
+const isOfficial = (m) => hasRound(m) && isTrusted(m);
 
 // ── Strategy 1: anchored fill ────────────────────────────────
 function anchoredFill(rows) {
@@ -81,7 +86,7 @@ function anchoredFill(rows) {
 
   const updates = [];
   for (const m of rows) {
-    if (m.api_football_id != null) continue; // official rows untouched
+    if (isOfficial(m)) continue; // rows with sourced rounds untouched
     const t = new Date(m.kickoff_at).getTime();
     let best = null;
     let bestDist = Infinity;
@@ -118,7 +123,7 @@ function gapFillDerive(rows) {
     }
     inRound.add(m.home_team_id);
     inRound.add(m.away_team_id);
-    if (m.api_football_id != null) continue; // official rows keep their labels
+    if (isOfficial(m)) continue; // rows with sourced rounds keep their labels
     const label = round > maxRound ? 'Play-offs' : `Regular Season - ${round}`;
     if (label !== m.round) updates.push({ id: m.id, round: label });
   }
@@ -133,7 +138,7 @@ async function main() {
   const seasonById = new Map(seasons.map((s) => [s.id, s]));
 
   console.log('Fetching all matches...');
-  const matches = await fetchAll('matches', 'id, season_id, home_team_id, away_team_id, kickoff_at, round, api_football_id');
+  const matches = await fetchAll('matches', 'id, season_id, home_team_id, away_team_id, kickoff_at, round, api_football_id, bsd_event_id');
   console.log(`${matches.length} matches total.\n`);
 
   const bySeason = new Map();
@@ -152,7 +157,7 @@ async function main() {
     const isCup = CUP_COMPETITIONS.includes(comp?.name);
 
     const officialCount = rows.filter(isOfficial).length;
-    const unofficialCount = rows.length - rows.filter((m) => m.api_football_id != null).length;
+    const unofficialCount = rows.filter((m) => !isOfficial(m)).length;
 
     if (debug) {
       console.log(`[debug] season_id=${seasonId} ${label} — ${rows.length} matches, ${officialCount} official anchors, ${unofficialCount} BSD rows`);
