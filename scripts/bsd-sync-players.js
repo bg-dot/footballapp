@@ -32,17 +32,40 @@ const BSD_BASE = 'https://sports.bzzoiro.com/api/v2';
 const BSD_KEY = process.env.BIZZORIO_API_KEY;
 const authHeaders = { Authorization: `Token ${BSD_KEY}` };
 
-async function bsdFetch(path, params = {}) {
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Retries transient network errors (e.g. ECONNRESET) with exponential
+// backoff. `fn` should return a Supabase response ({ data, error }).
+async function withRetry(fn, retries = 4) {
+  for (let attempt = 0; ; attempt++) {
+    const res = await fn();
+    if (!res.error) return res;
+    const transient = /fetch failed|ECONNRESET|ETIMEDOUT|network/i.test(res.error.message ?? '');
+    if (!transient || attempt >= retries) return res;
+    const delay = 500 * 2 ** attempt;
+    console.warn(`  (transient error, retrying in ${delay}ms: ${res.error.message})`);
+    await sleep(delay);
+  }
+}
+
+async function bsdFetch(path, params = {}, retries = 3) {
   const url = new URL(`${BSD_BASE}${path}`);
   Object.entries(params).forEach(([k, v]) => {
     if (v !== undefined && v !== null) url.searchParams.set(k, String(v));
   });
-  const res = await fetch(url, { headers: authHeaders });
-  if (!res.ok) throw new Error(`${path} -> ${res.status} ${res.statusText}`);
-  return res.json();
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const res = await fetch(url, { headers: authHeaders });
+      if (!res.ok) throw new Error(`${path} -> ${res.status} ${res.statusText}`);
+      return res.json();
+    } catch (err) {
+      if (attempt >= retries) throw err;
+      const delay = 500 * 2 ** attempt;
+      console.warn(`  (fetch failed, retrying in ${delay}ms: ${err.message})`);
+      await sleep(delay);
+    }
+  }
 }
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const norm = (s) => (s ?? '')
   .normalize('NFD').replace(/\p{Diacritic}/gu, '')
@@ -98,7 +121,7 @@ async function loadTeamBsdIds() {
   const map = new Map(); // teams.id -> bsd_team_id
   const pageSize = 1000;
   for (let from = 0; ; from += pageSize) {
-    const { data, error } = await supabase.from('teams').select('id, bsd_team_id').range(from, from + pageSize - 1);
+    const { data, error } = await withRetry(() => supabase.from('teams').select('id, bsd_team_id').range(from, from + pageSize - 1));
     if (error) throw error;
     if (!data || data.length === 0) break;
     for (const t of data) if (t.bsd_team_id) map.set(t.id, t.bsd_team_id);
@@ -113,11 +136,11 @@ async function modeMatch() {
   const players = [];
   const pageSize = 1000;
   for (let from = 0; ; from += pageSize) {
-    const { data, error } = await supabase
+    const { data, error } = await withRetry(() => supabase
       .from('players')
       .select('id, name, current_team_id')
       .is('bsd_player_id', null)
-      .range(from, from + pageSize - 1);
+      .range(from, from + pageSize - 1));
     if (error) throw error;
     if (!data || data.length === 0) break;
     players.push(...data);
@@ -147,7 +170,7 @@ async function modeMatch() {
       continue;
     }
 
-    const { error } = await supabase.from('players').update(profileUpdate(best)).eq('id', player.id);
+    const { error } = await withRetry(() => supabase.from('players').update(profileUpdate(best)).eq('id', player.id));
     if (error) {
       // bsd_player_id already linked to another row (duplicate name match) — skip.
       console.error(`  ${player.name}: update failed — ${error.message}`);
@@ -164,11 +187,11 @@ async function modeRefresh() {
   const players = [];
   const pageSize = 1000;
   for (let from = 0; ; from += pageSize) {
-    const { data, error } = await supabase
+    const { data, error } = await withRetry(() => supabase
       .from('players')
       .select('id, bsd_player_id')
       .not('bsd_player_id', 'is', null)
-      .range(from, from + pageSize - 1);
+      .range(from, from + pageSize - 1));
     if (error) throw error;
     if (!data || data.length === 0) break;
     players.push(...data);
@@ -189,7 +212,7 @@ async function modeRefresh() {
       continue;
     }
 
-    const { error } = await supabase.from('players').update(profileUpdate(bsdPlayer)).eq('id', player.id);
+    const { error } = await withRetry(() => supabase.from('players').update(profileUpdate(bsdPlayer)).eq('id', player.id));
     if (error) console.error(`  player ${player.id}: update failed — ${error.message}`);
     else refreshed++;
     await sleep(150);

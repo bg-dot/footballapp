@@ -24,6 +24,22 @@ const args = Object.fromEntries(process.argv.slice(2).map(a => {
 }));
 const LIMIT = args.limit ? parseInt(args.limit, 10) : null;
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Retries transient network errors (e.g. ECONNRESET) with exponential
+// backoff. `fn` should return a Supabase response ({ data, error }).
+async function withRetry(fn, retries = 4) {
+  for (let attempt = 0; ; attempt++) {
+    const res = await fn();
+    if (!res.error) return res;
+    const transient = /fetch failed|ECONNRESET|ETIMEDOUT|network/i.test(res.error.message ?? '');
+    if (!transient || attempt >= retries) return res;
+    const delay = 500 * 2 ** attempt;
+    console.warn(`  (transient error, retrying in ${delay}ms: ${res.error.message})`);
+    await sleep(delay);
+  }
+}
+
 function slugify(name) {
   return name
     .normalize('NFD').replace(/\p{Diacritic}/gu, '')
@@ -70,11 +86,11 @@ async function fetchRows() {
   const rows = [];
   const pageSize = 1000;
   for (let from = 0; ; from += pageSize) {
-    const { data, error } = await supabase
+    const { data, error } = await withRetry(() => supabase
       .from('bsd_match_data')
       .select('match_id, lineups, incidents, matches(home_team_id, away_team_id, kickoff_at, status)')
       .not('lineups', 'is', null)
-      .range(from, from + pageSize - 1);
+      .range(from, from + pageSize - 1));
     if (error) throw error;
     if (!data || data.length === 0) break;
     rows.push(...data);
@@ -88,7 +104,7 @@ async function loadPlayerCache() {
   const cache = new Map(); // slug -> { id, name }
   const pageSize = 1000;
   for (let from = 0; ; from += pageSize) {
-    const { data, error } = await supabase.from('players').select('id, slug, name').range(from, from + pageSize - 1);
+    const { data, error } = await withRetry(() => supabase.from('players').select('id, slug, name').range(from, from + pageSize - 1));
     if (error) throw error;
     if (!data || data.length === 0) break;
     for (const p of data) cache.set(p.slug, p);
@@ -103,14 +119,14 @@ async function getOrCreatePlayer(cache, name, position) {
   let player = cache.get(slug);
   if (player) return player;
 
-  const { data, error } = await supabase
+  const { data, error } = await withRetry(() => supabase
     .from('players')
     .insert({ name, slug, position: position || null })
     .select('id, slug, name')
-    .single();
+    .single());
   if (error) {
     // Slug collision (e.g. re-run race) — fetch the existing row.
-    const { data: existing } = await supabase.from('players').select('id, slug, name').eq('slug', slug).single();
+    const { data: existing } = await withRetry(() => supabase.from('players').select('id, slug, name').eq('slug', slug).single());
     if (existing) {
       cache.set(slug, existing);
       return existing;
@@ -186,14 +202,14 @@ async function main() {
   console.log('Upserting player_appearances…');
   for (let i = 0; i < appearances.length; i += 500) {
     const batch = appearances.slice(i, i + 500);
-    const { error } = await supabase.from('player_appearances').upsert(batch, { onConflict: 'player_id,match_id' });
+    const { error } = await withRetry(() => supabase.from('player_appearances').upsert(batch, { onConflict: 'player_id,match_id' }));
     if (error) throw error;
   }
 
   console.log('Updating current_team_id for players…');
   for (const [playerId, { team_id }] of teamUpdates) {
     if (!team_id) continue;
-    const { error } = await supabase.from('players').update({ current_team_id: team_id }).eq('id', playerId);
+    const { error } = await withRetry(() => supabase.from('players').update({ current_team_id: team_id }).eq('id', playerId));
     if (error) throw error;
   }
 
@@ -201,10 +217,10 @@ async function main() {
   const playerIds = [...new Set(appearances.map(a => a.player_id))];
   for (let i = 0; i < playerIds.length; i += 100) {
     const batch = playerIds.slice(i, i + 100);
-    const { data: stats, error } = await supabase
+    const { data: stats, error } = await withRetry(() => supabase
       .from('player_appearances')
       .select('player_id, goals, own_goals, yellow_card, red_card, match_id, matches(kickoff_at)')
-      .in('player_id', batch);
+      .in('player_id', batch));
     if (error) throw error;
 
     const byPlayer = new Map();
@@ -227,7 +243,7 @@ async function main() {
     }
 
     for (const [playerId, s] of byPlayer) {
-      const { error: updErr } = await supabase
+      const { error: updErr } = await withRetry(() => supabase
         .from('players')
         .update({
           appearances: s.appearances,
@@ -239,7 +255,7 @@ async function main() {
           last_seen_at: s.last,
           updated_at: new Date().toISOString(),
         })
-        .eq('id', playerId);
+        .eq('id', playerId));
       if (updErr) throw updErr;
     }
   }
