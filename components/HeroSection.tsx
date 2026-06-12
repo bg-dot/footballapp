@@ -63,11 +63,11 @@ export default async function HeroSection() {
         <source src="/hero.mp4" type="video/mp4" />
       </video>
 
-      {/* Dark overlay for readability */}
+      {/* Dark overlay for readability — symmetric, text sits centered */}
       <div style={{
         position: 'absolute',
         inset: 0,
-        background: 'linear-gradient(to right, rgba(20,24,28,0.92) 0%, rgba(20,24,28,0.80) 40%, rgba(20,24,28,0.45) 75%, rgba(20,24,28,0.2) 100%)',
+        background: 'radial-gradient(ellipse 90% 90% at 50% 50%, rgba(20,24,28,0.82) 0%, rgba(20,24,28,0.55) 60%, rgba(20,24,28,0.35) 100%)',
       }} />
 
       {/* Bottom fade into page */}
@@ -80,15 +80,26 @@ export default async function HeroSection() {
         background: 'linear-gradient(to bottom, transparent, #14181c)',
       }} />
 
-      {/* Text content */}
+      {/* Text content — centered */}
       <div className="page-content" style={{
         position: 'relative',
         zIndex: 10,
         height: '100%',
         display: 'flex',
         alignItems: 'center',
+        justifyContent: 'center',
       }}>
-        <div style={{ maxWidth: '560px' }}>
+        <div style={{ maxWidth: '640px', textAlign: 'center' }}>
+          <div style={{
+            fontSize: '12px',
+            fontWeight: 700,
+            color: '#c8782a',
+            textTransform: 'uppercase',
+            letterSpacing: '0.22em',
+            marginBottom: '14px',
+          }}>
+            The Football Social Media
+          </div>
           <h2 style={{
             fontFamily: 'Georgia, serif',
             fontSize: 'clamp(26px, 3.2vw, 40px)',
@@ -107,7 +118,7 @@ export default async function HeroSection() {
           <HeroCta />
 
           {(stats.matches > 0 || stats.teams > 0) && (
-            <div style={{ display: 'flex', gap: '32px', marginTop: '36px', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: '32px', marginTop: '36px', flexWrap: 'wrap', justifyContent: 'center' }}>
               <StatItem value={stats.matches} label="matches" />
               <StatItem value={stats.teams} label="clubs" />
               <StatItem value={stats.competitions} label="competitions" />
