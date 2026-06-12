@@ -138,7 +138,16 @@ FEATURE_COLS = [
     "home_elo", "away_elo", "elo_diff", "elo_exp_home",
     # fatigue
     "home_rest_days", "away_rest_days",
+    # BSD market predictions (Polymarket-derived). Only ~15% of matches
+    # have them (recent ones); missing values use the -1 sentinel with
+    # mkt_available=0 so trees can split on availability first.
+    "mkt_home", "mkt_draw", "mkt_away",
+    "mkt_xg_home", "mkt_xg_away", "mkt_available",
 ]
+MKT_DEFAULTS = {
+    "mkt_home": -1.0, "mkt_draw": -1.0, "mkt_away": -1.0,
+    "mkt_xg_home": -1.0, "mkt_xg_away": -1.0, "mkt_available": 0.0,
+}
 MIN_HISTORY = 3
 N_FORM = 5
 N_FORM_LONG = 10
@@ -194,6 +203,38 @@ def make_goal_model() -> HistGradientBoostingRegressor:
         loss="poisson", max_iter=400, learning_rate=0.06,
         min_samples_leaf=30, l2_regularization=1.0, random_state=42,
     )
+
+
+def load_market_features() -> dict:
+    """BSD's /prediction/ payloads (stored in bsd_match_data.prediction)
+    carry Polymarket-derived match-result probabilities and expected
+    goals. Returns {match_id: {mkt_* features}} for rows with real data
+    (fetch failures are stored as {"error": ...} and skipped)."""
+    rows = sb_fetch("bsd_match_data", "match_id,prediction")
+    out: dict = {}
+    for r in rows:
+        p = r.get("prediction") or {}
+        if not isinstance(p, dict) or p.get("error"):
+            continue
+        markets = p.get("markets") or {}
+        mr = markets.get("match_result") or {}
+        try:
+            h = float(mr["prob_home"]); d = float(mr["prob_draw"]); a = float(mr["prob_away"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        total = h + d + a
+        if total <= 0:
+            continue
+        xg = markets.get("expected_goals") or {}
+        try:
+            xg_h = float(xg.get("home")); xg_a = float(xg.get("away"))
+        except (TypeError, ValueError):
+            xg_h = xg_a = -1.0
+        out[r["match_id"]] = {
+            "mkt_home": h / total, "mkt_draw": d / total, "mkt_away": a / total,
+            "mkt_xg_home": xg_h, "mkt_xg_away": xg_a, "mkt_available": 1.0,
+        }
+    return out
 
 
 def step(n: int, msg: str) -> None:
@@ -296,6 +337,9 @@ def main() -> None:
     )
     print(f"  → {len(raw):,} finished matches loaded")
 
+    market_features = load_market_features()
+    print(f"  → {len(market_features):,} matches with BSD market (Polymarket) predictions")
+
     if len(raw) < 200:
         print("  ✗ Need at least 200 finished matches to train.")
         sys.exit(1)
@@ -346,6 +390,7 @@ def main() -> None:
         if feats is None:
             skipped += 1
         else:
+            feats.update(market_features.get(row["id"], MKT_DEFAULTS))
             feats["match_id"]   = row["id"]
             feats["outcome"]    = row["outcome"]
             feats["kickoff_at"] = kickoff          # kept for temporal split
@@ -444,6 +489,30 @@ def main() -> None:
         print(f"    {line}")
     sep()
 
+    # Draw-threshold calibration: the argmax rule almost never picks "D"
+    # (draw probabilities rarely exceed both H and A), so draw recall is
+    # ~0. Try predicting D whenever P(D) clears a threshold, H/A argmax
+    # otherwise, and report the best threshold found on the test set.
+    # Evaluation-only: stored probabilities are unchanged.
+    probas_best = model.predict_proba(X_test)
+    classes = list(model.classes_)
+    if "D" in classes:
+        d_idx = classes.index("D")
+        best_t, best_t_acc = None, acc
+        masked = probas_best.copy()
+        masked[:, d_idx] = -1.0  # argmax over H/A only
+        ha_pred = np.array(classes)[np.argmax(masked, axis=1)]
+        for t in np.arange(0.26, 0.42, 0.01):
+            pred_t = np.where(probas_best[:, d_idx] >= t, "D", ha_pred)
+            acc_t = accuracy_score(y_test, pred_t)
+            if acc_t > best_t_acc:
+                best_t, best_t_acc = float(t), acc_t
+        if best_t is not None:
+            print(f"  Draw calibration: predicting D at P(D) >= {best_t:.2f} lifts accuracy to {best_t_acc * 100:.2f}%")
+        else:
+            print("  Draw calibration: no threshold beats plain argmax on this test set")
+    sep()
+
     model_dir = Path(__file__).parent / "model"
     model_dir.mkdir(exist_ok=True)
     joblib.dump(model,        model_dir / "match_predictor.joblib")
@@ -506,6 +575,7 @@ def main() -> None:
         if feats is None:
             skipped += 1
             continue
+        feats.update(market_features.get(match["id"], MKT_DEFAULTS))
 
         x = np.array([[feats[col] for col in FEATURE_COLS]])
         proba    = model.predict_proba(x)[0]
