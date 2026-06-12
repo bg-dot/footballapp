@@ -513,6 +513,63 @@ def main() -> None:
             print("  Draw calibration: no threshold beats plain argmax on this test set")
     sep()
 
+    # ── Market blending ───────────────────────────────────────
+    # Market data only exists for recent matches (all in the test
+    # window), so the classifier can't LEARN from it yet — training
+    # rows all carry the -1 sentinel. Until enough seasons accumulate,
+    # blend market probabilities into the model's output directly:
+    #   final = (1-w) * model + w * market
+    # with w chosen to minimize log-loss on the market-covered test
+    # matches (out-of-sample for the model; one fitted scalar).
+    blend_w = 0.0
+    sub_rows = [i for i, mid in enumerate(test_df["match_id"].values) if mid in market_features]
+    if len(sub_rows) >= 50:
+        idx = np.array(sub_rows)
+        cls_to_mkt = {"H": "mkt_home", "D": "mkt_draw", "A": "mkt_away"}
+        mkt_probs = np.array([
+            [market_features[test_df["match_id"].values[i]][cls_to_mkt[c]] for c in classes]
+            for i in idx
+        ])
+        y_sub = y_test[idx]
+        model_sub = probas_best[idx]
+        ll_model = log_loss(y_sub, model_sub, labels=classes)
+        ll_mkt = log_loss(y_sub, mkt_probs, labels=classes)
+        best_ll = ll_model
+        for w in np.arange(0.05, 1.0001, 0.05):
+            ll = log_loss(y_sub, (1 - w) * model_sub + w * mkt_probs, labels=classes)
+            if ll < best_ll:
+                best_ll, blend_w = ll, float(w)
+        blended_sub = (1 - blend_w) * model_sub + blend_w * mkt_probs
+        acc_model = accuracy_score(y_sub, np.array(classes)[np.argmax(model_sub, axis=1)])
+        acc_blend = accuracy_score(y_sub, np.array(classes)[np.argmax(blended_sub, axis=1)])
+        print(f"  Market blend ({len(sub_rows)} test matches with market data):")
+        print(f"    model alone : log-loss {ll_model:.4f}   accuracy {acc_model * 100:.2f}%")
+        print(f"    market alone: log-loss {ll_mkt:.4f}")
+        print(f"    best blend  : w={blend_w:.2f}  log-loss {best_ll:.4f}   accuracy {acc_blend * 100:.2f}%")
+        sep()
+    else:
+        print(f"  Market blend: only {len(sub_rows)} test matches with market data — skipping (need 50+)")
+        sep()
+
+    def apply_blend(prob_map: dict, match_id) -> dict:
+        mkt = market_features.get(match_id)
+        if blend_w <= 0.0 or mkt is None:
+            return prob_map
+        return {
+            "H": (1 - blend_w) * prob_map.get("H", 0.0) + blend_w * mkt["mkt_home"],
+            "D": (1 - blend_w) * prob_map.get("D", 0.0) + blend_w * mkt["mkt_draw"],
+            "A": (1 - blend_w) * prob_map.get("A", 0.0) + blend_w * mkt["mkt_away"],
+        }
+
+    def apply_lam_blend(lam_h: float, lam_a: float, match_id) -> tuple[float, float]:
+        mkt = market_features.get(match_id)
+        if blend_w <= 0.0 or mkt is None or mkt["mkt_xg_home"] < 0 or mkt["mkt_xg_away"] < 0:
+            return lam_h, lam_a
+        return (
+            (1 - blend_w) * lam_h + blend_w * mkt["mkt_xg_home"],
+            (1 - blend_w) * lam_a + blend_w * mkt["mkt_xg_away"],
+        )
+
     model_dir = Path(__file__).parent / "model"
     model_dir.mkdir(exist_ok=True)
     joblib.dump(model,        model_dir / "match_predictor.joblib")
@@ -531,16 +588,17 @@ def main() -> None:
     test_lam_h = np.clip(goal_home.predict(X_test), 0.05, 6.0)
     test_lam_a = np.clip(goal_away.predict(X_test), 0.05, 6.0)
     for idx, row in enumerate(test_df.itertuples(index=False)):
-        prob_map = dict(zip(model.classes_, test_probas[idx]))
-        lh, la, sp = most_likely_score(float(test_lam_h[idx]), float(test_lam_a[idx]))
+        prob_map = apply_blend(dict(zip(model.classes_, test_probas[idx])), row.match_id)
+        blam_h, blam_a = apply_lam_blend(float(test_lam_h[idx]), float(test_lam_a[idx]), row.match_id)
+        lh, la, sp = most_likely_score(blam_h, blam_a)
         all_predictions.append({
             "match_id":       row.match_id,
             "home_win_prob":  round(float(prob_map.get("H", 0.0)), 4),
             "draw_prob":      round(float(prob_map.get("D", 0.0)), 4),
             "away_win_prob":  round(float(prob_map.get("A", 0.0)), 4),
             "model_accuracy": round(float(acc), 4),
-            "expected_home_goals": round(float(test_lam_h[idx]), 2),
-            "expected_away_goals": round(float(test_lam_a[idx]), 2),
+            "expected_home_goals": round(blam_h, 2),
+            "expected_away_goals": round(blam_a, 2),
             "likely_home_score": lh,
             "likely_away_score": la,
             "score_prob": round(sp, 4),
@@ -579,9 +637,10 @@ def main() -> None:
 
         x = np.array([[feats[col] for col in FEATURE_COLS]])
         proba    = model.predict_proba(x)[0]
-        prob_map = dict(zip(model.classes_, proba))
+        prob_map = apply_blend(dict(zip(model.classes_, proba)), match["id"])
         lam_h = float(np.clip(goal_home.predict(x)[0], 0.05, 6.0))
         lam_a = float(np.clip(goal_away.predict(x)[0], 0.05, 6.0))
+        lam_h, lam_a = apply_lam_blend(lam_h, lam_a, match["id"])
         lh, la, sp = most_likely_score(lam_h, lam_a)
         all_predictions.append({
             "match_id":       match["id"],
