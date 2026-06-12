@@ -426,6 +426,7 @@ export default function MatchScreen() {
 
   const isLive = match.status === 'live' || match.status === 'halftime'
   const hasScore = match.home_score !== null && match.away_score !== null
+  const blurbIncidents = bsdData?.incidents && 'incidents' in bsdData.incidents ? bsdData.incidents.incidents : null
   const competition = match.season?.competition
 
   return (
@@ -462,7 +463,7 @@ export default function MatchScreen() {
               </View>
             </View>
             {match.venue ? <Text style={styles.venue}>{match.venue}</Text> : null}
-            <Text style={styles.blurb}>{matchBlurb(match, prediction)}</Text>
+            <Text style={styles.blurb}>{matchBlurb(match, prediction, blurbIncidents)}</Text>
           </View>
 
           {/* Community stats */}
@@ -721,7 +722,7 @@ export default function MatchScreen() {
               {myStars > 0 && profile ? `  by ${profile.username}` : ''}
             </Text>
           )}
-          <Text style={styles.shareBlurb} numberOfLines={2}>{matchBlurb(match, prediction)}</Text>
+          <Text style={styles.shareBlurb} numberOfLines={2}>{matchBlurb(match, prediction, blurbIncidents)}</Text>
           <Text style={styles.shareBrand}>90X · Track Football. Share Football.</Text>
         </View>
       </View>

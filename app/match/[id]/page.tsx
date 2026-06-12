@@ -405,7 +405,7 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
             color: '#a09888',
             textShadow: '0 1px 6px rgba(0,0,0,0.8)',
           }}>
-            {matchBlurb(match, prediction)}
+            {matchBlurb(match, prediction, incidentsData?.incidents ?? null)}
           </div>
 
         </div>
