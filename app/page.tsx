@@ -20,6 +20,7 @@ export default function HomePage() {
       </Suspense>
       <YourTeamSection />
       <FeaturesSection />
+      <LeaguesSection />
       <Suspense fallback={null}>
         <RecentMatchesSection />
       </Suspense>
@@ -33,7 +34,6 @@ export default function HomePage() {
       <Suspense fallback={null}>
         <RecentReviewsSection />
       </Suspense>
-      <LeaguesSection />
     </>
   )
 }
