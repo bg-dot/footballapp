@@ -144,7 +144,8 @@ async function main() {
       if (!lineup) continue;
 
       const teamId = side === 'home' ? match.home_team_id : match.away_team_id;
-      const events = buildEvents(row.incidents, side === 'home');
+      const incidents = row.incidents && !row.incidents.error ? row.incidents.incidents : null;
+      const events = buildEvents(incidents, side === 'home');
 
       const xi = (lineup.players ?? []).map(p => ({ ...p, started: true }));
       const subs = (lineup.substitutes ?? []).map(p => ({ ...p, started: false }));
