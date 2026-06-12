@@ -92,19 +92,25 @@ async function resolveTeam(fdTeam) {
 }
 
 function mapRound(m) {
-  if (m.matchday) return `Matchday ${m.matchday}`
-  if (m.stage) {
-    const label = {
-      GROUP_STAGE:        m.group ? `Group Stage — ${m.group.replace('GROUP_', 'Group ')}` : 'Group Stage',
-      ROUND_OF_16:        'Round of 16',
-      QUARTER_FINALS:     'Quarter-finals',
-      SEMI_FINALS:        'Semi-finals',
-      THIRD_PLACE:        'Third Place',
-      FINAL:              'Final',
-    }
-    return label[m.stage] ?? m.stage
+  // For knockout stages football-data.org sets matchday to the LEG number
+  // (1 or 2), so "Matchday ${matchday}" would stamp every knockout match
+  // "Matchday 1"/"Matchday 2". Prefer the stage label there; only group /
+  // league phases use the real matchday counter.
+  const KNOCKOUT_LABELS = {
+    PLAYOFFS:           'Knockout Round Play-offs',
+    LAST_16:            'Round of 16',
+    ROUND_OF_16:        'Round of 16',
+    QUARTER_FINALS:     'Quarter-finals',
+    SEMI_FINALS:        'Semi-finals',
+    THIRD_PLACE:        'Third Place',
+    FINAL:              'Final',
   }
-  return null
+  if (m.stage && KNOCKOUT_LABELS[m.stage]) return KNOCKOUT_LABELS[m.stage]
+  if (m.matchday) return `Matchday ${m.matchday}`
+  if (m.stage === 'GROUP_STAGE') {
+    return m.group ? `Group Stage — ${m.group.replace('GROUP_', 'Group ')}` : 'Group Stage'
+  }
+  return m.stage ?? null
 }
 
 async function syncCompetition(slug, fdId, season, dateRange = null) {

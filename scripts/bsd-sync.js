@@ -302,6 +302,25 @@ async function syncSeason(league, year) {
   const events = await bsdFetchAll('/events/', { league_id: league.bsdLeagueId, season_id: bsdSeason.id });
   console.log(`[events] ${events.length} events fetched from BSD`);
 
+  // Some leagues (Belgian Pro League) restart round_number at 1 for the
+  // play-off phase with round_name still empty — those events must not be
+  // labeled "Regular Season - N" or they collide with the real rounds 1..N.
+  // Play-off events are the small-numbered rounds kicking off after the
+  // season's final regular round.
+  const playoffEvents = new Set();
+  if (league.country) {
+    const numbered = events.filter((e) => !e.round_name && e.round_number != null && e.event_date);
+    if (numbered.length > 0) {
+      const maxRound = Math.max(...numbered.map((e) => e.round_number));
+      const lastRegular = Math.max(
+        ...numbered.filter((e) => e.round_number === maxRound).map((e) => new Date(e.event_date).getTime())
+      );
+      for (const e of numbered) {
+        if (e.round_number < maxRound && new Date(e.event_date).getTime() > lastRegular) playoffEvents.add(e.id);
+      }
+    }
+  }
+
   const ourTeams = await fetchAllRows('teams', 'id, name, bsd_team_id');
   const ourTeamsByNorm = new Map(ourTeams.map((t) => [normalizeTeamName(t.name), t]));
   const ourTeamsByBsdId = new Map(ourTeams.filter((t) => t.bsd_team_id != null).map((t) => [t.bsd_team_id, t.id]));
@@ -348,7 +367,9 @@ async function syncSeason(league, year) {
       // BSD often sends round_name as '' (not null) alongside a valid
       // round_number — `||` so empty strings fall through to the number.
       round: event.round_name || (event.round_number != null
-        ? (league.country ? `Regular Season - ${event.round_number}` : `Round ${event.round_number}`)
+        ? (playoffEvents.has(event.id)
+          ? `Play-offs - ${event.round_number}`
+          : league.country ? `Regular Season - ${event.round_number}` : `Round ${event.round_number}`)
         : null),
       bsd_event_id: event.id,
     };

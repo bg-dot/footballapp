@@ -103,12 +103,32 @@ async function fetchAllRows(table, select, filter) {
   return rows;
 }
 
-function roundLabel(event, isLeague) {
+function roundLabel(event, isLeague, isPlayoff) {
   if (event.round_name) return event.round_name;
   if (event.round_number != null) {
+    if (isPlayoff) return `Play-offs - ${event.round_number}`;
     return isLeague ? `Regular Season - ${event.round_number}` : `Round ${event.round_number}`;
   }
   return null;
+}
+
+// Some leagues (Belgian Pro League) restart round_number at 1 for the
+// play-off phase with round_name still empty, colliding with the regular
+// season's "Regular Season - 1..N" labels. The play-off phase is the set
+// of small-numbered rounds kicking off AFTER the season's final regular
+// round has been played.
+function playoffEventIds(events) {
+  const numbered = events.filter((e) => !e.round_name && e.round_number != null && e.event_date);
+  if (numbered.length === 0) return new Set();
+  const maxRound = Math.max(...numbered.map((e) => e.round_number));
+  const lastRegular = Math.max(
+    ...numbered.filter((e) => e.round_number === maxRound).map((e) => new Date(e.event_date).getTime())
+  );
+  const ids = new Set();
+  for (const e of numbered) {
+    if (e.round_number < maxRound && new Date(e.event_date).getTime() > lastRegular) ids.add(e.id);
+  }
+  return ids;
 }
 
 async function main() {
@@ -169,9 +189,13 @@ async function main() {
         continue;
       }
 
+      const playoffs = cfg.country != null ? playoffEventIds(events) : new Set();
+      if (playoffs.size > 0) {
+        console.log(`[${comp.name} ${season.year}] ${playoffs.size} events detected as play-off phase (round_number restarted)`);
+      }
       const labelByEventId = new Map();
       for (const ev of events) {
-        const label = roundLabel(ev, cfg.country != null);
+        const label = roundLabel(ev, cfg.country != null, playoffs.has(ev.id));
         if (label != null) labelByEventId.set(ev.id, label);
       }
 
