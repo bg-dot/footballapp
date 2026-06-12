@@ -101,6 +101,49 @@ async function main() {
     .eq('season_id', season.id)
   if (mErr) throw mErr
 
+  // Not every national team resolves via bsd_team_id, so propagate group
+  // membership through the fixture list: group-stage opponents are always
+  // in the same group. Union-find over group-stage matches, then label
+  // each component with the group letter of its already-mapped members.
+  const isKnockout = (round) => round && /round of|quarter|semi|final|third|play-?off|knockout/i.test(round)
+  const parent = new Map()
+  const find = (x) => {
+    if (!parent.has(x)) parent.set(x, x)
+    while (parent.get(x) !== x) {
+      parent.set(x, parent.get(parent.get(x)))
+      x = parent.get(x)
+    }
+    return x
+  }
+  const union = (a, b) => {
+    const ra = find(a), rb = find(b)
+    if (ra !== rb) parent.set(ra, rb)
+  }
+  for (const m of matches ?? []) {
+    if (isKnockout(m.round)) continue
+    union(m.home_team_id, m.away_team_id)
+  }
+  const componentGroups = new Map() // root -> Set of group labels from seeds
+  for (const [teamId, groupName] of groupByTeamId) {
+    if (!parent.has(teamId)) continue
+    const root = find(teamId)
+    let set = componentGroups.get(root)
+    if (!set) { set = new Set(); componentGroups.set(root, set) }
+    set.add(groupName)
+  }
+  let propagated = 0
+  for (const teamId of parent.keys()) {
+    if (groupByTeamId.has(teamId)) continue
+    const labels = componentGroups.get(find(teamId))
+    if (labels && labels.size === 1) {
+      groupByTeamId.set(teamId, [...labels][0])
+      propagated++
+    } else if (labels && labels.size > 1) {
+      console.warn(`  ! team ${teamId}: ambiguous component (${[...labels].join(', ')}) — skipped`)
+    }
+  }
+  console.log(`  → ${propagated} more teams placed via fixture propagation (${groupByTeamId.size} total)`)
+
   const stats = new Map() // team uuid -> row
   const get = (teamId) => {
     let s = stats.get(teamId)

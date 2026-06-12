@@ -10,15 +10,16 @@ import Link from 'next/link'
 
 export const revalidate = 300
 
-// Festival palette — one pastel per group/stage, rotating.
+// FIFA 26 brand palette — bold red/blue/purple/green stripes, rotating
+// per group/stage.
 const PASTELS = [
-  '#f4a9a8', // coral
-  '#f7c873', // apricot
-  '#f5e27a', // lemon
-  '#8fd6a0', // mint
-  '#7ec8e3', // sky
-  '#b9a7f0', // lilac
-  '#f2a0c8', // rose
+  '#e8112d', // FIFA red
+  '#3358e0', // electric blue
+  '#7b61d6', // violet
+  '#00b07c', // green
+  '#f47c20', // orange
+  '#c9b6f0', // lilac
+  '#27c4c1', // teal
 ]
 const pastel = (i: number) => PASTELS[i % PASTELS.length]
 
@@ -216,14 +217,17 @@ function TeamCell({ team, right }: { team: TeamRef; right?: boolean }) {
       alignItems: 'center',
       gap: '7px',
       flexDirection: right ? 'row-reverse' : 'row',
+      minWidth: 0,
+      maxWidth: '100%',
     }}>
       {team?.logo_url ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={team.logo_url} alt="" style={{ width: 18, height: 18, objectFit: 'contain' }} />
+        <img src={team.logo_url} alt="" style={{ width: 18, height: 18, objectFit: 'contain', flexShrink: 0 }} />
       ) : (
-        <span style={{ width: 18, height: 18, borderRadius: '50%', background: '#242424', display: 'inline-block' }} />
+        <span style={{ width: 18, height: 18, borderRadius: '50%', background: '#242424', display: 'inline-block', flexShrink: 0 }} />
       )}
-      <span>{team?.name ?? 'TBD'}</span>
+      {/* Long names (Bosnia-Herzegovina…) truncate instead of resizing rows */}
+      <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{team?.name ?? 'TBD'}</span>
     </span>
   )
 }
@@ -246,7 +250,7 @@ function MatchRow({ m, accent }: { m: WcMatch; accent: string }) {
         fontSize: '13px',
         color: '#e6e0d4',
       }}>
-        <div style={{ textAlign: 'right' }}><TeamCell team={m.home_team} right /></div>
+        <div style={{ textAlign: 'right', minWidth: 0, display: 'flex', justifyContent: 'flex-end' }}><TeamCell team={m.home_team} right /></div>
         <div style={{
           textAlign: 'center',
           minWidth: '64px',
@@ -258,7 +262,7 @@ function MatchRow({ m, accent }: { m: WcMatch; accent: string }) {
           {played || live ? `${m.home_score} – ${m.away_score}` : fmtTime(m.kickoff_at)}
           {live && <span style={{ display: 'block', fontSize: '9px', color: accent, letterSpacing: '0.1em' }}>LIVE</span>}
         </div>
-        <div><TeamCell team={m.away_team} /></div>
+        <div style={{ minWidth: 0, display: 'flex' }}><TeamCell team={m.away_team} /></div>
       </div>
     </Link>
   )
@@ -351,39 +355,49 @@ export default async function WorldCupPage() {
   const bracketStages = KNOCKOUT_STAGES.filter(s => bracket.has(s.key))
 
   return (
-    <div>
-      {/* ── Tournament header ── */}
+    <div style={{
+      background: 'linear-gradient(175deg, #1c1230 0%, #131c30 30%, #122420 60%, #241218 100%)',
+    }}>
+      {/* ── Tournament header (slides under the fixed navbar) ── */}
       <div style={{
         position: 'relative',
         overflow: 'hidden',
-        background: 'linear-gradient(150deg, #1b2a3d 0%, #16202c 38%, #1f1a2b 72%, #2b1c20 100%)',
-        padding: '84px 0 0',
+        marginTop: '-52px',
+        background: '#160f24',
+        padding: '130px 0 0',
       }}>
-        {/* Pastel confetti dots */}
-        <div aria-hidden style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
-          {PASTELS.map((c, i) => (
-            <span key={i} style={{
-              position: 'absolute',
-              top: `${12 + (i * 37) % 70}%`,
-              left: `${(i * 53 + 8) % 96}%`,
-              width: i % 2 ? '10px' : '16px',
-              height: i % 2 ? '10px' : '16px',
-              borderRadius: '50%',
-              background: c,
-              opacity: 0.22,
-              filter: 'blur(1px)',
-            }} />
-          ))}
-        </div>
+        {/* FIFA-26-style bold diagonal stripes */}
+        <div aria-hidden style={{
+          position: 'absolute',
+          inset: 0,
+          pointerEvents: 'none',
+          background: `repeating-linear-gradient(115deg, ${PASTELS.map((c, i) => `${c} ${i * 90}px, ${c} ${i * 90 + 90}px`).join(', ')})`,
+          opacity: 0.16,
+        }} />
+        <div aria-hidden style={{
+          position: 'absolute',
+          inset: 0,
+          pointerEvents: 'none',
+          background: 'linear-gradient(180deg, rgba(15,10,26,0.55) 0%, rgba(15,10,26,0.25) 55%, rgba(15,10,26,0.75) 100%)',
+        }} />
 
         <div className="container" style={{ padding: '0 20px', position: 'relative' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '24px', flexWrap: 'wrap' }}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/logos/world-cup.png"
-              alt="FIFA World Cup"
-              style={{ width: 92, height: 92, objectFit: 'contain', filter: 'drop-shadow(0 6px 18px rgba(0,0,0,0.6))' }}
-            />
+          <div style={{ display: 'flex', alignItems: 'center', gap: '26px', flexWrap: 'wrap' }}>
+            {/* FIFA-style white logo tile */}
+            <div style={{
+              background: '#ffffff',
+              borderRadius: '20px',
+              padding: '12px',
+              boxShadow: '0 10px 30px rgba(0,0,0,0.45)',
+              flexShrink: 0,
+            }}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/logos/world-cup.png"
+                alt="FIFA World Cup"
+                style={{ width: 76, height: 76, objectFit: 'contain', display: 'block' }}
+              />
+            </div>
             <div>
               <div style={{
                 display: 'inline-block',
@@ -391,10 +405,10 @@ export default async function WorldCupPage() {
                 fontWeight: 800,
                 letterSpacing: '0.18em',
                 textTransform: 'uppercase',
-                color: '#16202c',
-                background: pastel(1),
+                color: '#ffffff',
+                background: PASTELS[0],
                 borderRadius: '999px',
-                padding: '4px 12px',
+                padding: '5px 14px',
                 marginBottom: '12px',
               }}>
                 Tournament special
@@ -419,24 +433,25 @@ export default async function WorldCupPage() {
             </div>
           </div>
 
-          {/* Stat chips */}
-          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', margin: '22px 0 26px' }}>
+          {/* Stat chips — fixed size so long labels don't change the boxes */}
+          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', margin: '24px 0 28px' }}>
             {[
               ['48', 'teams'],
               ['12', 'groups'],
               ['104', 'matches'],
-              ['3', 'host nations'],
+              ['3', 'hosts'],
               ['1', 'trophy'],
             ].map(([n, label], i) => (
               <div key={label} style={{
-                background: `${pastel(i)}22`,
-                border: `1px solid ${pastel(i)}55`,
-                borderRadius: '10px',
-                padding: '8px 16px',
+                background: pastel(i),
+                borderRadius: '12px',
+                padding: '10px 0',
+                width: '108px',
                 textAlign: 'center',
+                boxShadow: '0 4px 14px rgba(0,0,0,0.35)',
               }}>
-                <span style={{ fontFamily: 'Georgia, serif', fontSize: '20px', fontWeight: 700, color: pastel(i) }}>{n}</span>
-                <span style={{ fontSize: '11px', color: '#b8b2a6', marginLeft: '7px', textTransform: 'uppercase', letterSpacing: '0.08em' }}>{label}</span>
+                <span style={{ fontFamily: 'Georgia, serif', fontSize: '20px', fontWeight: 700, color: '#fff' }}>{n}</span>
+                <span style={{ display: 'block', fontSize: '10px', color: 'rgba(255,255,255,0.85)', textTransform: 'uppercase', letterSpacing: '0.1em', marginTop: '2px' }}>{label}</span>
               </div>
             ))}
           </div>
@@ -534,7 +549,7 @@ export default async function WorldCupPage() {
                             borderTop: '1px solid #242424',
                             background: i < 2 ? `${accent}0e` : 'transparent',
                           }}>
-                            <td style={{ padding: '8px 14px' }}>
+                            <td style={{ padding: '8px 14px', display: 'flex', alignItems: 'center', minWidth: 0 }}>
                               <span style={{
                                 display: 'inline-flex',
                                 width: '17px', height: '17px',
