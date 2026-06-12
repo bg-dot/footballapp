@@ -94,25 +94,26 @@ function profileUpdate(p) {
   };
 }
 
-// Pick the best BSD candidate for a player: prefer an exact (accent-insensitive)
-// name/short_name match, then one whose current club matches ours, else
-// fall back to a single unambiguous result.
-function pickBestMatch(candidates, player, teamBsdIdByTeamId) {
+// Pick the best BSD candidate for a player.
+// `historyBsdTeamIds` is the set of BSD team ids the player has actually
+// appeared for in our DB (from player_appearances) — since lineups came from
+// BSD in the first place, the right candidate's club is almost always in it.
+// Order: filter by team history, then exact (accent-insensitive) name match,
+// then single unambiguous result.
+function pickBestMatch(candidates, player, historyBsdTeamIds) {
   if (candidates.length === 0) return null;
 
-  const playerName = norm(player.name);
-  const exact = candidates.filter(c => norm(c.name) === playerName || norm(c.short_name) === playerName);
-  if (exact.length === 1) return exact[0];
-
-  const pool = exact.length > 1 ? exact : candidates;
-
-  if (player.current_team_id) {
-    const teamBsdId = teamBsdIdByTeamId.get(player.current_team_id);
-    if (teamBsdId) {
-      const teamMatch = pool.filter(c => c.current_team_id === teamBsdId);
-      if (teamMatch.length === 1) return teamMatch[0];
-    }
+  let pool = candidates;
+  if (historyBsdTeamIds && historyBsdTeamIds.size > 0) {
+    const teamMatch = pool.filter(c => historyBsdTeamIds.has(c.current_team_id));
+    if (teamMatch.length === 1) return teamMatch[0];
+    if (teamMatch.length > 1) pool = teamMatch;
   }
+
+  const playerName = norm(player.name);
+  const exact = pool.filter(c => norm(c.name) === playerName || norm(c.short_name) === playerName);
+  if (exact.length === 1) return exact[0];
+  if (exact.length > 1) pool = exact;
 
   return pool.length === 1 ? pool[0] : null;
 }
@@ -130,8 +131,34 @@ async function loadTeamBsdIds() {
   return map;
 }
 
+// player_id -> Set of BSD team ids the player has appeared for
+async function loadPlayerTeamHistory(teamBsdIdByTeamId) {
+  const history = new Map();
+  const pageSize = 1000;
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await withRetry(() => supabase
+      .from('player_appearances')
+      .select('player_id, team_id')
+      .range(from, from + pageSize - 1));
+    if (error) throw error;
+    if (!data || data.length === 0) break;
+    for (const a of data) {
+      const bsdId = teamBsdIdByTeamId.get(a.team_id);
+      if (!bsdId) continue;
+      let set = history.get(a.player_id);
+      if (!set) { set = new Set(); history.set(a.player_id, set); }
+      set.add(bsdId);
+    }
+    if (data.length < pageSize) break;
+  }
+  return history;
+}
+
 async function modeMatch() {
   const teamBsdIdByTeamId = await loadTeamBsdIds();
+  console.log('Loading player team history…');
+  const teamHistory = await loadPlayerTeamHistory(teamBsdIdByTeamId);
+  console.log(`  → team history for ${teamHistory.size} players`);
 
   const players = [];
   const pageSize = 1000;
@@ -166,7 +193,7 @@ async function modeMatch() {
       continue;
     }
 
-    const best = pickBestMatch(candidates, player, teamBsdIdByTeamId);
+    const best = pickBestMatch(candidates, player, teamHistory.get(player.id));
     if (!best) {
       if (candidates.length === 0) notFound++;
       else ambiguous++;
