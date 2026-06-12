@@ -73,10 +73,14 @@ async function main() {
     const totalMatches = [...counts.values()].reduce((s, n) => s + n, 0) / 2;
     console.log(`\n=== ${label} (season_id=${seasonId}) — ${counts.size} teams, ${totalMatches} matches, max ${maxGames} games/team ===`);
 
-    const list = seasonFilter ? sorted : flagged;
+    // The team with maxGames defines the threshold, so it's never
+    // "flagged" itself — but if it's far above the rest, IT is the
+    // anomaly (e.g. a still-unmerged duplicate holding extra matches).
+    // Always show it for context.
+    const list = seasonFilter ? sorted : [sorted[0], ...flagged.filter(([id]) => id !== sorted[0][0])];
     for (const [teamId, n] of list) {
       const t = teamById.get(teamId);
-      const mark = n < threshold ? '  [suspect]' : '';
+      const mark = n < threshold ? '  [suspect]' : n === maxGames ? '  [max]' : '';
       console.log(
         `  ${String(n).padStart(3)} games — "${t?.name ?? teamId}" (api_football_id=${t?.api_football_id ?? 'null'}, bsd_team_id=${t?.bsd_team_id ?? 'null'})${mark}`
       );

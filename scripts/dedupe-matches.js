@@ -160,14 +160,29 @@ async function main() {
       continue;
     }
 
-    // 1. Move bsd_match_data row (if any) to the primary match
-    const { error: bsdErr } = await supabase
+    // 1. Move bsd_match_data row (if any) to the primary match. If the
+    // primary already has one (bsd_match_data.match_id is UNIQUE), drop
+    // the duplicate's row instead of colliding.
+    const { data: primaryBsdData } = await supabase
       .from('bsd_match_data')
-      .update({ match_id: best.id })
-      .eq('match_id', dupe.id);
-    if (bsdErr) {
-      console.log(`  [error] failed to move bsd_match_data: ${bsdErr.message}`);
-      continue;
+      .select('match_id')
+      .eq('match_id', best.id)
+      .maybeSingle();
+    if (primaryBsdData) {
+      const { error: delBsdErr } = await supabase.from('bsd_match_data').delete().eq('match_id', dupe.id);
+      if (delBsdErr) {
+        console.log(`  [error] failed to delete duplicate bsd_match_data: ${delBsdErr.message}`);
+        continue;
+      }
+    } else {
+      const { error: bsdErr } = await supabase
+        .from('bsd_match_data')
+        .update({ match_id: best.id })
+        .eq('match_id', dupe.id);
+      if (bsdErr) {
+        console.log(`  [error] failed to move bsd_match_data: ${bsdErr.message}`);
+        continue;
+      }
     }
 
     // 2. Delete the duplicate first — bsd_event_id is UNIQUE, so it must be
@@ -180,7 +195,13 @@ async function main() {
 
     // 3. Merge fields into primary
     const update = { bsd_event_id: dupe.bsd_event_id };
-    if (best.round == null && dupe.round != null) update.round = dupe.round;
+    // sync-fd.js (football-data.org) stamps every UCL/UEL match with
+    // "Matchday 1" regardless of its real matchday — BSD's round (now
+    // backfilled by bsd-rounds.js) is the trustworthy one for these.
+    const bestRoundIsPlaceholder = best.round === 'Matchday 1';
+    if ((best.round == null || best.round === '' || bestRoundIsPlaceholder) && dupe.round) {
+      update.round = dupe.round;
+    }
     if (best.home_score == null && dupe.home_score != null) update.home_score = dupe.home_score;
     if (best.away_score == null && dupe.away_score != null) update.away_score = dupe.away_score;
     if (best.status === 'scheduled' && dupe.status && dupe.status !== 'scheduled') update.status = dupe.status;
