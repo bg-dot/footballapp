@@ -113,30 +113,6 @@ async function loadPlayerCache() {
   return cache;
 }
 
-async function getOrCreatePlayer(cache, name, position) {
-  const slug = slugify(name);
-  if (!slug) return null;
-  let player = cache.get(slug);
-  if (player) return player;
-
-  const { data, error } = await withRetry(() => supabase
-    .from('players')
-    .insert({ name, slug, position: position || null })
-    .select('id, slug, name')
-    .single());
-  if (error) {
-    // Slug collision (e.g. re-run race) — fetch the existing row.
-    const { data: existing } = await withRetry(() => supabase.from('players').select('id, slug, name').eq('slug', slug).single());
-    if (existing) {
-      cache.set(slug, existing);
-      return existing;
-    }
-    throw error;
-  }
-  cache.set(slug, data);
-  return data;
-}
-
 async function main() {
   console.log('Fetching bsd_match_data rows with lineups…');
   const rows = await fetchRows();
@@ -145,16 +121,15 @@ async function main() {
   const cache = await loadPlayerCache();
   console.log(`  → ${cache.size} existing players`);
 
-  const appearances = []; // pending upserts
-  const teamUpdates = new Map(); // player_id -> { team_id, seenAt }
-  let processed = 0, skipped = 0;
+  // Pass 1 — fully in-memory: collect new players and appearances keyed by
+  // slug, so player creation can be batched instead of one insert per player.
+  const newPlayers = new Map(); // slug -> { name, slug, position }
+  const rawAppearances = []; // appearance rows with `slug` instead of player_id
+  const teamUpdatesBySlug = new Map(); // slug -> { team_id, seenAt }
+  let skipped = 0;
 
-  console.log('Processing matches…');
-  for (let rowIdx = 0; rowIdx < rows.length; rowIdx++) {
-    const row = rows[rowIdx];
-    if ((rowIdx + 1) % 500 === 0 || rowIdx === rows.length - 1) {
-      console.log(`  … match ${rowIdx + 1}/${rows.length} (${cache.size} players, ${appearances.length} appearances so far)`);
-    }
+  console.log('Processing matches (in memory)…');
+  for (const row of rows) {
     const match = row.matches;
     if (!match || !match.kickoff_at) { skipped++; continue; }
     const lineups = row.lineups?.lineups;
@@ -173,13 +148,18 @@ async function main() {
 
       for (const p of [...xi, ...subs]) {
         if (!p.name) continue;
-        const player = await getOrCreatePlayer(cache, p.name, p.position);
-        if (!player) continue;
+        const slug = slugify(p.name);
+        if (!slug) continue;
+
+        if (!cache.has(slug) && !newPlayers.has(slug)) {
+          newPlayers.set(slug, { name: p.name, slug, position: p.position || null });
+        }
 
         const e = events.get(p.name) ?? events.get(p.short_name) ?? null;
 
-        appearances.push({
-          player_id: player.id,
+        rawAppearances.push({
+          slug,
+          kickoff_at: match.kickoff_at,
           match_id: row.match_id,
           team_id: teamId,
           position: p.position || null,
@@ -193,82 +173,121 @@ async function main() {
           sub_out_minute: e?.subOut ?? null,
         });
 
-        const prev = teamUpdates.get(player.id);
+        const prev = teamUpdatesBySlug.get(slug);
         if (!prev || new Date(match.kickoff_at) > new Date(prev.seenAt)) {
-          teamUpdates.set(player.id, { team_id: teamId, seenAt: match.kickoff_at });
+          teamUpdatesBySlug.set(slug, { team_id: teamId, seenAt: match.kickoff_at });
         }
-        processed++;
       }
     }
   }
 
-  console.log(`  → ${processed} player-appearances found (${skipped} matches skipped, no lineup/kickoff)`);
+  console.log(`  → ${rawAppearances.length} player-appearances found (${skipped} matches skipped, no lineup/kickoff)`);
+  console.log(`  → ${newPlayers.size} new players to create`);
+
+  // Batch-create new players (500 per request)
+  const newRows = [...newPlayers.values()];
+  for (let i = 0; i < newRows.length; i += 500) {
+    const batch = newRows.slice(i, i + 500);
+    const { data, error } = await withRetry(() => supabase
+      .from('players')
+      .upsert(batch, { onConflict: 'slug', ignoreDuplicates: true })
+      .select('id, slug, name'));
+    if (error) throw error;
+    for (const p of data ?? []) cache.set(p.slug, p);
+    console.log(`  … created players ${Math.min(i + 500, newRows.length)}/${newRows.length}`);
+  }
+
+  // ignoreDuplicates can omit pre-existing rows from the response — reload
+  // the cache if anything is still missing.
+  if (newRows.some(p => !cache.has(p.slug))) {
+    const fresh = await loadPlayerCache();
+    for (const [slug, p] of fresh) cache.set(slug, p);
+  }
+
+  // Resolve slugs to player ids, deduping (player, match) pairs — duplicate
+  // rows in one upsert batch would error ("cannot affect row a second time").
+  const appearances = [];
+  const seenPairs = new Set();
+  for (const { slug, ...rest } of rawAppearances) {
+    const player = cache.get(slug);
+    if (!player) continue;
+    const key = `${player.id}:${rest.match_id}`;
+    if (seenPairs.has(key)) continue;
+    seenPairs.add(key);
+    appearances.push({ player_id: player.id, ...rest });
+  }
 
   console.log('Upserting player_appearances…');
   const totalBatches = Math.ceil(appearances.length / 500);
   for (let i = 0; i < appearances.length; i += 500) {
-    const batch = appearances.slice(i, i + 500);
+    // kickoff_at is only carried for the in-memory stats pass below
+    const batch = appearances.slice(i, i + 500).map(({ kickoff_at, ...row }) => row);
     const { error } = await withRetry(() => supabase.from('player_appearances').upsert(batch, { onConflict: 'player_id,match_id' }));
     if (error) throw error;
     console.log(`  … batch ${i / 500 + 1}/${totalBatches}`);
   }
 
+  // Batch current_team_id updates via upsert on id (name/slug included since
+  // they're required columns; values are unchanged).
   console.log('Updating current_team_id for players…');
-  let teamUpdateCount = 0;
-  for (const [playerId, { team_id }] of teamUpdates) {
-    if (!team_id) continue;
-    const { error } = await withRetry(() => supabase.from('players').update({ current_team_id: team_id }).eq('id', playerId));
+  const teamRows = [];
+  for (const [slug, { team_id }] of teamUpdatesBySlug) {
+    const player = cache.get(slug);
+    if (player && team_id) teamRows.push({ id: player.id, name: player.name, slug, current_team_id: team_id });
+  }
+  for (let i = 0; i < teamRows.length; i += 500) {
+    const batch = teamRows.slice(i, i + 500);
+    const { error } = await withRetry(() => supabase.from('players').upsert(batch, { onConflict: 'id' }));
     if (error) throw error;
-    teamUpdateCount++;
-    if (teamUpdateCount % 250 === 0) console.log(`  … ${teamUpdateCount}/${teamUpdates.size} players`);
+    console.log(`  … ${Math.min(i + 500, teamRows.length)}/${teamRows.length}`);
   }
 
+  // Aggregate stats are computed from this run's full appearance set (the
+  // upsert above makes the DB match it), so no re-reads are needed.
   console.log('Recomputing player aggregate stats…');
-  const playerIds = [...new Set(appearances.map(a => a.player_id))];
-  for (let i = 0; i < playerIds.length; i += 100) {
-    console.log(`  … players ${Math.min(i + 100, playerIds.length)}/${playerIds.length}`);
-    const batch = playerIds.slice(i, i + 100);
-    const { data: stats, error } = await withRetry(() => supabase
-      .from('player_appearances')
-      .select('player_id, goals, own_goals, yellow_card, red_card, match_id, matches(kickoff_at)')
-      .in('player_id', batch));
+  const byPlayer = new Map();
+  for (const a of appearances) {
+    let s = byPlayer.get(a.player_id);
+    if (!s) {
+      s = { appearances: 0, goals: 0, own_goals: 0, yellow_cards: 0, red_cards: 0, first: null, last: null };
+      byPlayer.set(a.player_id, s);
+    }
+    s.appearances++;
+    s.goals += a.goals;
+    s.own_goals += a.own_goals;
+    if (a.yellow_card) s.yellow_cards++;
+    if (a.red_card) s.red_cards++;
+    const ko = a.kickoff_at;
+    if (ko) {
+      if (!s.first || ko < s.first) s.first = ko;
+      if (!s.last || ko > s.last) s.last = ko;
+    }
+  }
+
+  const playerById = new Map([...cache.values()].map(p => [p.id, p]));
+  const statRows = [];
+  for (const [playerId, s] of byPlayer) {
+    const player = playerById.get(playerId);
+    if (!player) continue;
+    statRows.push({
+      id: playerId,
+      name: player.name,
+      slug: player.slug,
+      appearances: s.appearances,
+      goals: s.goals,
+      own_goals: s.own_goals,
+      yellow_cards: s.yellow_cards,
+      red_cards: s.red_cards,
+      first_seen_at: s.first,
+      last_seen_at: s.last,
+      updated_at: new Date().toISOString(),
+    });
+  }
+  for (let i = 0; i < statRows.length; i += 500) {
+    const batch = statRows.slice(i, i + 500);
+    const { error } = await withRetry(() => supabase.from('players').upsert(batch, { onConflict: 'id' }));
     if (error) throw error;
-
-    const byPlayer = new Map();
-    for (const a of stats) {
-      let s = byPlayer.get(a.player_id);
-      if (!s) {
-        s = { appearances: 0, goals: 0, own_goals: 0, yellow_cards: 0, red_cards: 0, first: null, last: null };
-        byPlayer.set(a.player_id, s);
-      }
-      s.appearances++;
-      s.goals += a.goals;
-      s.own_goals += a.own_goals;
-      if (a.yellow_card) s.yellow_cards++;
-      if (a.red_card) s.red_cards++;
-      const ko = a.matches?.kickoff_at;
-      if (ko) {
-        if (!s.first || ko < s.first) s.first = ko;
-        if (!s.last || ko > s.last) s.last = ko;
-      }
-    }
-
-    for (const [playerId, s] of byPlayer) {
-      const { error: updErr } = await withRetry(() => supabase
-        .from('players')
-        .update({
-          appearances: s.appearances,
-          goals: s.goals,
-          own_goals: s.own_goals,
-          yellow_cards: s.yellow_cards,
-          red_cards: s.red_cards,
-          first_seen_at: s.first,
-          last_seen_at: s.last,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', playerId));
-      if (updErr) throw updErr;
-    }
+    console.log(`  … ${Math.min(i + 500, statRows.length)}/${statRows.length}`);
   }
 
   console.log(`Done. ${cache.size} players total, ${appearances.length} appearances upserted.`);
