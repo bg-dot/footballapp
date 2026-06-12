@@ -233,6 +233,23 @@ async function syncLeague(slug, year, teamsByBsdId, teamsByName) {
   }
 
   const mapped = rawRows.map(mapRow);
+
+  // Sanity check: no row can have more points than 3 per game played,
+  // and W+D+L must equal games played. Failing rows mean we're reading
+  // the wrong fields (or BSD's table for this season is corrupt) —
+  // refuse to write rather than store impossible standings.
+  const bogus = mapped.filter(
+    (r) => r.points > r.played * 3 || (r.played > 0 && r.won + r.drawn + r.lost !== r.played)
+  );
+  if (bogus.length > 0) {
+    console.log(`[skip] ${comp.name} ${year} — ${bogus.length} row(s) fail sanity checks (points > played*3 or W+D+L != played):`);
+    for (const r of bogus.slice(0, 5)) {
+      console.log(`    "${r.team_name}" played=${r.played} W/D/L=${r.won}/${r.drawn}/${r.lost} pts=${r.points}`);
+    }
+    console.log('  Run with --inspect and share the output.');
+    return;
+  }
+
   let resolved = 0;
   const upserts = [];
   for (const r of mapped) {
@@ -261,9 +278,11 @@ async function syncLeague(slug, year, teamsByBsdId, teamsByName) {
     });
   }
 
+  // rawRows isn't guaranteed to be ordered — report the actual position-1 row.
+  const leader = mapped.find((r) => Number(r.position) === 1) ?? mapped[0];
   console.log(
     `[standings] ${comp.name} ${year} — BSD season "${returnedSeason?.name ?? bsdSeason.name ?? year}", ` +
-    `${resolved}/${rawRows.length} rows resolved (leader: "${mapped[0]?.team_name}" ${mapped[0]?.points} pts)`
+    `${resolved}/${rawRows.length} rows resolved (leader: "${leader?.team_name}" ${leader?.points} pts)`
   );
 
   if (!apply) return;
