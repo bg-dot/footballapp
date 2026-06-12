@@ -206,9 +206,9 @@ def sep() -> None:
 
 # ── Feature helpers ──────────────────────────────────────────────────────────
 
-def form_features(history: list) -> dict:
+def form_features(history: list, default: dict | None = None) -> dict:
     if not history:
-        return {"pts": 0.0, "gf": 0.0, "ga": 0.0, "win_rate": 0.0}
+        return dict(default) if default is not None else {"pts": 0.0, "gf": 0.0, "ga": 0.0, "win_rate": 0.0}
     pts = wins = 0
     total_gf = total_ga = 0
     for m in history:
@@ -244,20 +244,25 @@ def get_last(history: list, before_dt, n: int, home_only=False, away_only=False)
 
 
 def build_row(home_hist, away_hist, kickoff, home_id, away_id, elo,
-              min_history: int = MIN_HISTORY) -> dict | None:
+              min_history: int = MIN_HISTORY, global_form: dict | None = None) -> dict | None:
     ho = get_last(home_hist, kickoff, N_FORM)
     ao = get_last(away_hist, kickoff, N_FORM)
     if len(ho) < min_history or len(ao) < min_history:
         return None
     hh = get_last(home_hist, kickoff, N_FORM, home_only=True)
     aa = get_last(away_hist, kickoff, N_FORM, away_only=True)
-    hf = form_features(ho); af = form_features(ao)
-    hfh = form_features(hh) if hh else hf
-    afa = form_features(aa) if aa else af
+    # Teams with no history (newly promoted clubs, first-time World Cup
+    # squads, ...) fall back to the league-average "average team" profile
+    # instead of zeros — zeros would look like a team on a winless,
+    # goalless run, which biases the model against them. Their Elo
+    # already defaults to ELO_START (neutral) via elo.get(..., ELO_START).
+    hf = form_features(ho, global_form); af = form_features(ao, global_form)
+    hfh = form_features(hh, hf) if hh else hf
+    afa = form_features(aa, af) if aa else af
     h2h = h2h_features(home_hist, away_id, kickoff)
 
-    hf10 = form_features(get_last(home_hist, kickoff, N_FORM_LONG))
-    af10 = form_features(get_last(away_hist, kickoff, N_FORM_LONG))
+    hf10 = form_features(get_last(home_hist, kickoff, N_FORM_LONG), global_form)
+    af10 = form_features(get_last(away_hist, kickoff, N_FORM_LONG), global_form)
 
     home_elo = elo.get(home_id, ELO_START)
     away_elo = elo.get(away_id, ELO_START)
@@ -306,6 +311,24 @@ def main() -> None:
     )
     df = df.sort_values("kickoff_at").reset_index(drop=True)
 
+    # League-average "average team" form profile — used as a neutral
+    # fallback for teams with no match history yet (see build_row).
+    total_pts = total_gf = total_ga = total_win = total_games = 0
+    for _, row in df.iterrows():
+        for gf, ga in ((row["home_score"], row["away_score"]), (row["away_score"], row["home_score"])):
+            total_gf += gf
+            total_ga += ga
+            if gf > ga:
+                total_pts += 3
+                total_win += 1
+            elif gf == ga:
+                total_pts += 1
+            total_games += 1
+    GLOBAL_FORM = {
+        "pts": total_pts / total_games, "gf": total_gf / total_games,
+        "ga": total_ga / total_games, "win_rate": total_win / total_games,
+    }
+
     # ── Step 2: Feature engineering ───────────────────────────
     step(2, "Engineering features (chronological form + H2H + Elo + rest)...")
 
@@ -319,7 +342,7 @@ def main() -> None:
         hh = team_history.get(home_id, [])
         ah = team_history.get(away_id, [])
 
-        feats = build_row(hh, ah, kickoff, home_id, away_id, elo)
+        feats = build_row(hh, ah, kickoff, home_id, away_id, elo, global_form=GLOBAL_FORM)
         if feats is None:
             skipped += 1
         else:
@@ -472,9 +495,13 @@ def main() -> None:
         home_id, away_id = match["home_team_id"], match["away_team_id"]
         kickoff = pd.to_datetime(match["kickoff_at"], utc=True)
 
+        # min_history=0: even a team with zero recorded matches (newly
+        # promoted club, first World Cup appearance, ...) gets a
+        # prediction via the league-average form fallback + neutral
+        # (1500) Elo, rather than being skipped entirely.
         feats = build_row(
             team_history.get(home_id, []), team_history.get(away_id, []),
-            kickoff, home_id, away_id, elo, min_history=1,
+            kickoff, home_id, away_id, elo, min_history=0, global_form=GLOBAL_FORM,
         )
         if feats is None:
             skipped += 1
