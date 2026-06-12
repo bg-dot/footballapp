@@ -151,7 +151,11 @@ async function modeMatch() {
   console.log(`${players.length} players without a BSD match, processing ${todo.length}…`);
 
   let matched = 0, ambiguous = 0, notFound = 0;
-  for (const player of todo) {
+  for (let i = 0; i < todo.length; i++) {
+    const player = todo[i];
+    if ((i + 1) % 50 === 0 || i === todo.length - 1) {
+      console.log(`  … ${i + 1}/${todo.length} (matched=${matched} ambiguous=${ambiguous} not_found=${notFound})`);
+    }
     let candidates;
     try {
       const page = await bsdFetch('/players/', { name: player.name, limit: 10 });
@@ -202,7 +206,11 @@ async function modeRefresh() {
   console.log(`${players.length} players with a BSD link, refreshing ${todo.length}…`);
 
   let refreshed = 0;
-  for (const player of todo) {
+  for (let i = 0; i < todo.length; i++) {
+    const player = todo[i];
+    if ((i + 1) % 50 === 0 || i === todo.length - 1) {
+      console.log(`  … ${i + 1}/${todo.length} (refreshed=${refreshed})`);
+    }
     let bsdPlayer;
     try {
       bsdPlayer = await bsdFetch(`/players/${player.bsd_player_id}/`);

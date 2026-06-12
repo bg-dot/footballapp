@@ -149,7 +149,12 @@ async function main() {
   const teamUpdates = new Map(); // player_id -> { team_id, seenAt }
   let processed = 0, skipped = 0;
 
-  for (const row of rows) {
+  console.log('Processing matches…');
+  for (let rowIdx = 0; rowIdx < rows.length; rowIdx++) {
+    const row = rows[rowIdx];
+    if ((rowIdx + 1) % 500 === 0 || rowIdx === rows.length - 1) {
+      console.log(`  … match ${rowIdx + 1}/${rows.length} (${cache.size} players, ${appearances.length} appearances so far)`);
+    }
     const match = row.matches;
     if (!match || !match.kickoff_at) { skipped++; continue; }
     const lineups = row.lineups?.lineups;
@@ -200,22 +205,28 @@ async function main() {
   console.log(`  → ${processed} player-appearances found (${skipped} matches skipped, no lineup/kickoff)`);
 
   console.log('Upserting player_appearances…');
+  const totalBatches = Math.ceil(appearances.length / 500);
   for (let i = 0; i < appearances.length; i += 500) {
     const batch = appearances.slice(i, i + 500);
     const { error } = await withRetry(() => supabase.from('player_appearances').upsert(batch, { onConflict: 'player_id,match_id' }));
     if (error) throw error;
+    console.log(`  … batch ${i / 500 + 1}/${totalBatches}`);
   }
 
   console.log('Updating current_team_id for players…');
+  let teamUpdateCount = 0;
   for (const [playerId, { team_id }] of teamUpdates) {
     if (!team_id) continue;
     const { error } = await withRetry(() => supabase.from('players').update({ current_team_id: team_id }).eq('id', playerId));
     if (error) throw error;
+    teamUpdateCount++;
+    if (teamUpdateCount % 250 === 0) console.log(`  … ${teamUpdateCount}/${teamUpdates.size} players`);
   }
 
   console.log('Recomputing player aggregate stats…');
   const playerIds = [...new Set(appearances.map(a => a.player_id))];
   for (let i = 0; i < playerIds.length; i += 100) {
+    console.log(`  … players ${Math.min(i + 100, playerIds.length)}/${playerIds.length}`);
     const batch = playerIds.slice(i, i + 100);
     const { data: stats, error } = await withRetry(() => supabase
       .from('player_appearances')
