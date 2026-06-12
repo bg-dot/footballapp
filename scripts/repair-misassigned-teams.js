@@ -143,8 +143,13 @@ async function main() {
     for (const b of bsdRows) {
       if (hasExactNear(b)) continue;
 
-      // API fixtures within 48h sharing exactly one side
+      // API fixtures within 48h sharing exactly one side. Only UNPAIRED
+      // API rows (no bsd_event_id) can be the true identity of a stray
+      // BSD row — an API fixture that already has its BSD twin is
+      // accounted for. This disambiguates rounds where both the phantom's
+      // real fixture and the wrong team's own fixture fall in the window.
       const candidates = apiRows.filter((a) => {
+        if (a.bsd_event_id != null) return false;
         if (Math.abs(new Date(a.kickoff_at) - new Date(b.kickoff_at)) > MS_48H) return false;
         const sameHome = a.home_team_id === b.home_team_id;
         const sameAway = a.away_team_id === b.away_team_id;
