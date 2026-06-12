@@ -19,12 +19,15 @@
 //    whose window is nearest to its kickoff. Works for leagues
 //    ("Regular Season - 12") and cups ("Round of 16", ...) alike.
 //
-// 2. Gap-fill derivation (league seasons with NO official anchors):
-//    Matches processed chronologically; each gets the SMALLEST
-//    round number not yet used by either team. Reproduces official
-//    week numbers for undisturbed schedules; postponed matches fall
-//    into the round both teams skipped. Matches beyond the
-//    theoretical 2*(teams-1) rounds are labeled "Play-offs".
+// 2. Matchday clustering (league seasons with NO official anchors):
+//    Matches are partitioned chronologically into matchdays: walk
+//    them in kickoff order and start a new round as soon as a team
+//    appears a second time in the current round. Unlike per-team
+//    round counters, this is date-faithful — a duplicate or missing
+//    fixture cannot shift every later match of a team into the
+//    wrong week, and postponed matches land in the round actually
+//    played on that date. Matches beyond the theoretical
+//    2*(teams-1) rounds are labeled "Play-offs".
 //
 // 3. Cup seasons with no official anchors (e.g. UCL 2021) are
 //    skipped — week numbers make no sense for knockout football.
@@ -94,7 +97,7 @@ function anchoredFill(rows) {
   return updates;
 }
 
-// ── Strategy 2: gap-fill derivation ──────────────────────────
+// ── Strategy 2: matchday clustering ──────────────────────────
 function gapFillDerive(rows) {
   const sorted = [...rows].sort((a, b) => new Date(a.kickoff_at) - new Date(b.kickoff_at));
 
@@ -105,19 +108,18 @@ function gapFillDerive(rows) {
   }
   const maxRound = 2 * (teams.size - 1);
 
-  const used = new Map(); // team_id -> Set of round numbers
+  let round = 1;
+  let inRound = new Set(); // team ids seen in the current matchday
   const updates = [];
   for (const m of sorted) {
-    if (!used.has(m.home_team_id)) used.set(m.home_team_id, new Set());
-    if (!used.has(m.away_team_id)) used.set(m.away_team_id, new Set());
-    const h = used.get(m.home_team_id);
-    const a = used.get(m.away_team_id);
-    let r = 1;
-    while (h.has(r) || a.has(r)) r++;
-    h.add(r);
-    a.add(r);
+    if (inRound.has(m.home_team_id) || inRound.has(m.away_team_id)) {
+      round++;
+      inRound = new Set();
+    }
+    inRound.add(m.home_team_id);
+    inRound.add(m.away_team_id);
     if (m.api_football_id != null) continue; // official rows keep their labels
-    const label = r > maxRound ? 'Play-offs' : `Regular Season - ${r}`;
+    const label = round > maxRound ? 'Play-offs' : `Regular Season - ${round}`;
     if (label !== m.round) updates.push({ id: m.id, round: label });
   }
   return { updates, maxRound };
