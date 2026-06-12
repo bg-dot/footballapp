@@ -103,13 +103,20 @@ async function main() {
   // Per-team finished match counts across ALL rounds (incl. play-offs) —
   // used to spot corrupt standings rows where one row aggregates two
   // clubs (BSD does this for some seasons: played=76 in a 38-game league).
-  const finishedCount = new Map(); // season_id -> Map(team_id -> n)
+  const finishedCount = new Map(); // season_id -> Map(team_id -> n), all rounds
+  const regularCount = new Map(); // season_id -> Map(team_id -> n), Regular Season only
   for (const m of matches) {
     if (m.status !== 'finished') continue;
     if (!finishedCount.has(m.season_id)) finishedCount.set(m.season_id, new Map());
     const c = finishedCount.get(m.season_id);
     c.set(m.home_team_id, (c.get(m.home_team_id) ?? 0) + 1);
     c.set(m.away_team_id, (c.get(m.away_team_id) ?? 0) + 1);
+    if (m.round?.startsWith('Regular Season')) {
+      if (!regularCount.has(m.season_id)) regularCount.set(m.season_id, new Map());
+      const r = regularCount.get(m.season_id);
+      r.set(m.home_team_id, (r.get(m.home_team_id) ?? 0) + 1);
+      r.set(m.away_team_id, (r.get(m.away_team_id) ?? 0) + 1);
+    }
   }
 
   // Only count regular-season matches — seasons can carry extra
@@ -144,9 +151,18 @@ async function main() {
     // A standings row whose `played` exceeds that team's actual finished
     // match count (or whose points are impossible) is corrupt — e.g. a
     // BSD merged-team row like "Stade Rennais" played=76 pts=119.
+    // A row is corrupt or stale when its `played` matches NEITHER the
+    // team's regular-season finished count NOR its all-rounds count
+    // (the latter covers leagues whose official table includes
+    // play-offs, e.g. Belgian Pro League). Catches both merged-team
+    // rows (played=76) and stale BSD snapshots missing final rounds
+    // (La Liga 24/25 frozen at 3 points short).
     const perTeam = finishedCount.get(season.id) ?? new Map();
+    const perTeamReg = regularCount.get(season.id) ?? new Map();
     const corrupt = (standingsRows.get(season.id) ?? []).filter(
-      (r) => r.played > (perTeam.get(r.team_id) ?? 0) + 2 || r.points > r.played * 3
+      (r) =>
+        r.points > r.played * 3 ||
+        (r.played !== (perTeamReg.get(r.team_id) ?? 0) && r.played !== (perTeam.get(r.team_id) ?? 0))
     );
 
     if (existingRows >= table.length && corrupt.length === 0) continue;
