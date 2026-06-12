@@ -16,6 +16,7 @@
 import dotenv from 'dotenv';
 dotenv.config({ path: '.env.local' });
 import { createClient } from '@supabase/supabase-js';
+import { writeFileSync } from 'fs';
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -165,7 +166,7 @@ async function modeMatch() {
   for (let from = 0; ; from += pageSize) {
     const { data, error } = await withRetry(() => supabase
       .from('players')
-      .select('id, name, current_team_id')
+      .select('id, name, slug, appearances, current_team_id')
       .is('bsd_player_id', null)
       .range(from, from + pageSize - 1));
     if (error) throw error;
@@ -177,6 +178,11 @@ async function modeMatch() {
   const todo = LIMIT ? players.slice(0, LIMIT) : players;
   console.log(`${players.length} players without a BSD match, processing ${todo.length}…`);
 
+  // bsd_player_id unique-constraint collisions: BSD resolved this player to
+  // an id already linked to another of our rows — strong evidence the two
+  // rows are the same person. Collected in the same {a, b} format
+  // scripts/merge-players.js consumes.
+  const collisions = [];
   let matched = 0, ambiguous = 0, notFound = 0;
   for (let i = 0; i < todo.length; i++) {
     const player = todo[i];
@@ -203,14 +209,37 @@ async function modeMatch() {
 
     const { error } = await withRetry(() => supabase.from('players').update(profileUpdate(best)).eq('id', player.id));
     if (error) {
-      // bsd_player_id already linked to another row (duplicate name match) — skip.
-      console.error(`  ${player.name}: update failed — ${error.message}`);
+      if (/players_bsd_player_id_key/.test(error.message)) {
+        // bsd_player_id already linked to another row → likely the same real
+        // player under a different name spelling. Record as a merge candidate.
+        const { data: existing } = await withRetry(() => supabase
+          .from('players')
+          .select('id, name, slug, appearances, bsd_player_id')
+          .eq('bsd_player_id', best.id)
+          .single());
+        if (existing) {
+          collisions.push({
+            a: existing,
+            b: { id: player.id, name: player.name, slug: player.slug ?? null, appearances: player.appearances ?? null, bsd_player_id: null },
+            shared_teams: [],
+            bsd_name: best.name,
+          });
+          console.warn(`  ${player.name}: bsd id ${best.id} already on "${existing.name}" — recorded as merge candidate`);
+        }
+      } else {
+        console.error(`  ${player.name}: update failed — ${error.message}`);
+      }
     } else {
       matched++;
     }
     await sleep(150);
   }
 
+  if (collisions.length > 0) {
+    writeFileSync('bsd-collisions.json', JSON.stringify(collisions, null, 2));
+    console.log(`→ ${collisions.length} bsd-id collisions written to bsd-collisions.json`);
+    console.log('  Review and merge with: node scripts/merge-players.js --pairs=bsd-collisions.json');
+  }
   console.log(`Done. matched=${matched} ambiguous=${ambiguous} not_found=${notFound}`);
 }
 
