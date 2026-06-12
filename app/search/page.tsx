@@ -66,6 +66,27 @@ async function searchMatches(q: string) {
   return { matches: matches ?? [], vsMode: false }
 }
 
+type PlayerResult = {
+  id: string
+  name: string
+  slug: string
+  position: string | null
+  appearances: number
+  goals: number
+  current_team: { name: string; logo_url: string | null } | null
+}
+
+async function searchPlayers(q: string): Promise<PlayerResult[]> {
+  const supabase = createSupabaseAdminClient()
+  const { data } = await supabase
+    .from('players')
+    .select('id, name, slug, position, appearances, goals, current_team:teams(name, logo_url)')
+    .ilike('name', `%${q}%`)
+    .order('appearances', { ascending: false })
+    .limit(8)
+  return (data as unknown as PlayerResult[]) ?? []
+}
+
 function formatDate(dateStr: string) {
   return new Date(dateStr).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 }
@@ -78,9 +99,9 @@ export default async function SearchPage({
   const { q } = await searchParams
   const query = q?.trim() ?? ''
 
-  const { matches, vsMode, teamA, teamB } = query.length >= 2
-    ? await searchMatches(query)
-    : { matches: [], vsMode: false, teamA: undefined, teamB: undefined }
+  const [{ matches, vsMode, teamA, teamB }, players] = query.length >= 2
+    ? await Promise.all([searchMatches(query), query.match(/\svs\.?\s/i) ? Promise.resolve([]) : searchPlayers(query)])
+    : [{ matches: [], vsMode: false, teamA: undefined, teamB: undefined }, []]
 
   return (
     <div className="container" style={{ padding: '40px 20px' }}>
@@ -113,11 +134,67 @@ export default async function SearchPage({
         </div>
       )}
 
-      {query && matches.length === 0 && (
+      {players.length > 0 && (
+        <div style={{ marginBottom: '32px' }}>
+          <h2 style={{
+            fontSize: '12px',
+            fontWeight: 700,
+            textTransform: 'uppercase',
+            letterSpacing: '0.06em',
+            color: '#8a8278',
+            marginBottom: '8px',
+          }}>
+            Players
+          </h2>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+            {players.map((p) => (
+              <Link key={p.id} href={`/players/${p.slug}`} style={{ textDecoration: 'none' }}>
+                <div className="search-row" style={{
+                  display: 'grid',
+                  gridTemplateColumns: '28px 1fr auto',
+                  alignItems: 'center',
+                  gap: '14px',
+                }}>
+                  {p.current_team?.logo_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={p.current_team.logo_url} alt="" style={{ width: 24, height: 24, objectFit: 'contain' }} />
+                  ) : (
+                    <div style={{ width: 24, height: 24, borderRadius: '50%', background: '#242424' }} />
+                  )}
+                  <div>
+                    <div style={{ fontSize: '14px', color: '#ddd8cc', fontWeight: 500 }}>{p.name}</div>
+                    <div style={{ fontSize: '11px', color: '#525050' }}>
+                      {[p.current_team?.name, p.position].filter(Boolean).join(' · ')}
+                    </div>
+                  </div>
+                  <div style={{ fontSize: '12px', color: '#8a8278' }}>
+                    {p.appearances} apps · {p.goals} goals
+                  </div>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {query && matches.length === 0 && players.length === 0 && (
         <div style={{ fontSize: '14px', color: '#525050', fontStyle: 'italic' }}>
-          No matches found for &ldquo;{query}&rdquo;.
+          No matches or players found for &ldquo;{query}&rdquo;.
           {vsMode && ' Make sure both team names are spelled correctly.'}
         </div>
+      )}
+
+      {matches.length > 0 && players.length > 0 && (
+        <h2 style={{
+          fontSize: '12px',
+          fontWeight: 700,
+          textTransform: 'uppercase',
+          letterSpacing: '0.06em',
+          color: '#8a8278',
+          marginBottom: '8px',
+        }}>
+          Matches
+        </h2>
       )}
 
       {matches.length > 0 && (
