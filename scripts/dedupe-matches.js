@@ -29,6 +29,7 @@ const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 const apply = process.argv.includes('--apply');
+const inspectNoPair = process.argv.includes('--inspect-nopair');
 
 // Tables (besides bsd_match_data, handled specially) that may reference
 // matches.id via a `match_id` column. If a duplicate row has rows in any
@@ -112,7 +113,18 @@ async function main() {
     const primaries = rows.filter((r) => r.api_football_id != null);
     const dupes = rows.filter((r) => r.api_football_id == null && r.bsd_event_id != null);
     if (primaries.length === 0 || dupes.length === 0) {
-      if (rows.length > 1) skippedNoPair++;
+      if (rows.length > 1) {
+        skippedNoPair++;
+        if (inspectNoPair) {
+          console.log(`\n[no-pair group] season=${rows[0].season_id} home=${rows[0].home_team_id} away=${rows[0].away_team_id}`);
+          for (const r of rows) {
+            console.log(
+              `    id=${r.id} kickoff=${r.kickoff_at} status=${r.status} round=${JSON.stringify(r.round)} ` +
+              `api_football_id=${r.api_football_id ?? 'null'} bsd_event_id=${r.bsd_event_id ?? 'null'}`
+            );
+          }
+        }
+      }
       continue;
     }
 
