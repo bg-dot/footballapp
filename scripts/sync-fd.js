@@ -106,10 +106,12 @@ function mapRound(m) {
     FINAL:              'Final',
   }
   if (m.stage && KNOCKOUT_LABELS[m.stage]) return KNOCKOUT_LABELS[m.stage]
-  if (m.matchday) return `Matchday ${m.matchday}`
-  if (m.stage === 'GROUP_STAGE') {
-    return m.group ? `Group Stage — ${m.group.replace('GROUP_', 'Group ')}` : 'Group Stage'
+  if (m.stage === 'GROUP_STAGE' && m.group) {
+    const group = m.group.replace('GROUP_', 'Group ')
+    return m.matchday ? `${group} · Matchday ${m.matchday}` : group
   }
+  if (m.matchday) return `Matchday ${m.matchday}`
+  if (m.stage === 'GROUP_STAGE') return 'Group Stage'
   return m.stage ?? null
 }
 

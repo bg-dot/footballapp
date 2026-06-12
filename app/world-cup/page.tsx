@@ -2,13 +2,25 @@ import { createSupabaseAdminClient } from '@/lib/supabase-server'
 import Link from 'next/link'
 
 // ── FIFA World Cup 2026 hub ─────────────────────────────────────
-// Special tournament page: today's matches, group standings (12 groups,
-// 48 teams) and the knockout bracket from Round of 32 to the Final.
+// Tournament special: today's matches, the knockout bracket and all
+// 12 group tables, dressed in a pastel festival palette. Groups come
+// from `standings.group_name` (populated by scripts/bsd-worldcup.js),
+// with a fallback that derives them from "Group X" markers in
+// matches.round.
 
 export const revalidate = 300
 
-const GOLD = '#c8a040'
-const GOLD_DIM = '#8a7030'
+// Festival palette — one pastel per group/stage, rotating.
+const PASTELS = [
+  '#f4a9a8', // coral
+  '#f7c873', // apricot
+  '#f5e27a', // lemon
+  '#8fd6a0', // mint
+  '#7ec8e3', // sky
+  '#b9a7f0', // lilac
+  '#f2a0c8', // rose
+]
+const pastel = (i: number) => PASTELS[i % PASTELS.length]
 
 type TeamRef = { id: string; name: string; logo_url: string | null } | null
 
@@ -82,8 +94,8 @@ async function getWorldCupData() {
 // ── Round helpers ───────────────────────────────────────────────
 
 const KNOCKOUT_STAGES: { key: string; label: string; test: (r: string) => boolean }[] = [
-  { key: 'r32', label: 'Round of 32', test: r => /round of 32|1\/16/i.test(r) },
-  { key: 'r16', label: 'Round of 16', test: r => /round of 16|1\/8/i.test(r) },
+  { key: 'r32', label: 'Round of 32', test: r => /round of 32|1\/16|play-?off/i.test(r) },
+  { key: 'r16', label: 'Round of 16', test: r => /round of 16|last.?16|1\/8/i.test(r) },
   { key: 'qf', label: 'Quarter-finals', test: r => /quarter/i.test(r) },
   { key: 'sf', label: 'Semi-finals', test: r => /semi/i.test(r) },
   { key: '3rd', label: 'Third place', test: r => /third|3rd/i.test(r) },
@@ -92,12 +104,74 @@ const KNOCKOUT_STAGES: { key: string; label: string; test: (r: string) => boolea
 
 function knockoutStage(round: string | null) {
   if (!round) return null
-  // Check most specific patterns first so "Quarterfinals" doesn't land in "Final".
   for (const stage of KNOCKOUT_STAGES) {
     if (stage.key === 'final') continue
     if (stage.test(round)) return stage.key
   }
   return KNOCKOUT_STAGES.find(s => s.key === 'final')!.test(round) ? 'final' : null
+}
+
+// Fallback group tables, derived from "Group X" markers in matches.round.
+function standingsFromMatches(matches: WcMatch[]): StandingRow[] {
+  const groupOf = new Map<string, string>() // team id -> Group X
+  const teams = new Map<string, TeamRef>()
+  const stats = new Map<string, { played: number; won: number; drawn: number; lost: number; gf: number; ga: number; points: number }>()
+  const get = (id: string) => {
+    let s = stats.get(id)
+    if (!s) { s = { played: 0, won: 0, drawn: 0, lost: 0, gf: 0, ga: 0, points: 0 }; stats.set(id, s) }
+    return s
+  }
+
+  for (const m of matches) {
+    const groupMatch = m.round?.match(/Group ([A-L])\b/i)
+    if (!groupMatch || !m.home_team || !m.away_team) continue
+    const group = `Group ${groupMatch[1].toUpperCase()}`
+    groupOf.set(m.home_team.id, group)
+    groupOf.set(m.away_team.id, group)
+    teams.set(m.home_team.id, m.home_team)
+    teams.set(m.away_team.id, m.away_team)
+
+    if (m.status !== 'finished' || m.home_score === null || m.away_score === null) {
+      get(m.home_team.id); get(m.away_team.id)
+      continue
+    }
+    const h = get(m.home_team.id)
+    const a = get(m.away_team.id)
+    h.played++; a.played++
+    h.gf += m.home_score; h.ga += m.away_score
+    a.gf += m.away_score; a.ga += m.home_score
+    if (m.home_score > m.away_score) { h.won++; h.points += 3; a.lost++ }
+    else if (m.home_score < m.away_score) { a.won++; a.points += 3; h.lost++ }
+    else { h.drawn++; a.drawn++; h.points++; a.points++ }
+  }
+
+  const rows: StandingRow[] = []
+  const byGroup = new Map<string, string[]>()
+  for (const [teamId, group] of groupOf) {
+    let arr = byGroup.get(group)
+    if (!arr) { arr = []; byGroup.set(group, arr) }
+    arr.push(teamId)
+  }
+  for (const [group, teamIds] of byGroup) {
+    const sorted = teamIds
+      .map(id => ({ id, s: stats.get(id)! }))
+      .sort((x, y) => y.s.points - x.s.points || (y.s.gf - y.s.ga) - (x.s.gf - x.s.ga) || y.s.gf - x.s.gf)
+    sorted.forEach(({ id, s }, i) => {
+      rows.push({
+        team_id: id,
+        group_name: group,
+        position: i + 1,
+        played: s.played,
+        won: s.won,
+        drawn: s.drawn,
+        lost: s.lost,
+        goal_difference: s.gf - s.ga,
+        points: s.points,
+        team: teams.get(id) ?? null,
+      })
+    })
+  }
+  return rows
 }
 
 function isSameDay(a: Date, b: Date) {
@@ -115,6 +189,25 @@ function fmtDate(iso: string) {
 }
 
 // ── Small presentational pieces ─────────────────────────────────
+
+function SectionTitle({ children, color }: { children: React.ReactNode; color: string }) {
+  return (
+    <h2 style={{
+      display: 'inline-flex',
+      alignItems: 'center',
+      gap: '10px',
+      fontSize: '13px',
+      fontWeight: 800,
+      textTransform: 'uppercase',
+      letterSpacing: '0.12em',
+      color,
+      marginBottom: '14px',
+    }}>
+      <span style={{ width: '22px', height: '4px', borderRadius: '2px', background: color, display: 'inline-block' }} />
+      {children}
+    </h2>
+  )
+}
 
 function TeamCell({ team, right }: { team: TeamRef; right?: boolean }) {
   return (
@@ -135,7 +228,7 @@ function TeamCell({ team, right }: { team: TeamRef; right?: boolean }) {
   )
 }
 
-function MatchRow({ m }: { m: WcMatch }) {
+function MatchRow({ m, accent }: { m: WcMatch; accent: string }) {
   const played = m.home_score !== null && m.away_score !== null
   const live = m.status === 'live' || m.status === 'halftime'
   return (
@@ -145,12 +238,13 @@ function MatchRow({ m }: { m: WcMatch }) {
         gridTemplateColumns: '1fr auto 1fr',
         alignItems: 'center',
         gap: '10px',
-        padding: '9px 12px',
-        borderRadius: '6px',
-        background: live ? 'rgba(200,160,64,0.08)' : '#1a1a1a',
-        border: `1px solid ${live ? GOLD_DIM : '#262626'}`,
+        padding: '10px 12px',
+        borderRadius: '8px',
+        background: live ? `${accent}1f` : '#1c1c1c',
+        border: `1px solid ${live ? accent : '#2a2a2a'}`,
+        borderLeft: `4px solid ${accent}`,
         fontSize: '13px',
-        color: '#ddd8cc',
+        color: '#e6e0d4',
       }}>
         <div style={{ textAlign: 'right' }}><TeamCell team={m.home_team} right /></div>
         <div style={{
@@ -158,11 +252,11 @@ function MatchRow({ m }: { m: WcMatch }) {
           minWidth: '64px',
           fontFamily: 'Georgia, serif',
           fontWeight: 700,
-          color: live ? GOLD : played ? '#eee8dc' : '#525050',
+          color: live ? accent : played ? '#f5f0e6' : '#6a665c',
           fontSize: played || live ? '15px' : '11px',
         }}>
           {played || live ? `${m.home_score} – ${m.away_score}` : fmtTime(m.kickoff_at)}
-          {live && <span style={{ display: 'block', fontSize: '9px', color: GOLD, letterSpacing: '0.1em' }}>LIVE</span>}
+          {live && <span style={{ display: 'block', fontSize: '9px', color: accent, letterSpacing: '0.1em' }}>LIVE</span>}
         </div>
         <div><TeamCell team={m.away_team} /></div>
       </div>
@@ -170,7 +264,7 @@ function MatchRow({ m }: { m: WcMatch }) {
   )
 }
 
-function BracketCard({ m }: { m: WcMatch }) {
+function BracketCard({ m, accent }: { m: WcMatch; accent: string }) {
   const played = m.home_score !== null && m.away_score !== null
   const live = m.status === 'live' || m.status === 'halftime'
   const homeWon = played && m.home_score! > m.away_score!
@@ -178,28 +272,29 @@ function BracketCard({ m }: { m: WcMatch }) {
   return (
     <Link href={`/match/${m.id}`} style={{ textDecoration: 'none' }}>
       <div style={{
-        background: '#1a1a1a',
-        border: `1px solid ${live ? GOLD_DIM : '#262626'}`,
-        borderRadius: '6px',
+        background: '#1c1c1c',
+        border: `1px solid ${live ? accent : '#2a2a2a'}`,
+        borderTop: `3px solid ${accent}`,
+        borderRadius: '8px',
         padding: '8px 10px',
         fontSize: '12px',
-        color: '#ddd8cc',
-        minWidth: '170px',
+        color: '#e6e0d4',
+        minWidth: '178px',
       }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', opacity: awayWon ? 0.55 : 1 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', opacity: awayWon ? 0.5 : 1 }}>
           <TeamCell team={m.home_team} />
-          <span style={{ fontFamily: 'Georgia, serif', fontWeight: 700, color: live ? GOLD : '#eee8dc' }}>
+          <span style={{ fontFamily: 'Georgia, serif', fontWeight: 700, color: live ? accent : '#f5f0e6' }}>
             {m.home_score ?? ''}
           </span>
         </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', marginTop: '4px', opacity: homeWon ? 0.55 : 1 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', marginTop: '4px', opacity: homeWon ? 0.5 : 1 }}>
           <TeamCell team={m.away_team} />
-          <span style={{ fontFamily: 'Georgia, serif', fontWeight: 700, color: live ? GOLD : '#eee8dc' }}>
+          <span style={{ fontFamily: 'Georgia, serif', fontWeight: 700, color: live ? accent : '#f5f0e6' }}>
             {m.away_score ?? ''}
           </span>
         </div>
-        <div style={{ marginTop: '5px', fontSize: '10px', color: '#525050' }}>
-          {live ? <span style={{ color: GOLD }}>LIVE</span> : played ? 'FT' : `${fmtDate(m.kickoff_at)} · ${fmtTime(m.kickoff_at)}`}
+        <div style={{ marginTop: '5px', fontSize: '10px', color: '#6a665c' }}>
+          {live ? <span style={{ color: accent, fontWeight: 700 }}>LIVE</span> : played ? 'FT' : `${fmtDate(m.kickoff_at)} · ${fmtTime(m.kickoff_at)}`}
         </div>
       </div>
     </Link>
@@ -232,12 +327,14 @@ export default async function WorldCupPage() {
     .filter(m => m.status !== 'finished' && new Date(m.kickoff_at) > now && !isSameDay(new Date(m.kickoff_at), now))
     .slice(0, 6)
 
-  // Group standings, keyed by group name (Group A … Group L).
+  // Group standings — DB first, matches.round fallback.
+  const groupRows = standings.some(r => r.group_name)
+    ? standings.filter(r => r.group_name)
+    : standingsFromMatches(matches)
   const groups = new Map<string, StandingRow[]>()
-  for (const row of standings) {
-    if (!row.group_name) continue
-    let arr = groups.get(row.group_name)
-    if (!arr) { arr = []; groups.set(row.group_name, arr) }
+  for (const row of groupRows) {
+    let arr = groups.get(row.group_name!)
+    if (!arr) { arr = []; groups.set(row.group_name!, arr) }
     arr.push(row)
   }
   const groupNames = [...groups.keys()].sort()
@@ -257,74 +354,128 @@ export default async function WorldCupPage() {
     <div>
       {/* ── Tournament header ── */}
       <div style={{
-        background: `linear-gradient(160deg, #16202c 0%, #101418 55%, #1c1610 100%)`,
-        borderBottom: `1px solid ${GOLD_DIM}`,
-        padding: '72px 0 36px',
+        position: 'relative',
+        overflow: 'hidden',
+        background: 'linear-gradient(150deg, #1b2a3d 0%, #16202c 38%, #1f1a2b 72%, #2b1c20 100%)',
+        padding: '84px 0 0',
       }}>
-        <div className="container" style={{ padding: '0 20px' }}>
-          <div style={{
-            fontSize: '11px',
-            fontWeight: 700,
-            letterSpacing: '0.18em',
-            textTransform: 'uppercase',
-            color: GOLD,
-            marginBottom: '10px',
-          }}>
-            Tournament special
+        {/* Pastel confetti dots */}
+        <div aria-hidden style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
+          {PASTELS.map((c, i) => (
+            <span key={i} style={{
+              position: 'absolute',
+              top: `${12 + (i * 37) % 70}%`,
+              left: `${(i * 53 + 8) % 96}%`,
+              width: i % 2 ? '10px' : '16px',
+              height: i % 2 ? '10px' : '16px',
+              borderRadius: '50%',
+              background: c,
+              opacity: 0.22,
+              filter: 'blur(1px)',
+            }} />
+          ))}
+        </div>
+
+        <div className="container" style={{ padding: '0 20px', position: 'relative' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '24px', flexWrap: 'wrap' }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/logos/world-cup.png"
+              alt="FIFA World Cup"
+              style={{ width: 92, height: 92, objectFit: 'contain', filter: 'drop-shadow(0 6px 18px rgba(0,0,0,0.6))' }}
+            />
+            <div>
+              <div style={{
+                display: 'inline-block',
+                fontSize: '11px',
+                fontWeight: 800,
+                letterSpacing: '0.18em',
+                textTransform: 'uppercase',
+                color: '#16202c',
+                background: pastel(1),
+                borderRadius: '999px',
+                padding: '4px 12px',
+                marginBottom: '12px',
+              }}>
+                Tournament special
+              </div>
+              <h1 style={{
+                fontFamily: 'Georgia, serif',
+                fontSize: '42px',
+                fontWeight: 700,
+                color: '#f5f0e6',
+                lineHeight: 1.05,
+              }}>
+                FIFA World Cup{' '}
+                <span style={{
+                  background: `linear-gradient(90deg, ${pastel(0)}, ${pastel(2)}, ${pastel(4)})`,
+                  WebkitBackgroundClip: 'text',
+                  backgroundClip: 'text',
+                  color: 'transparent',
+                }}>
+                  {year}
+                </span>
+              </h1>
+            </div>
           </div>
-          <h1 style={{
-            fontFamily: 'Georgia, serif',
-            fontSize: '34px',
-            fontWeight: 700,
-            color: '#eee8dc',
-            lineHeight: 1.1,
-          }}>
-            FIFA World Cup <span style={{ color: GOLD }}>{year}</span>
-          </h1>
-          <p style={{ fontSize: '14px', color: '#8a8278', marginTop: '8px', maxWidth: '560px' }}>
-            48 teams. 12 groups. One trophy. Every match, every group and the full
-            road to the final — all in one place.
-          </p>
+
+          {/* Stat chips */}
+          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', margin: '22px 0 26px' }}>
+            {[
+              ['48', 'teams'],
+              ['12', 'groups'],
+              ['104', 'matches'],
+              ['3', 'host nations'],
+              ['1', 'trophy'],
+            ].map(([n, label], i) => (
+              <div key={label} style={{
+                background: `${pastel(i)}22`,
+                border: `1px solid ${pastel(i)}55`,
+                borderRadius: '10px',
+                padding: '8px 16px',
+                textAlign: 'center',
+              }}>
+                <span style={{ fontFamily: 'Georgia, serif', fontSize: '20px', fontWeight: 700, color: pastel(i) }}>{n}</span>
+                <span style={{ fontSize: '11px', color: '#b8b2a6', marginLeft: '7px', textTransform: 'uppercase', letterSpacing: '0.08em' }}>{label}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Pastel rainbow bottom border */}
+        <div style={{ display: 'flex', height: '5px' }}>
+          {PASTELS.map(c => <div key={c} style={{ flex: 1, background: c }} />)}
         </div>
       </div>
 
-      <div className="container" style={{ padding: '32px 20px 60px' }}>
+      <div className="container" style={{ padding: '34px 20px 60px' }}>
 
         {/* ── Today ── */}
         {todays.length > 0 && (
-          <section style={{ marginBottom: '40px' }}>
-            <h2 style={{
-              fontSize: '12px', fontWeight: 700, textTransform: 'uppercase',
-              letterSpacing: '0.1em', color: GOLD, marginBottom: '12px',
-            }}>
-              Today at the World Cup
-            </h2>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: '8px' }}>
-              {todays.map(m => <MatchRow key={m.id} m={m} />)}
+          <section style={{ marginBottom: '42px' }}>
+            <SectionTitle color={pastel(0)}>Today at the World Cup</SectionTitle>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: '10px' }}>
+              {todays.map((m, i) => <MatchRow key={m.id} m={m} accent={pastel(i)} />)}
             </div>
           </section>
         )}
 
         {/* ── Knockout bracket ── */}
         {bracketStages.length > 0 && (
-          <section style={{ marginBottom: '44px' }}>
-            <h2 style={{
-              fontSize: '12px', fontWeight: 700, textTransform: 'uppercase',
-              letterSpacing: '0.1em', color: GOLD, marginBottom: '12px',
-            }}>
-              Road to the final
-            </h2>
+          <section style={{ marginBottom: '46px' }}>
+            <SectionTitle color={pastel(4)}>Road to the final</SectionTitle>
             <div style={{ overflowX: 'auto', paddingBottom: '8px' }}>
               <div style={{ display: 'flex', gap: '18px', alignItems: 'stretch', minWidth: 'min-content' }}>
-                {bracketStages.map(stage => {
+                {bracketStages.map((stage, si) => {
                   const stageMatches = bracket.get(stage.key)!
                     .sort((a, b) => new Date(a.kickoff_at).getTime() - new Date(b.kickoff_at).getTime())
+                  const accent = pastel(si)
                   return (
                     <div key={stage.key} style={{ display: 'flex', flexDirection: 'column' }}>
                       <div style={{
-                        fontSize: '11px', fontWeight: 700, color: '#8a8278',
+                        fontSize: '11px', fontWeight: 800, color: '#16202c',
                         textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '10px',
-                        textAlign: 'center',
+                        textAlign: 'center', background: accent, borderRadius: '999px', padding: '3px 10px',
                       }}>
                         {stage.label}
                       </div>
@@ -332,7 +483,7 @@ export default async function WorldCupPage() {
                         display: 'flex', flexDirection: 'column', gap: '10px',
                         justifyContent: 'space-around', flex: 1,
                       }}>
-                        {stageMatches.map(m => <BracketCard key={m.id} m={m} />)}
+                        {stageMatches.map(m => <BracketCard key={m.id} m={m} accent={accent} />)}
                       </div>
                     </div>
                   )
@@ -344,60 +495,70 @@ export default async function WorldCupPage() {
 
         {/* ── Groups ── */}
         {groupNames.length > 0 && (
-          <section style={{ marginBottom: '44px' }}>
-            <h2 style={{
-              fontSize: '12px', fontWeight: 700, textTransform: 'uppercase',
-              letterSpacing: '0.1em', color: GOLD, marginBottom: '12px',
-            }}>
-              Group stage
-            </h2>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: '14px' }}>
-              {groupNames.map(name => (
-                <div key={name} style={{
-                  background: '#1a1a1a',
-                  border: '1px solid #262626',
-                  borderRadius: '8px',
-                  overflow: 'hidden',
-                }}>
-                  <div style={{
-                    padding: '9px 14px',
-                    fontSize: '12px',
-                    fontWeight: 700,
-                    color: '#eee8dc',
-                    background: 'rgba(200,160,64,0.08)',
-                    borderBottom: `1px solid #262626`,
+          <section style={{ marginBottom: '46px' }}>
+            <SectionTitle color={pastel(3)}>Group stage</SectionTitle>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: '16px' }}>
+              {groupNames.map((name, gi) => {
+                const accent = pastel(gi)
+                return (
+                  <div key={name} style={{
+                    background: '#1c1c1c',
+                    border: `1px solid ${accent}44`,
+                    borderTop: `4px solid ${accent}`,
+                    borderRadius: '10px',
+                    overflow: 'hidden',
                   }}>
-                    {name}
-                  </div>
-                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
-                    <thead>
-                      <tr style={{ color: '#525050', fontSize: '10px', textTransform: 'uppercase' }}>
-                        <th style={{ textAlign: 'left', padding: '6px 14px', fontWeight: 600 }}>Team</th>
-                        <th style={{ padding: '6px 4px', fontWeight: 600 }}>P</th>
-                        <th style={{ padding: '6px 4px', fontWeight: 600 }}>GD</th>
-                        <th style={{ padding: '6px 14px 6px 4px', fontWeight: 600 }}>Pts</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {groups.get(name)!.map((row, i) => (
-                        <tr key={row.team_id} style={{
-                          color: '#ddd8cc',
-                          borderTop: '1px solid #222',
-                          background: i < 2 ? 'rgba(200,160,64,0.04)' : 'transparent',
-                        }}>
-                          <td style={{ padding: '7px 14px' }}>
-                            <span style={{ color: i < 2 ? GOLD : '#525050', marginRight: '8px', fontSize: '11px' }}>{row.position}</span>
-                            <TeamCell team={row.team} />
-                          </td>
-                          <td style={{ textAlign: 'center', color: '#8a8278' }}>{row.played}</td>
-                          <td style={{ textAlign: 'center', color: '#8a8278' }}>{row.goal_difference > 0 ? `+${row.goal_difference}` : row.goal_difference}</td>
-                          <td style={{ textAlign: 'center', padding: '7px 14px 7px 4px', fontWeight: 700, color: '#eee8dc' }}>{row.points}</td>
+                    <div style={{
+                      padding: '10px 14px',
+                      fontSize: '13px',
+                      fontWeight: 800,
+                      color: accent,
+                      background: `${accent}14`,
+                      letterSpacing: '0.04em',
+                    }}>
+                      {name}
+                    </div>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
+                      <thead>
+                        <tr style={{ color: '#6a665c', fontSize: '10px', textTransform: 'uppercase' }}>
+                          <th style={{ textAlign: 'left', padding: '6px 14px', fontWeight: 600 }}>Team</th>
+                          <th style={{ padding: '6px 4px', fontWeight: 600 }}>P</th>
+                          <th style={{ padding: '6px 4px', fontWeight: 600 }}>GD</th>
+                          <th style={{ padding: '6px 14px 6px 4px', fontWeight: 600 }}>Pts</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ))}
+                      </thead>
+                      <tbody>
+                        {groups.get(name)!.map((row, i) => (
+                          <tr key={row.team_id} style={{
+                            color: '#e6e0d4',
+                            borderTop: '1px solid #242424',
+                            background: i < 2 ? `${accent}0e` : 'transparent',
+                          }}>
+                            <td style={{ padding: '8px 14px' }}>
+                              <span style={{
+                                display: 'inline-flex',
+                                width: '17px', height: '17px',
+                                alignItems: 'center', justifyContent: 'center',
+                                borderRadius: '50%',
+                                background: i < 2 ? accent : '#2a2a2a',
+                                color: i < 2 ? '#16202c' : '#6a665c',
+                                fontSize: '10px', fontWeight: 700,
+                                marginRight: '9px',
+                              }}>
+                                {row.position}
+                              </span>
+                              <TeamCell team={row.team} />
+                            </td>
+                            <td style={{ textAlign: 'center', color: '#8a8478' }}>{row.played}</td>
+                            <td style={{ textAlign: 'center', color: '#8a8478' }}>{row.goal_difference > 0 ? `+${row.goal_difference}` : row.goal_difference}</td>
+                            <td style={{ textAlign: 'center', padding: '8px 14px 8px 4px', fontWeight: 700, color: '#f5f0e6' }}>{row.points}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )
+              })}
             </div>
           </section>
         )}
@@ -406,19 +567,14 @@ export default async function WorldCupPage() {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: '28px' }}>
           {recent.length > 0 && (
             <section>
-              <h2 style={{
-                fontSize: '12px', fontWeight: 700, textTransform: 'uppercase',
-                letterSpacing: '0.1em', color: GOLD, marginBottom: '12px',
-              }}>
-                Latest results
-              </h2>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                {recent.map(m => (
+              <SectionTitle color={pastel(6)}>Latest results</SectionTitle>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '9px' }}>
+                {recent.map((m, i) => (
                   <div key={m.id}>
-                    <div style={{ fontSize: '10px', color: '#525050', margin: '0 0 3px 2px' }}>
+                    <div style={{ fontSize: '10px', color: '#6a665c', margin: '0 0 3px 2px' }}>
                       {m.round} · {fmtDate(m.kickoff_at)}
                     </div>
-                    <MatchRow m={m} />
+                    <MatchRow m={m} accent={pastel(i + 1)} />
                   </div>
                 ))}
               </div>
@@ -426,19 +582,14 @@ export default async function WorldCupPage() {
           )}
           {upcoming.length > 0 && (
             <section>
-              <h2 style={{
-                fontSize: '12px', fontWeight: 700, textTransform: 'uppercase',
-                letterSpacing: '0.1em', color: GOLD, marginBottom: '12px',
-              }}>
-                Coming up
-              </h2>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                {upcoming.map(m => (
+              <SectionTitle color={pastel(2)}>Coming up</SectionTitle>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '9px' }}>
+                {upcoming.map((m, i) => (
                   <div key={m.id}>
-                    <div style={{ fontSize: '10px', color: '#525050', margin: '0 0 3px 2px' }}>
+                    <div style={{ fontSize: '10px', color: '#6a665c', margin: '0 0 3px 2px' }}>
                       {m.round} · {fmtDate(m.kickoff_at)}
                     </div>
-                    <MatchRow m={m} />
+                    <MatchRow m={m} accent={pastel(i + 3)} />
                   </div>
                 ))}
               </div>

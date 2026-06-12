@@ -6,6 +6,7 @@ import Link from 'next/link'
 // nothing outside the tournament window (no matches within ±3 days).
 
 const GOLD = '#c8a040'
+const PASTELS = ['#f4a9a8', '#f7c873', '#f5e27a', '#8fd6a0', '#7ec8e3', '#b9a7f0', '#f2a0c8']
 
 type BannerMatch = {
   id: string
@@ -74,7 +75,6 @@ export default async function WorldCupBanner() {
       <div style={{
         background: 'linear-gradient(120deg, #16202c 0%, #131312 60%, #1c1610 100%)',
         borderTop: '1px solid #2a2418',
-        borderBottom: '1px solid #2a2418',
       }}>
         <div className="container" style={{
           display: 'flex',
@@ -83,15 +83,19 @@ export default async function WorldCupBanner() {
           padding: '12px 20px',
           overflowX: 'auto',
         }}>
-          <div style={{ flexShrink: 0 }}>
-            <div style={{
-              fontSize: '10px', fontWeight: 700, letterSpacing: '0.16em',
-              textTransform: 'uppercase', color: GOLD,
-            }}>
-              World Cup 2026
-            </div>
-            <div style={{ fontSize: '11px', color: '#8a8278' }}>
-              Tournament hub →
+          <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: '10px' }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/logos/world-cup.png" alt="" style={{ width: 30, height: 30, objectFit: 'contain' }} />
+            <div>
+              <div style={{
+                fontSize: '10px', fontWeight: 700, letterSpacing: '0.16em',
+                textTransform: 'uppercase', color: GOLD,
+              }}>
+                World Cup 2026
+              </div>
+              <div style={{ fontSize: '11px', color: '#8a8278' }}>
+                Tournament hub →
+              </div>
             </div>
           </div>
 
@@ -132,6 +136,10 @@ export default async function WorldCupBanner() {
               )
             })}
           </div>
+        </div>
+        {/* Pastel rainbow underline */}
+        <div style={{ display: 'flex', height: '3px' }}>
+          {PASTELS.map(c => <div key={c} style={{ flex: 1, background: c }} />)}
         </div>
       </div>
     </Link>
