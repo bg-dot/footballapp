@@ -1,5 +1,6 @@
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
 import Link from 'next/link'
+import { accentFor } from '@/lib/palette'
 
 async function getMembers(page: number) {
   const supabase = createSupabaseAdminClient()
@@ -90,6 +91,7 @@ export default async function MembersPage({
             <div style={{
               background: '#1e1e1e',
               border: '1px solid #2e2e2e',
+              borderLeft: `3px solid ${accentFor(member.username)}`,
               borderRadius: '6px',
               padding: '16px',
               display: 'flex',
@@ -97,17 +99,18 @@ export default async function MembersPage({
               gap: '12px',
               transition: 'border-color 0.15s',
             }}>
-              {/* Avatar */}
+              {/* Avatar — fallback tinted with the member's accent color */}
               <div style={{
                 width: '40px',
                 height: '40px',
                 borderRadius: '50%',
-                background: '#2e2e2e',
+                background: member.avatar_url ? '#2e2e2e' : `${accentFor(member.username)}33`,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 fontSize: '16px',
-                color: '#525050',
+                fontWeight: 700,
+                color: member.avatar_url ? '#525050' : accentFor(member.username),
                 flexShrink: 0,
                 overflow: 'hidden',
               }}>
