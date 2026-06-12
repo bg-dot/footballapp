@@ -1,3 +1,6 @@
+import Link from 'next/link'
+import { slugifyPlayerName } from '@/lib/slugify'
+
 type LineupPlayer = {
   id: number | null
   name: string
@@ -154,13 +157,14 @@ function PlayerDot({ p, color, x, y, events }: {
       }}>
         {p.jersey_number ?? ''}
       </div>
-      <div style={{
+      <Link href={`/players/${slugifyPlayerName(p.name)}`} style={{
         fontSize: '10px', fontWeight: 600, color: '#fff', textAlign: 'center',
         lineHeight: 1.2, textShadow: '0 1px 3px rgba(0,0,0,0.8)',
         maxWidth: '90px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+        textDecoration: 'none',
       }}>
         {p.short_name || p.name}
-      </div>
+      </Link>
       {e && <EventBadges e={e} />}
     </div>
   )
@@ -233,7 +237,9 @@ function PlayerRow({ p, events }: { p: LineupPlayer; events: Map<string, PlayerE
       }}>
         {p.jersey_number ?? '–'}
       </span>
-      <span style={{ fontSize: '13px', color: '#ddd8cc' }}>{p.name}</span>
+      <Link href={`/players/${slugifyPlayerName(p.name)}`} style={{ fontSize: '13px', color: '#ddd8cc', textDecoration: 'none' }}>
+        {p.name}
+      </Link>
       {e && <EventBadges e={e} />}
       {e?.subbedInMinute != null && (
         <span style={{ fontSize: '11px', color: '#6a6460' }}>{e.subbedInMinute}&apos;</span>
