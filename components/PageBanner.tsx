@@ -21,6 +21,10 @@ const SECTIONS: Record<string, { title: string; accent: string }> = {
   '/daily': { title: 'Daily Challenge', accent: '#e8112d' },
   '/notifications': { title: 'Notifications', accent: '#f47c20' },
   '/players': { title: 'Players', accent: '#00b07c' },
+  '/about': { title: 'About', accent: '#00b07c' },
+  '/contact': { title: 'Contact', accent: '#3358e0' },
+  '/privacy': { title: 'Privacy', accent: '#27c4c1' },
+  '/terms': { title: 'Terms', accent: '#7b61d6' },
 }
 
 export default function PageBanner() {

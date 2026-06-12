@@ -1,4 +1,3 @@
-import Image from "next/image"
 import { unstable_cache } from 'next/cache'
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
 import HeroCta from './HeroCta'
@@ -42,16 +41,27 @@ export default async function HeroSection() {
 
   return (
     <section className="w-full" style={{ position: 'relative', marginTop: '-52px', minHeight: '480px', height: '64vw', maxHeight: '696px', background: '#14181c' }}>
-      {/* Wide landscape image */}
-      <Image
-        src="/hero-world-cup.jpg"
-        alt="Messi vs Mbappe World Cup Final"
-        fill
-        priority
-        className="object-cover"
-        style={{ objectPosition: 'center 8%' }}
-        sizes="100vw"
-      />
+      {/* Background video — the poster image shows until it loads (and
+          stays if /hero.mp4 is missing, so the old hero is the fallback) */}
+      <video
+        autoPlay
+        muted
+        loop
+        playsInline
+        preload="metadata"
+        poster="/hero-world-cup.jpg"
+        aria-label="Football highlights"
+        style={{
+          position: 'absolute',
+          inset: 0,
+          width: '100%',
+          height: '100%',
+          objectFit: 'cover',
+          objectPosition: 'center 8%',
+        }}
+      >
+        <source src="/hero.mp4" type="video/mp4" />
+      </video>
 
       {/* Dark overlay for readability */}
       <div style={{
