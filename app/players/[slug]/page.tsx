@@ -11,6 +11,9 @@ async function getPlayer(slug: string) {
     .select(`
       id, name, slug, position, appearances, goals, own_goals, yellow_cards, red_cards,
       first_seen_at, last_seen_at,
+      short_name, specific_position, nationality, date_of_birth, height_cm, weight_kg,
+      preferred_foot, market_value_eur, contract_until, bsd_rating, potential,
+      injury_risk, attributes, strengths, weaknesses,
       current_team:teams(name, logo_url)
     `)
     .eq('slug', slug)
@@ -79,6 +82,41 @@ const POSITION_NAMES: Record<string, string> = {
   G: 'Goalkeeper', D: 'Defender', M: 'Midfielder', F: 'Forward',
 }
 
+function ageFromDOB(dob: string | null): number | null {
+  if (!dob) return null
+  const birth = new Date(dob)
+  const now = new Date()
+  let age = now.getFullYear() - birth.getFullYear()
+  if (now.getMonth() < birth.getMonth() || (now.getMonth() === birth.getMonth() && now.getDate() < birth.getDate())) age--
+  return age
+}
+
+function formatMarketValue(eur: number | null): string | null {
+  if (eur == null) return null
+  if (eur >= 1_000_000) return `€${(eur / 1_000_000).toFixed(1)}M`
+  if (eur >= 1_000) return `€${(eur / 1_000).toFixed(0)}K`
+  return `€${eur}`
+}
+
+const ATTRIBUTE_LABELS: Record<string, string> = {
+  attacking: 'Attacking', technical: 'Technical', tactical: 'Tactical',
+  defending: 'Defending', creativity: 'Creativity',
+}
+
+function AttributeBar({ label, value }: { label: string; value: number }) {
+  return (
+    <div style={{ marginBottom: '8px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: '#8a8278', marginBottom: '3px' }}>
+        <span>{label}</span>
+        <span style={{ color: '#ddd8cc', fontWeight: 600 }}>{value}</span>
+      </div>
+      <div style={{ height: '4px', borderRadius: '2px', background: '#2a2a2a', overflow: 'hidden' }}>
+        <div style={{ height: '100%', width: `${Math.min(100, value)}%`, background: '#c8782a' }} />
+      </div>
+    </div>
+  )
+}
+
 export default async function PlayerPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params
   const data = await getPlayer(slug)
@@ -143,6 +181,69 @@ export default async function PlayerPage({ params }: { params: Promise<{ slug: s
           </div>
         ))}
       </div>
+
+      {/* BSD profile card */}
+      {(player.nationality || player.date_of_birth || player.bsd_rating != null) && (
+        <div style={{
+          display: 'flex', flexWrap: 'wrap', gap: '24px', marginBottom: '24px',
+          padding: '20px 24px', background: '#161616', border: '1px solid #242424', borderRadius: '8px',
+        }}>
+          <div style={{ flex: '1 1 200px' }}>
+            <div style={{ fontSize: '10px', color: '#5a5858', textTransform: 'uppercase', letterSpacing: '0.1em', fontWeight: 700, marginBottom: '10px' }}>
+              Profile
+            </div>
+            <div style={{ fontSize: '13px', color: '#ddd8cc', lineHeight: 1.8 }}>
+              {player.nationality && <div>Nationality: <strong>{player.nationality}</strong></div>}
+              {player.date_of_birth && <div>Age: <strong>{ageFromDOB(player.date_of_birth)}</strong></div>}
+              {(player.height_cm || player.weight_kg) && (
+                <div>
+                  {player.height_cm && <>Height: <strong>{player.height_cm} cm</strong></>}
+                  {player.height_cm && player.weight_kg && '  ·  '}
+                  {player.weight_kg && <>Weight: <strong>{player.weight_kg} kg</strong></>}
+                </div>
+              )}
+              {player.preferred_foot && <div>Preferred foot: <strong>{player.preferred_foot}</strong></div>}
+              {player.specific_position && <div>Specific position: <strong>{player.specific_position}</strong></div>}
+              {formatMarketValue(player.market_value_eur) && (
+                <div>Market value: <strong style={{ color: '#7fc56f' }}>{formatMarketValue(player.market_value_eur)}</strong></div>
+              )}
+              {player.bsd_rating != null && (
+                <div>Rating: <strong style={{ color: '#e8b830' }}>{player.bsd_rating}</strong></div>
+              )}
+              {player.potential && <div>Potential: <strong>{player.potential}</strong></div>}
+            </div>
+            {(player.strengths?.length > 0 || player.weaknesses?.length > 0) && (
+              <div style={{ marginTop: '12px', display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                {(player.strengths ?? []).map((s: string) => (
+                  <span key={s} style={{
+                    fontSize: '11px', padding: '3px 8px', borderRadius: '4px',
+                    background: 'rgba(80,160,80,0.12)', border: '1px solid rgba(80,160,80,0.3)', color: '#7fc56f',
+                  }}>{s}</span>
+                ))}
+                {(player.weaknesses ?? []).map((w: string) => (
+                  <span key={w} style={{
+                    fontSize: '11px', padding: '3px 8px', borderRadius: '4px',
+                    background: 'rgba(208,104,88,0.12)', border: '1px solid rgba(208,104,88,0.3)', color: '#d06858',
+                  }}>{w}</span>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {player.attributes && Object.keys(player.attributes).length > 0 && (
+            <div style={{ flex: '1 1 200px' }}>
+              <div style={{ fontSize: '10px', color: '#5a5858', textTransform: 'uppercase', letterSpacing: '0.1em', fontWeight: 700, marginBottom: '10px' }}>
+                Attributes
+              </div>
+              {Object.entries(player.attributes)
+                .filter(([key, value]) => typeof value === 'number' && ATTRIBUTE_LABELS[key])
+                .map(([key, value]) => (
+                  <AttributeBar key={key} label={ATTRIBUTE_LABELS[key]} value={value as number} />
+                ))}
+            </div>
+          )}
+        </div>
+      )}
 
       <PlayerRating
         playerId={player.id}
