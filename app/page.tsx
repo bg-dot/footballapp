@@ -5,6 +5,7 @@ import LeaguesSection from '@/components/LeaguesSection'
 import FeaturesSection from '@/components/FeaturesSection'
 import FeaturedMatches from '@/components/FeaturedMatches'
 import YourTeamSection from '@/components/YourTeamSection'
+import WorldCupBanner from '@/components/WorldCupBanner'
 
 export const revalidate = 300
 
@@ -13,6 +14,9 @@ export default function HomePage() {
   return (
     <>
       <HeroSection />
+      <Suspense fallback={null}>
+        <WorldCupBanner />
+      </Suspense>
       <YourTeamSection />
       <FeaturesSection />
       <Suspense fallback={null}>
