@@ -88,14 +88,29 @@ async function main() {
   const competitions = await fetchAll('competitions', 'id, name');
   const compById = new Map(competitions.map((c) => [c.id, c]));
 
-  const existing = await fetchAll('standings', 'season_id');
+  const existing = await fetchAll('standings', 'season_id, team_id, played, points');
   const standingsCount = new Map();
+  const standingsRows = new Map(); // season_id -> rows
   for (const s of existing) {
     standingsCount.set(s.season_id, (standingsCount.get(s.season_id) ?? 0) + 1);
+    if (!standingsRows.has(s.season_id)) standingsRows.set(s.season_id, []);
+    standingsRows.get(s.season_id).push(s);
   }
 
   console.log('Fetching all matches...');
   const matches = await fetchAll('matches', 'id, season_id, home_team_id, away_team_id, kickoff_at, status, home_score, away_score, round');
+
+  // Per-team finished match counts across ALL rounds (incl. play-offs) —
+  // used to spot corrupt standings rows where one row aggregates two
+  // clubs (BSD does this for some seasons: played=76 in a 38-game league).
+  const finishedCount = new Map(); // season_id -> Map(team_id -> n)
+  for (const m of matches) {
+    if (m.status !== 'finished') continue;
+    if (!finishedCount.has(m.season_id)) finishedCount.set(m.season_id, new Map());
+    const c = finishedCount.get(m.season_id);
+    c.set(m.home_team_id, (c.get(m.home_team_id) ?? 0) + 1);
+    c.set(m.away_team_id, (c.get(m.away_team_id) ?? 0) + 1);
+  }
 
   // Only count regular-season matches — seasons can carry extra
   // matches (cup ties, play-offs) that would corrupt the table.
@@ -125,8 +140,19 @@ async function main() {
     // (API/BSD-synced). Incomplete ones (e.g. a broken BSD table
     // missing teams) are recomputed and overwritten.
     const existingRows = standingsCount.get(season.id) ?? 0;
-    if (existingRows >= table.length) continue;
-    if (existingRows > 0) {
+
+    // A standings row whose `played` exceeds that team's actual finished
+    // match count (or whose points are impossible) is corrupt — e.g. a
+    // BSD merged-team row like "Stade Rennais" played=76 pts=119.
+    const perTeam = finishedCount.get(season.id) ?? new Map();
+    const corrupt = (standingsRows.get(season.id) ?? []).filter(
+      (r) => r.played > (perTeam.get(r.team_id) ?? 0) + 2 || r.points > r.played * 3
+    );
+
+    if (existingRows >= table.length && corrupt.length === 0) continue;
+    if (corrupt.length > 0) {
+      console.log(`[repair] ${label} — ${corrupt.length} corrupt standings row(s) (played/points impossible vs match data); recomputing`);
+    } else if (existingRows > 0) {
       console.log(`[repair] ${label} — existing standings have ${existingRows} rows but ${table.length} teams played; recomputing`);
     }
 
@@ -134,6 +160,17 @@ async function main() {
     console.log(`[compute] ${label} — ${table.length} teams from ${finished.length} finished matches (leader: position 1 with ${table[0].points} pts)`);
 
     if (!apply) continue;
+
+    // Repairs replace the whole table — drop existing rows first so a
+    // stale row (e.g. for a team only present in the corrupt version)
+    // can't survive the upsert.
+    if (existingRows > 0) {
+      const { error: delErr } = await supabase.from('standings').delete().eq('season_id', season.id);
+      if (delErr) {
+        console.log(`  [error] failed to clear old standings for ${label}: ${delErr.message}`);
+        continue;
+      }
+    }
 
     const rows = table.map((r) => ({
       season_id: season.id,

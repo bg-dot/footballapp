@@ -219,11 +219,11 @@ async function syncLeague(slug, year, teamsByBsdId, teamsByName) {
   // matches (cup ties, play-offs) that would inflate the team count.
   const { data: seasonMatches } = await supabase
     .from('matches')
-    .select('home_team_id, away_team_id')
+    .select('home_team_id, away_team_id, round, status')
     .eq('season_id', season.id)
-    .like('round', 'Regular Season%')
     .limit(2000);
-  const teamCount = new Set((seasonMatches ?? []).flatMap((m) => [m.home_team_id, m.away_team_id])).size;
+  const regularMatches = (seasonMatches ?? []).filter((m) => m.round?.startsWith('Regular Season'));
+  const teamCount = new Set(regularMatches.flatMap((m) => [m.home_team_id, m.away_team_id])).size;
   if (teamCount > 0 && rawRows.length < teamCount) {
     console.log(
       `[skip] ${comp.name} ${year} — BSD table has ${rawRows.length} rows but our matches involve ${teamCount} teams. ` +
@@ -233,6 +233,26 @@ async function syncLeague(slug, year, teamsByBsdId, teamsByName) {
   }
 
   const mapped = rawRows.map(mapRow);
+
+  // BSD merges two clubs into one standings row for some seasons
+  // (Ligue 1 22/23 "Stade Rennais" played=76 pts=119 = Rennes+Reims;
+  // Brasileirão 2023 "América Mineiro" = América+Atlético Mineiro).
+  // No row can have played more games than the busiest team in our
+  // own match data for the season (which includes play-off games).
+  const playedCount = new Map();
+  for (const m of seasonMatches ?? []) {
+    if (m.status !== 'finished') continue;
+    playedCount.set(m.home_team_id, (playedCount.get(m.home_team_id) ?? 0) + 1);
+    playedCount.set(m.away_team_id, (playedCount.get(m.away_team_id) ?? 0) + 1);
+  }
+  const maxPlayed = Math.max(0, ...playedCount.values());
+  const merged_ = maxPlayed > 0 ? mapped.filter((r) => r.played > maxPlayed + 2) : [];
+  if (merged_.length > 0) {
+    console.log(`[skip] ${comp.name} ${year} — BSD table contains merged-team row(s) (played > our max of ${maxPlayed}):`);
+    for (const r of merged_) console.log(`    "${r.team_name}" played=${r.played} pts=${r.points}`);
+    console.log('  Use compute-standings.js for this season instead.');
+    return;
+  }
 
   // Sanity check: no row can have more points than 3 per game played,
   // and W+D+L must equal games played. Failing rows mean we're reading
