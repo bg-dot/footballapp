@@ -1,5 +1,6 @@
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
 import Link from 'next/link'
+import { accent } from '@/lib/palette'
 
 async function getPublicLists(page: number) {
   const supabase = createSupabaseAdminClient()
@@ -98,11 +99,12 @@ export default async function ListsPage({
         gap: '14px',
         marginBottom: '36px',
       }}>
-        {lists.map((list: any) => (
+        {lists.map((list: any, i: number) => (
           <Link key={list.id} href={`/lists/${list.id}`} style={{ textDecoration: 'none' }}>
             <div style={{
               background: '#1e1e1e',
               border: '1px solid #2e2e2e',
+              borderTop: `3px solid ${accent(i)}`,
               borderRadius: '6px',
               padding: '18px 20px',
               height: '100%',
