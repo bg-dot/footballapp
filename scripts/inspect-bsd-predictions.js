@@ -22,15 +22,19 @@ const n = Number(process.argv.find((a) => a.startsWith('--n='))?.split('=')[1] ?
 async function main() {
   const { count: total } = await supabase
     .from('bsd_match_data').select('match_id', { count: 'exact', head: true });
-  const { count: withPred } = await supabase
+  // bsd-sync.js stores fetch failures as {"error": "..."} — only rows
+  // WITHOUT an error key carry real prediction data.
+  const { count: real } = await supabase
     .from('bsd_match_data').select('match_id', { count: 'exact', head: true })
-    .not('prediction', 'is', null);
-  console.log(`bsd_match_data: ${total} rows, ${withPred} with a prediction payload\n`);
+    .not('prediction', 'is', null)
+    .is('prediction->>error', null);
+  console.log(`bsd_match_data: ${total} rows, ${real} with REAL prediction data (rest are nulls/fetch errors)\n`);
 
   const { data, error } = await supabase
     .from('bsd_match_data')
     .select('match_id, prediction')
     .not('prediction', 'is', null)
+    .is('prediction->>error', null)
     .limit(n);
   if (error) throw error;
 
