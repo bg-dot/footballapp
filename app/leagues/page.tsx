@@ -51,6 +51,10 @@ const DISPLAY_ORDER = [
   'super-lig',
   'eredivisie',
   'liga-portugal',
+  'championship',
+  'belgium-pro-league',
+  'brasileirao',
+  'saudi-pro-league',
   'world-cup',
 ]
 
@@ -66,6 +70,10 @@ const LOCAL_LOGOS: Record<string, string> = {
   'super-lig':         '/logos/super-lig.png',
   'eredivisie':        '/logos/eredivisie.png',
   'liga-portugal':     '/logos/liga-portugal.jpg',
+  'championship':      '/logos/EFL_Championship.png',
+  'belgium-pro-league': '/logos/belgianleague.png',
+  'brasileirao':       '/logos/brezilyalog.svg',
+  'saudi-pro-league':  '/logos/saudilog.webp',
   'world-cup':         '/logos/world-cup.png',
 }
 
@@ -81,6 +89,10 @@ const LEAGUE_BG: Record<string, string> = {
   'super-lig':         'linear-gradient(135deg, #e30613 0%, #ff1a26 100%)',
   'eredivisie':        'linear-gradient(135deg, #ff6600 0%, #ff8533 100%)',
   'liga-portugal':     'linear-gradient(135deg, #f0f0f0 0%, #ffffff 100%)',
+  'championship':      'linear-gradient(135deg, #f0f0f0 0%, #ffffff 100%)',
+  'belgium-pro-league': '#14092d',
+  'brasileirao':       'linear-gradient(135deg, #f0f0f0 0%, #ffffff 100%)',
+  'saudi-pro-league':  'linear-gradient(135deg, #f0f0f0 0%, #ffffff 100%)',
   'world-cup':         'linear-gradient(135deg, #326295 0%, #4682b4 100%)',
 }
 
