@@ -6,6 +6,7 @@ type Suggestions = {
   teams: { id: string; name: string; logo_url: string | null }[]
   competitions: { name: string; slug: string; logo_url: string | null }[]
   users: { username: string; avatar_url: string | null }[]
+  players: { name: string; slug: string; current_team: { name: string; logo_url: string | null } | null }[]
   matches: {
     id: string
     home_score: number | null
@@ -18,7 +19,7 @@ type Suggestions = {
   }[]
 }
 
-const EMPTY: Suggestions = { teams: [], competitions: [], users: [], matches: [] }
+const EMPTY: Suggestions = { teams: [], competitions: [], users: [], players: [], matches: [] }
 
 export default function SearchBox({ mobile = false, onNavigate }: { mobile?: boolean; onNavigate?: () => void }) {
   const router = useRouter()
@@ -75,7 +76,7 @@ export default function SearchBox({ mobile = false, onNavigate }: { mobile?: boo
 
   const hasResults =
     results.teams.length > 0 || results.competitions.length > 0 ||
-    results.users.length > 0 || results.matches.length > 0
+    results.users.length > 0 || results.players.length > 0 || results.matches.length > 0
 
   const rowStyle: React.CSSProperties = {
     display: 'flex', alignItems: 'center', gap: '10px',
@@ -101,7 +102,7 @@ export default function SearchBox({ mobile = false, onNavigate }: { mobile?: boo
           }}
           onBlur={e => { e.currentTarget.style.borderColor = '#2e2e2e' }}
           onKeyDown={e => { if (e.key === 'Escape') setOpen(false) }}
-          placeholder="Search teams…"
+          placeholder="Search teams, players…"
           style={{
             width: '100%',
             background: '#1e1e1e',
@@ -142,6 +143,25 @@ export default function SearchBox({ mobile = false, onNavigate }: { mobile?: boo
                     ? <img src={t.logo_url} alt="" style={{ width: 18, height: 18, objectFit: 'contain', flexShrink: 0 }} />
                     : <span style={{ width: 18, flexShrink: 0 }} />}
                   <span style={{ fontWeight: 500 }}>{t.name}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {results.players.length > 0 && (
+            <div style={{ borderTop: results.teams.length > 0 ? '1px solid #2a2a2a' : undefined }}>
+              <div style={headingStyle}>Players</div>
+              {results.players.map(p => (
+                <button key={p.slug} onClick={() => go(`/players/${p.slug}`)} style={rowStyle}
+                  onMouseEnter={e => { e.currentTarget.style.background = '#2a2a2a' }}
+                  onMouseLeave={e => { e.currentTarget.style.background = 'none' }}>
+                  {p.current_team?.logo_url
+                    ? <img src={p.current_team.logo_url} alt="" style={{ width: 18, height: 18, objectFit: 'contain', flexShrink: 0 }} />
+                    : <span style={{ width: 18, flexShrink: 0 }} />}
+                  <span style={{ fontWeight: 500 }}>{p.name}</span>
+                  {p.current_team?.name && (
+                    <span style={{ color: '#6a645c', fontSize: '11px', marginLeft: 'auto', paddingLeft: '8px' }}>{p.current_team.name}</span>
+                  )}
                 </button>
               ))}
             </div>

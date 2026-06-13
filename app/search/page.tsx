@@ -1,4 +1,5 @@
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
+import { playerSearchOrFilter } from '@/lib/slugify'
 import Link from 'next/link'
 
 async function getTeamIds(supabase: ReturnType<typeof createSupabaseAdminClient>, name: string) {
@@ -77,11 +78,14 @@ type PlayerResult = {
 }
 
 async function searchPlayers(q: string): Promise<PlayerResult[]> {
+  const orFilter = playerSearchOrFilter(q)
+  if (!orFilter) return []
   const supabase = createSupabaseAdminClient()
+  // Match on name and the accent-free slug, so "mbappe" finds "K. Mbappé".
   const { data } = await supabase
     .from('players')
     .select('id, name, slug, position, appearances, goals, current_team:teams(name, logo_url)')
-    .ilike('name', `%${q}%`)
+    .or(orFilter)
     .order('appearances', { ascending: false })
     .limit(8)
   return (data as unknown as PlayerResult[]) ?? []
