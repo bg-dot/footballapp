@@ -1,5 +1,7 @@
 import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/supabase-server'
 import { timeAgo } from '@/lib/format'
+import { accentFor } from '@/lib/palette'
+import LikeCommentButton from '@/components/LikeCommentButton'
 import Link from 'next/link'
 
 export const dynamic = 'force-dynamic'
@@ -20,6 +22,7 @@ type FeedItem = {
   rating?: number
   body?: string
   likes?: number
+  comment_id?: string
 }
 
 const MATCH_SELECT = `
@@ -88,7 +91,7 @@ async function getFollowingFeed(followedIds: string[]): Promise<FeedItem[]> {
     items.push({
       key: `comment-${r.id}`,
       type: 'commented', at: r.created_at, user: r.user, match: toFeedMatch(r.match),
-      body: r.body, likes: r.likes_count,
+      body: r.body, likes: r.likes_count, comment_id: r.id,
     })
   }
 
@@ -114,7 +117,7 @@ async function getDiscoverFeed(excludeIds: string[]): Promise<FeedItem[]> {
     .map(r => ({
       key: `comment-${r.id}`,
       type: 'commented' as const, at: r.created_at, user: r.user,
-      match: toFeedMatch(r.match), body: r.body, likes: r.likes_count,
+      match: toFeedMatch(r.match), body: r.body, likes: r.likes_count, comment_id: r.id,
     }))
 }
 
@@ -127,57 +130,81 @@ function matchLabel(match: FeedItem['match']): string {
   return `${match.home} vs ${match.away}`
 }
 
-function FeedCard({ item }: { item: FeedItem }) {
+function FeedCard({ item, likedByMe }: { item: FeedItem; likedByMe: boolean }) {
   const verb =
     item.type === 'logged' ? 'watched' :
     item.type === 'rated' ? 'rated' : 'reviewed'
+  const accent = accentFor(item.user.username)
 
   return (
     <div style={{
       background: '#1e1e1e',
       border: '1px solid #2e2e2e',
-      borderRadius: '6px',
-      padding: '14px 16px',
-      marginBottom: '10px',
+      borderLeft: `3px solid ${accent}`,
+      borderRadius: '8px',
+      padding: '16px 18px',
+      marginBottom: '12px',
     }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '6px' }}>
-        {item.user.avatar_url ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={item.user.avatar_url} alt="" style={{ width: 28, height: 28, borderRadius: '50%', objectFit: 'cover' }} />
-        ) : (
-          <div style={{
-            width: 28, height: 28, borderRadius: '50%', background: '#2a2a2a',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            fontSize: '12px', color: '#8a8278', fontWeight: 600,
-          }}>
-            {item.user.username[0]?.toUpperCase()}
-          </div>
-        )}
-        <div style={{ flex: 1, fontSize: '13px', color: '#8a8278' }}>
-          <Link href={`/members/${item.user.username}`} style={{ color: '#c8946a', fontWeight: 600 }}>
-            {item.user.username}
-          </Link>
-          {' '}{verb}{' '}
-          {item.match ? (
-            <Link href={`/match/${item.match.id}`} style={{ color: '#ddd8cc', fontWeight: 500 }}>
-              {matchLabel(item.match)}
-            </Link>
-          ) : 'a match'}
-          {item.type === 'rated' && item.rating !== undefined && (
-            <span style={{ color: '#c8a040' }}> {'★'.repeat(item.rating)}{'☆'.repeat(5 - item.rating)}</span>
+      {/* Who · what · when */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '11px' }}>
+        <Link href={`/members/${item.user.username}`} style={{ flexShrink: 0 }}>
+          {item.user.avatar_url ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={item.user.avatar_url} alt="" style={{ width: 36, height: 36, borderRadius: '50%', objectFit: 'cover', display: 'block' }} />
+          ) : (
+            <span style={{
+              width: 36, height: 36, borderRadius: '50%', background: accent,
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              fontSize: '14px', color: '#fff', fontWeight: 700,
+            }}>
+              {item.user.username[0]?.toUpperCase()}
+            </span>
           )}
+        </Link>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontSize: '14px' }}>
+            <Link href={`/members/${item.user.username}`} style={{ color: '#e6e0d4', fontWeight: 700 }}>
+              {item.user.username}
+            </Link>
+            <span style={{ color: '#8a8278' }}> {verb} </span>
+            {item.match ? (
+              <Link href={`/match/${item.match.id}`} style={{ color: '#ddd8cc', fontWeight: 600 }}>
+                {matchLabel(item.match)}
+              </Link>
+            ) : <span style={{ color: '#8a8278' }}>a match</span>}
+          </div>
+          <div style={{ fontSize: '11px', color: '#525050', marginTop: '1px' }}>
+            {timeAgo(item.at)}
+            {item.match?.competition && <span> · {item.match.competition}</span>}
+          </div>
         </div>
-        <span style={{ fontSize: '11px', color: '#525050', whiteSpace: 'nowrap' }}>{timeAgo(item.at)}</span>
+        {item.type === 'rated' && item.rating !== undefined && (
+          <span style={{ color: '#c8a040', fontSize: '14px', letterSpacing: '1px', whiteSpace: 'nowrap' }}>
+            {'★'.repeat(item.rating)}<span style={{ color: '#3a3a3a' }}>{'★'.repeat(5 - item.rating)}</span>
+          </span>
+        )}
       </div>
+
+      {/* Review text */}
       {item.body && (
-        <p style={{ fontSize: '14px', color: '#b8b4aa', lineHeight: 1.6, margin: '4px 0 0 38px' }}>
+        <p style={{ fontSize: '14px', color: '#c4beb2', lineHeight: 1.65, margin: '10px 0 0 47px' }}>
           {item.body.length > 280 ? item.body.slice(0, 280) + '…' : item.body}
         </p>
       )}
-      {item.type === 'commented' && (
-        <div style={{ marginLeft: '38px', marginTop: '6px', fontSize: '12px', color: '#525050' }}>
-          ♥ {item.likes ?? 0}
-          {item.match?.competition && <span> · {item.match.competition}</span>}
+
+      {/* Social row */}
+      {item.type === 'commented' && item.comment_id && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: '18px', margin: '10px 0 0 47px' }}>
+          <LikeCommentButton
+            commentId={item.comment_id}
+            initialCount={item.likes ?? 0}
+            initialLiked={likedByMe}
+          />
+          {item.match && (
+            <Link href={`/match/${item.match.id}`} style={{ fontSize: '12px', color: '#6a665c' }}>
+              💬 Join the discussion
+            </Link>
+          )}
         </div>
       )}
     </div>
@@ -213,6 +240,19 @@ export default async function FeedPage({
     ? await getFollowingFeed(followedIds)
     : await getDiscoverFeed(session ? [...followedIds, session.user.id] : [])
 
+  // Which of these reviews has the signed-in user already liked?
+  let likedIds = new Set<string>()
+  const commentIds = items.map(i => i.comment_id).filter((id): id is string => !!id)
+  if (session && commentIds.length > 0) {
+    const supabase = createSupabaseAdminClient()
+    const { data: likes } = await supabase
+      .from('comment_likes')
+      .select('comment_id')
+      .eq('user_id', session.user.id)
+      .in('comment_id', commentIds)
+    likedIds = new Set((likes ?? []).map(l => l.comment_id))
+  }
+
   const tabStyle = (active: boolean) => ({
     padding: '8px 18px',
     borderRadius: '4px',
@@ -227,7 +267,7 @@ export default async function FeedPage({
   return (
     <div className="container" style={{ padding: '48px 20px', maxWidth: '720px' }}>
       <h1 style={{ fontFamily: 'Georgia, serif', fontSize: '28px', fontWeight: 700, color: '#eee8dc', marginBottom: '8px' }}>
-        Activity
+        Feed
       </h1>
       <p style={{ fontSize: '14px', color: '#8a8278', marginBottom: '24px' }}>
         {tab === 'following'
@@ -260,7 +300,13 @@ export default async function FeedPage({
           )}
         </div>
       ) : (
-        items.map(item => <FeedCard key={item.key} item={item} />)
+        items.map(item => (
+          <FeedCard
+            key={item.key}
+            item={item}
+            likedByMe={!!item.comment_id && likedIds.has(item.comment_id)}
+          />
+        ))
       )}
     </div>
   )

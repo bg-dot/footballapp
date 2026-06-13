@@ -73,7 +73,7 @@ export default function Navbar() {
   }
 
   const links = [
-    { href: '/feed', label: 'Activity' },
+    { href: '/feed', label: 'Feed' },
     { href: '/matches', label: 'Matches' },
     { href: '/players', label: 'Players' },
     { href: '/game', label: 'Game' },

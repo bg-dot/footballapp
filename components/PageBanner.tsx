@@ -9,7 +9,7 @@ const NO_BANNER_PREFIXES = ['/match/', '/login', '/signup', '/setup-profile', '/
 // Each section carries its own accent from the shared World Cup palette
 // so the banners stop being uniformly grey.
 const SECTIONS: Record<string, { title: string; accent: string }> = {
-  '/feed': { title: 'Activity', accent: '#f47c20' },
+  '/feed': { title: 'Feed', accent: '#f47c20' },
   '/matches': { title: 'Matches', accent: '#3358e0' },
   '/game': { title: 'Beat the Model', accent: '#7b61d6' },
   '/leagues': { title: 'Leagues', accent: '#00b07c' },
