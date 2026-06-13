@@ -54,9 +54,29 @@ async function fetchAll(table, select, filters = (q) => q) {
   return rows;
 }
 
+// Seasons played at neutral venues — the "home team's usual stadium"
+// heuristic is wrong there (it stamped World Cup matches with club /
+// national stadiums on the wrong continent).
+async function neutralVenueSeasonIds() {
+  const { data: comps } = await supabase
+    .from('competitions')
+    .select('id')
+    .eq('slug', 'world-cup');
+  const compIds = (comps ?? []).map((c) => c.id);
+  if (compIds.length === 0) return new Set();
+  const { data: seasons } = await supabase
+    .from('seasons')
+    .select('id')
+    .in('competition_id', compIds);
+  return new Set((seasons ?? []).map((s) => s.id));
+}
+
 async function fillFromHistory() {
   console.log('Loading matches...');
-  const matches = await fetchAll('matches', 'id, home_team_id, venue');
+  const allMatches = await fetchAll('matches', 'id, home_team_id, venue, season_id');
+  const neutralSeasons = await neutralVenueSeasonIds();
+  const matches = allMatches.filter((m) => !neutralSeasons.has(m.season_id));
+  console.log(`(${allMatches.length - matches.length} neutral-venue tournament matches excluded)`);
 
   const venueCounts = new Map(); // team_id -> Map<venue, count>
   for (const m of matches) {

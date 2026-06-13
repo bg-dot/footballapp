@@ -160,6 +160,44 @@ ELO_K        = 20.0
 ELO_HOME_ADV = 60.0
 MAX_REST_DAYS = 30.0
 
+# Manual Elo seeds for national teams (approximate eloratings.net values,
+# late 2025). National sides play far too few matches in our DB for Elo to
+# converge from the neutral 1500 start, so every World Cup match came out
+# with near-identical probabilities. Seeding long-term strength here gives
+# the model a real prior; their Elo still updates normally from results.
+# Keys are matched against teams.name (lowercased, accents stripped).
+NATIONAL_ELO_SEEDS = {
+    "spain": 2150, "argentina": 2140, "france": 2050, "england": 2010,
+    "portugal": 1980, "brazil": 1970, "netherlands": 1950, "germany": 1930,
+    "colombia": 1910, "italy": 1880, "uruguay": 1870, "croatia": 1860,
+    "belgium": 1850, "morocco": 1850, "japan": 1840, "ecuador": 1830,
+    "mexico": 1800, "switzerland": 1780, "denmark": 1780, "iran": 1760,
+    "usa": 1750, "united states": 1750, "united states of america": 1750,
+    "austria": 1750, "south korea": 1750, "korea republic": 1750,
+    "senegal": 1745, "turkey": 1740, "turkiye": 1740, "norway": 1740,
+    "canada": 1730, "ukraine": 1720, "australia": 1700, "paraguay": 1700,
+    "poland": 1700, "greece": 1690, "sweden": 1690, "scotland": 1680,
+    "egypt": 1680, "algeria": 1680, "czechia": 1680, "czech republic": 1680,
+    "ivory coast": 1670, "cote d'ivoire": 1670, "wales": 1660, "serbia": 1660,
+    "chile": 1650, "tunisia": 1650, "hungary": 1650, "nigeria": 1650,
+    "slovakia": 1650, "cameroon": 1640, "venezuela": 1640, "peru": 1640,
+    "panama": 1640, "romania": 1640, "mali": 1630, "slovenia": 1630,
+    "ghana": 1620, "south africa": 1620, "uzbekistan": 1610, "costa rica": 1610,
+    "albania": 1600, "georgia": 1600, "bosnia and herzegovina": 1600,
+    "saudi arabia": 1590, "iraq": 1580, "bolivia": 1570, "jordan": 1570,
+    "ireland": 1570, "republic of ireland": 1570, "qatar": 1560,
+    "kosovo": 1560, "united arab emirates": 1560, "finland": 1560,
+    "honduras": 1550, "north macedonia": 1550, "israel": 1550,
+    "cape verde": 1540, "cape verde islands": 1540, "jamaica": 1540,
+    "new zealand": 1530, "curacao": 1500, "haiti": 1500,
+}
+
+
+def _norm_team_name(name: str) -> str:
+    import unicodedata
+    folded = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode("ascii")
+    return folded.strip().lower()
+
 
 def elo_expected_home(home_elo: float, away_elo: float) -> float:
     return 1.0 / (1.0 + 10 ** (-(home_elo + ELO_HOME_ADV - away_elo) / 400.0))
@@ -377,7 +415,18 @@ def main() -> None:
     step(2, "Engineering features (chronological form + H2H + Elo + rest)...")
 
     team_history: dict[str, list] = {}
+
+    # Seed national-team Elo from the manual table before replaying
+    # history; club teams start at the neutral ELO_START as before.
     elo: dict[str, float] = {}
+    teams = sb_fetch("teams", "id,name")
+    seeded = 0
+    for t in teams:
+        seed = NATIONAL_ELO_SEEDS.get(_norm_team_name(t["name"] or ""))
+        if seed is not None:
+            elo[t["id"]] = float(seed)
+            seeded += 1
+    print(f"  → {seeded} national teams seeded with manual Elo ratings")
     features_list: list[dict] = []
     skipped = 0
 

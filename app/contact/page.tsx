@@ -9,7 +9,7 @@ export default function ContactPage() {
       <div style={{ fontSize: '15px', color: '#b6b0a4', lineHeight: 1.8 }}>
         <p>
           Questions, feedback or a bug to report? Reach us at{' '}
-          <a href="mailto:hello@90x.app" style={{ color: '#4caf50' }}>hello@90x.app</a>.
+          <a href="mailto:burakgokkaya016@gmail.com" style={{ color: '#4caf50' }}>burakgokkaya016@gmail.com</a>.
         </p>
       </div>
     </div>
