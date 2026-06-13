@@ -48,6 +48,37 @@ function slugify(name) {
     .replace(/^-+|-+$/g, '');
 }
 
+// Abbreviated lineup names ("J. Martinez") are shared by several different
+// real players, so a global name slug merges them into one row (Inter's
+// goalkeeper + a Mechelen defender + ...). Those names are keyed PER TEAM
+// instead: slug = "j-martinez-inter". Full names stay global so transfers
+// keep one row. Keep in sync with lib/slugify.ts::isAbbreviatedPlayerName
+// and scripts/split-ambiguous-players.js.
+const ABBREVIATED_RE = /^\p{L}\.\s/u;
+
+function playerSlug(name, teamName) {
+  const base = slugify(name);
+  if (!base) return base;
+  if (ABBREVIATED_RE.test(name.trim()) && teamName) {
+    const teamSlug = slugify(teamName);
+    if (teamSlug) return `${base}-${teamSlug}`;
+  }
+  return base;
+}
+
+async function loadTeamNames() {
+  const map = new Map(); // team_id -> name
+  const pageSize = 1000;
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await withRetry(() => supabase.from('teams').select('id, name').range(from, from + pageSize - 1));
+    if (error) throw error;
+    if (!data || data.length === 0) break;
+    for (const t of data) map.set(t.id, t.name);
+    if (data.length < pageSize) break;
+  }
+  return map;
+}
+
 // Per-player event stats derived from the incidents feed (matched by name,
 // same approach as components/MatchLineups.tsx::buildPlayerEvents).
 function buildEvents(incidents, isHome) {
@@ -121,6 +152,9 @@ async function main() {
   const cache = await loadPlayerCache();
   console.log(`  → ${cache.size} existing players`);
 
+  const teamNames = await loadTeamNames();
+  console.log(`  → ${teamNames.size} team names loaded`);
+
   // Pass 1 — fully in-memory: collect new players and appearances keyed by
   // slug, so player creation can be batched instead of one insert per player.
   const newPlayers = new Map(); // slug -> { name, slug, position }
@@ -148,7 +182,7 @@ async function main() {
 
       for (const p of [...xi, ...subs]) {
         if (!p.name) continue;
-        const slug = slugify(p.name);
+        const slug = playerSlug(p.name, teamNames.get(teamId));
         if (!slug) continue;
 
         if (!cache.has(slug) && !newPlayers.has(slug)) {
