@@ -1,4 +1,5 @@
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
+import { slugifyPlayerName } from '@/lib/slugify'
 import Link from 'next/link'
 
 type PlayerRow = {
@@ -25,7 +26,15 @@ async function getPlayers(q: string): Promise<PlayerRow[]> {
     .from('players')
     .select(PLAYER_SELECT)
   if (q) {
-    query = query.ilike('name', `%${q}%`).order('appearances', { ascending: false }).limit(50)
+    // Match on the accent-free slug too, so "mbappe" finds "K. Mbappé"
+    // (and "Mbappé" finds rows stored without the accent). Commas and
+    // parens would break PostgREST's .or() syntax — strip them.
+    const safe = q.replace(/[,()]/g, ' ').trim()
+    const slugQ = slugifyPlayerName(q)
+    query = query
+      .or(`name.ilike.%${safe}%${slugQ ? `,slug.ilike.%${slugQ}%` : ''}`)
+      .order('appearances', { ascending: false })
+      .limit(50)
   } else {
     query = query.order('appearances', { ascending: false }).limit(50)
   }

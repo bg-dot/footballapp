@@ -1,7 +1,54 @@
 import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/supabase-server'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
+import { slugifyPlayerName } from '@/lib/slugify'
 import Link from 'next/link'
 import PlayerRating from '@/components/PlayerRating'
+
+// Lineup names drift between matches ("K. Mbappé" vs "Kylian Mbappé"), and
+// ambiguous names ("J. Martinez") are keyed per team — so links built from
+// lineup names don't always hit a row exactly. When the exact slug misses,
+// look for compatible candidates and redirect to the canonical slug:
+//   - team-suffixed versions of the same slug ("j-martinez-inter")
+//   - initial <-> full first name bridges ("kylian-mbappe" <-> "k-mbappe")
+// A ?team= hint (added by lineup links) disambiguates same-named players.
+async function resolvePlayerSlug(slug: string, teamHint: string | null): Promise<string | null> {
+  const supabase = createSupabaseAdminClient()
+
+  const { data: exact } = await supabase
+    .from('players').select('slug').eq('slug', slug).maybeSingle()
+  if (exact) return null // canonical already
+
+  const patterns = [`${slug}-%`]
+  const tokens = slug.split('-')
+  if (tokens.length >= 2) {
+    const [first, ...rest] = tokens
+    const restStr = rest.join('-')
+    if (first.length > 1) {
+      // "kylian-mbappe" → rows stored under the abbreviated "k-mbappe"
+      patterns.push(`${first[0]}-${restStr}`, `${first[0]}-${restStr}-%`)
+    } else {
+      // "k-mbappe" → rows stored under the full first name
+      patterns.push(`${first}%-${restStr}`, `${first}%-${restStr}-%`)
+    }
+  }
+
+  const results = await Promise.all(
+    patterns.map(p => supabase.from('players').select('slug, appearances').like('slug', p).limit(10))
+  )
+  const bySlug = new Map<string, { slug: string; appearances: number }>()
+  for (const r of results) for (const row of r.data ?? []) bySlug.set(row.slug, row)
+  let candidates = [...bySlug.values()]
+  if (candidates.length === 0) return slug // nothing better — let it 404
+
+  if (teamHint) {
+    const hintTokens = slugifyPlayerName(teamHint).split('-').filter(t => t.length > 2)
+    const hinted = candidates.filter(c => hintTokens.some(t => c.slug.includes(t)))
+    if (hinted.length > 0) candidates = hinted
+  }
+
+  candidates.sort((a, b) => (b.appearances ?? 0) - (a.appearances ?? 0))
+  return candidates[0].slug
+}
 
 async function getPlayer(slug: string) {
   const supabase = createSupabaseAdminClient()
@@ -117,9 +164,17 @@ function AttributeBar({ label, value }: { label: string; value: number }) {
   )
 }
 
-export default async function PlayerPage({ params }: { params: Promise<{ slug: string }> }) {
+export default async function PlayerPage({ params, searchParams }: {
+  params: Promise<{ slug: string }>
+  searchParams: Promise<{ team?: string }>
+}) {
   const { slug } = await params
-  const data = await getPlayer(slug)
+  const { team: teamHint } = await searchParams
+
+  const canonical = await resolvePlayerSlug(slug, teamHint?.trim() || null)
+  if (canonical && canonical !== slug) redirect(`/players/${canonical}`)
+
+  const data = await getPlayer(canonical ?? slug)
   if (!data) notFound()
 
   const { player, appearances, ratingSummary } = data

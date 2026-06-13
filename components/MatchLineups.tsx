@@ -1,6 +1,12 @@
 import Link from 'next/link'
 import { slugifyPlayerName } from '@/lib/slugify'
 
+// Ambiguous names ("J. Martinez") exist once per team, so lineup links carry
+// the team as a hint for the player page's slug resolver.
+function playerHref(p: LineupPlayer, teamName: string) {
+  return `/players/${slugifyPlayerName(p.name)}?team=${encodeURIComponent(teamName)}`
+}
+
 type LineupPlayer = {
   id: number | null
   name: string
@@ -131,9 +137,10 @@ function formationLines(side: LineupSide): LineupPlayer[][] | null {
   return lines
 }
 
-function PlayerDot({ p, color, x, y, events }: {
+function PlayerDot({ p, color, x, y, events, teamName }: {
   p: LineupPlayer; color: string; x: number; y: number
   events: Map<string, PlayerEvents> | null
+  teamName: string
 }) {
   const e = eventsFor(p, events)
   return (
@@ -157,7 +164,7 @@ function PlayerDot({ p, color, x, y, events }: {
       }}>
         {p.jersey_number ?? ''}
       </div>
-      <Link href={`/players/${slugifyPlayerName(p.name)}`} style={{
+      <Link href={playerHref(p, teamName)} style={{
         fontSize: '10px', fontWeight: 600, color: '#fff', textAlign: 'center',
         lineHeight: 1.2, textShadow: '0 1px 3px rgba(0,0,0,0.8)',
         maxWidth: '90px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
@@ -185,7 +192,7 @@ function SideDots({ side, color, mirrored, events }: {
         const x = mirrored ? 100 - depth * 50 : depth * 50
         return line.map((p, pi) => {
           const y = ((pi + 1) / (line.length + 1)) * 100
-          return <PlayerDot key={`${li}-${pi}`} p={p} color={color} x={x} y={mirrored ? y : 100 - y} events={events} />
+          return <PlayerDot key={`${li}-${pi}`} p={p} color={color} x={x} y={mirrored ? y : 100 - y} events={events} teamName={side.team_name} />
         })
       })}
     </>
@@ -227,7 +234,7 @@ function Pitch({ home, away, homeEvents, awayEvents }: {
   )
 }
 
-function PlayerRow({ p, events }: { p: LineupPlayer; events: Map<string, PlayerEvents> | null }) {
+function PlayerRow({ p, events, teamName }: { p: LineupPlayer; events: Map<string, PlayerEvents> | null; teamName: string }) {
   const e = eventsFor(p, events)
   return (
     <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px', padding: '4px 0' }}>
@@ -237,7 +244,7 @@ function PlayerRow({ p, events }: { p: LineupPlayer; events: Map<string, PlayerE
       }}>
         {p.jersey_number ?? '–'}
       </span>
-      <Link href={`/players/${slugifyPlayerName(p.name)}`} style={{ fontSize: '13px', color: '#ddd8cc', textDecoration: 'none' }}>
+      <Link href={playerHref(p, teamName)} style={{ fontSize: '13px', color: '#ddd8cc', textDecoration: 'none' }}>
         {p.name}
       </Link>
       {e && <EventBadges e={e} />}
@@ -269,7 +276,7 @@ function SideList({ side, showXI, events }: {
           }}>
             Starting XI
           </div>
-          {side.players.map((p, i) => <PlayerRow key={`${p.name}-${i}`} p={p} events={events} />)}
+          {side.players.map((p, i) => <PlayerRow key={`${p.name}-${i}`} p={p} events={events} teamName={side.team_name} />)}
         </div>
       )}
 
@@ -281,7 +288,7 @@ function SideList({ side, showXI, events }: {
           }}>
             Substitutes
           </div>
-          {side.substitutes.map((p, i) => <PlayerRow key={`${p.name}-${i}`} p={p} events={events} />)}
+          {side.substitutes.map((p, i) => <PlayerRow key={`${p.name}-${i}`} p={p} events={events} teamName={side.team_name} />)}
         </div>
       )}
     </div>
