@@ -14,6 +14,10 @@ const leagues = [
   { name: "Süper Lig",             abbr: "SL",  slug: "super-lig",        logo: "/logos/super-lig.png",        bgColor: "linear-gradient(135deg, #e30613 0%, #ff1a26 100%)" },
   { name: "Eredivisie",            abbr: "ERE", slug: "eredivisie",       logo: "/logos/eredivisie.png",       bgColor: "linear-gradient(135deg, #ff6600 0%, #ff8533 100%)" },
   { name: "Primeira Liga",         abbr: "PPL", slug: "liga-portugal",    logo: "/logos/liga-portugal.jpg",    bgColor: "#ffffff" },
+  { name: "EFL Championship",      abbr: "EFL", slug: "championship",     logo: "/logos/EFL_Championship.png", bgColor: "#ffffff" },
+  { name: "Belgian Pro League",    abbr: "BPL", slug: "belgium-pro-league", logo: "/logos/belgianleague.png",  bgColor: "#14092d" },
+  { name: "Brasileirão",           abbr: "BRA", slug: "brasileirao",      logo: "/logos/brezilyalog.svg",      bgColor: "#ffffff" },
+  { name: "Saudi Pro League",      abbr: "SPL", slug: "saudi-pro-league", logo: "/logos/saudilog.webp",        bgColor: "#ffffff" },
   { name: "FIFA World Cup",        abbr: "WC",  slug: "world-cup",        logo: "/logos/world-cup.png",        bgColor: "linear-gradient(135deg, #326295 0%, #4682b4 100%)" },
 ]
 
@@ -48,7 +52,7 @@ export default function LeaguesSection() {
                 src={league.logo}
                 alt={league.name}
                 className={`w-full h-full object-contain ${
-                  league.abbr === 'UEL' || league.abbr === 'PPL' ? '' : 'drop-shadow-lg'
+                  league.bgColor === '#ffffff' ? '' : 'drop-shadow-lg'
                 }`}
               />
             </Link>
