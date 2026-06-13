@@ -74,6 +74,7 @@ async function getPlayer(slug: string) {
       .select(`
         match_id, position, jersey_number, started, goals, own_goals, yellow_card, red_card,
         sub_in_minute, sub_out_minute,
+        team:teams(id, name, logo_url),
         match:matches(
           id, home_score, away_score, status, kickoff_at,
           home_team:teams!matches_home_team_id_fkey(name),
@@ -90,14 +91,22 @@ async function getPlayer(slug: string) {
       .maybeSingle(),
   ])
 
-  const appearances = (appearancesRes.data ?? [])
+  const sortedAppearances = (appearancesRes.data ?? [])
     .filter((a: any) => a.match)
     .sort((a: any, b: any) => new Date(b.match.kickoff_at).getTime() - new Date(a.match.kickoff_at).getTime())
-    .slice(0, 20)
+
+  // Current team = the team of the most recent appearance. The stored
+  // current_team_id can be stale (merges don't recompute it), and showing
+  // Mbappé at "Clermont" while every recent match is Real Madrid is exactly
+  // that bug — so the live appearances win, with the stored value as fallback.
+  const latestTeam = (sortedAppearances.find((a) => a.team)?.team as
+    | { id: string; name: string; logo_url: string | null }
+    | undefined) ?? null
 
   return {
     player,
-    appearances,
+    appearances: sortedAppearances.slice(0, 20),
+    currentTeam: latestTeam ?? (player.current_team as unknown as { name: string; logo_url: string | null } | null),
     ratingSummary: ratingRes.data,
   }
 }
@@ -177,9 +186,9 @@ export default async function PlayerPage({ params, searchParams }: {
   const data = await getPlayer(canonical ?? slug)
   if (!data) notFound()
 
-  const { player, appearances, ratingSummary } = data
+  const { player, appearances, currentTeam, ratingSummary } = data
   const { isLoggedIn, rating } = await getUserRating(player.id)
-  const team = player.current_team as unknown as { name: string; logo_url: string | null } | null
+  const team = currentTeam
 
   return (
     <div className="container" style={{ padding: '40px 20px', maxWidth: '720px' }}>

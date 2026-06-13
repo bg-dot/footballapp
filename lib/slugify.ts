@@ -16,3 +16,18 @@ export function slugifyPlayerName(name: string): string {
 export function isAbbreviatedPlayerName(name: string): boolean {
   return /^\p{L}\.\s/u.test(name.trim())
 }
+
+// Builds the PostgREST `.or()` filter for searching players by a free-text
+// query. Player names carry accents ("Mbappé"), but ILIKE doesn't fold them,
+// so a plain `name.ilike.%mbappe%` never matches. We also match the
+// accent-free `slug` ("k-mbappe"), so "mbappe" finds "K. Mbappé" and an
+// accented query still hits accent-free rows. Commas/parens/dots would break
+// PostgREST's filter syntax, so they're stripped. Use with `.or(...)`.
+export function playerSearchOrFilter(q: string): string | null {
+  const safe = q.replace(/[,().]/g, ' ').trim()
+  const slugQ = slugifyPlayerName(q)
+  const clauses: string[] = []
+  if (safe) clauses.push(`name.ilike.%${safe}%`)
+  if (slugQ) clauses.push(`slug.ilike.%${slugQ}%`)
+  return clauses.length > 0 ? clauses.join(',') : null
+}

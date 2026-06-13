@@ -164,14 +164,17 @@ async function mergeCluster(canonical, dupes) {
     if (delPlayerErr) throw delPlayerErr;
   }
 
-  // Recompute canonical aggregates from the DB.
+  // Recompute canonical aggregates from the DB. Also recompute
+  // current_team_id from the latest appearance — the canonical row may have
+  // kept a stale team (e.g. an old club) while newer appearances merged in.
   const { data: allApps, error } = await withRetry(() => supabase
     .from('player_appearances')
-    .select('goals, own_goals, yellow_card, red_card, matches(kickoff_at)')
+    .select('goals, own_goals, yellow_card, red_card, team_id, matches(kickoff_at)')
     .eq('player_id', canonical.id));
   if (error) throw error;
 
   const stats = { appearances: 0, goals: 0, own_goals: 0, yellow_cards: 0, red_cards: 0, first: null, last: null };
+  let latestTeamId = null, latestKo = null;
   for (const a of allApps ?? []) {
     stats.appearances++;
     stats.goals += a.goals;
@@ -182,6 +185,7 @@ async function mergeCluster(canonical, dupes) {
     if (ko) {
       if (!stats.first || ko < stats.first) stats.first = ko;
       if (!stats.last || ko > stats.last) stats.last = ko;
+      if (a.team_id && (!latestKo || ko > latestKo)) { latestKo = ko; latestTeamId = a.team_id; }
     }
   }
 
@@ -195,6 +199,7 @@ async function mergeCluster(canonical, dupes) {
       red_cards: stats.red_cards,
       first_seen_at: stats.first,
       last_seen_at: stats.last,
+      ...(latestTeamId ? { current_team_id: latestTeamId } : {}),
       updated_at: new Date().toISOString(),
     })
     .eq('id', canonical.id));
