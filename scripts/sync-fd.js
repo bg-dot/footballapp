@@ -163,9 +163,6 @@ async function syncCompetition(slug, fdId, season, dateRange = null) {
       status:          mapStatus(m.status),
       kickoff_at:      new Date(m.utcDate).toISOString(),
       round:           mapRound(m),
-      // Only set venue when fd provides one — never wipe a value that
-      // came from another source.
-      ...(m.venue ? { venue: m.venue } : {}),
       api_football_id: -m.id, // negative = football-data.org source
     }, { onConflict: 'api_football_id' })
 
