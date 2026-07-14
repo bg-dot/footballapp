@@ -15,7 +15,7 @@ async function getTeamIds(supabase: ReturnType<typeof import('@/lib/supabase-ser
 
 export async function GET(request: Request) {
   // Unauthenticated endpoint — limit per IP so bots can't farm DB queries
-  if (!rateLimit(`search:${clientIp(request)}`, 30, 60_000)) {
+  if (!(await rateLimit(`search:${clientIp(request)}`, 30, 60_000))) {
     return tooManyRequests()
   }
 

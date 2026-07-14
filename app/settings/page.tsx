@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import TeamPicker, { PickedTeam } from '@/components/TeamPicker'
+import EmailPreferences from '@/components/EmailPreferences'
 import { PRESET_AVATARS } from '@/lib/avatars'
 
 const inputStyle: React.CSSProperties = {
@@ -417,6 +418,8 @@ export default function SettingsPage() {
               {loading ? 'Saving…' : 'Save changes'}
             </button>
           </form>
+
+          {userId && <EmailPreferences userId={userId} />}
         </div>
 
         <div style={{ marginTop: '20px', textAlign: 'center' }}>

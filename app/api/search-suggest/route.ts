@@ -10,7 +10,7 @@ const MAX_QUERY_LENGTH = 60
 // best-matching team. Kept small — this fires on every keystroke
 // (debounced client-side).
 export async function GET(request: Request) {
-  if (!rateLimit(`suggest:${clientIp(request)}`, 60, 60_000)) {
+  if (!(await rateLimit(`suggest:${clientIp(request)}`, 60, 60_000))) {
     return tooManyRequests()
   }
 
