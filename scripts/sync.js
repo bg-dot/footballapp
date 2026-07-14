@@ -138,14 +138,36 @@ async function syncFixtures(competitionSlug, leagueApiId, season) {
 // ── Sync: Live scores (every ~60s) ────────────────────────
 
 async function syncLive() {
-  // Only call if there are live matches in our DB
-  const { data: liveMatches } = await supabase
-    .from('matches')
-    .select('id, api_football_id')
-    .in('status', ['live', 'halftime']);
+  // Poll matches already marked live, plus scheduled matches that kicked off
+  // in the last 3h — with a daily fixtures sync a match never gets flipped to
+  // 'live' unless we pick it up here at (or after) kickoff.
+  const now = Date.now();
+  const threeHoursAgo = new Date(now - 3 * 60 * 60 * 1000).toISOString();
+  const nowIso = new Date(now).toISOString();
 
-  if (!liveMatches || liveMatches.length === 0) {
-    console.log('[live] no live matches in DB, skipping API call');
+  const [{ data: inPlay }, { data: kickedOff }] = await Promise.all([
+    supabase
+      .from('matches')
+      .select('id, api_football_id')
+      .in('status', ['live', 'halftime']),
+    supabase
+      .from('matches')
+      .select('id, api_football_id')
+      .eq('status', 'scheduled')
+      .gte('kickoff_at', threeHoursAgo)
+      .lte('kickoff_at', nowIso),
+  ]);
+
+  const byId = new Map();
+  for (const m of [...(inPlay ?? []), ...(kickedOff ?? [])]) {
+    // Negative ids are football-data.org rows (see sync-fd.js) — not valid
+    // API-Football fixture ids, so they must not be polled here.
+    if (m.api_football_id && m.api_football_id > 0) byId.set(m.api_football_id, m);
+  }
+  const liveMatches = [...byId.values()];
+
+  if (liveMatches.length === 0) {
+    console.log('[live] no live or just-kicked-off matches in DB, skipping API call');
     return;
   }
 
