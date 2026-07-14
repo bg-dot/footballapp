@@ -1,8 +1,12 @@
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
+import { cache } from 'react'
+import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
 import RoundSchedule from '@/components/RoundSchedule'
+import JsonLd from '@/components/JsonLd'
+import { sportsOrganizationLd, breadcrumbLd } from '@/lib/seo'
 
 const LOCAL_LOGOS: Record<string, string> = {
   'premier-league':    '/logos/premier-league.png',
@@ -19,7 +23,8 @@ const LOCAL_LOGOS: Record<string, string> = {
   'world-cup':         '/logos/world-cup.png',
 }
 
-async function getLeague(slug: string) {
+// cache() shares the result between generateMetadata and the page render
+const getLeague = cache(async (slug: string) => {
   const supabase = createSupabaseAdminClient()
   const { data } = await supabase
     .from('competitions')
@@ -27,6 +32,25 @@ async function getLeague(slug: string) {
     .eq('slug', slug)
     .single()
   return data as { id: string; name: string; slug: string; country: string | null; logo_url: string | null } | null
+})
+
+export async function generateMetadata(
+  { params }: { params: Promise<{ slug: string }> }
+): Promise<Metadata> {
+  const { slug } = await params
+  const league = await getLeague(slug)
+  if (!league) return {}
+
+  const title = `${league.name} — Fixtures, Results & Standings`
+  const description = `${league.name}${league.country ? ` (${league.country})` : ''} fixtures, live scores, results, standings and fan ratings on 90X.`
+
+  return {
+    title,
+    description,
+    alternates: { canonical: `/leagues/${league.slug}` },
+    openGraph: { title, description, type: 'website', url: `/leagues/${league.slug}` },
+    twitter: { card: 'summary_large_image', title, description },
+  }
 }
 
 async function getStandings(competitionId: string, seasonYear?: string) {
@@ -70,6 +94,12 @@ export default async function LeagueDetailPage({
 
   return (
     <div style={{ background: 'var(--bg)', minHeight: '100vh', padding: '32px 0' }}>
+      <JsonLd data={sportsOrganizationLd(league)} />
+      <JsonLd data={breadcrumbLd([
+        { name: 'Home', path: '/' },
+        { name: 'Leagues', path: '/leagues' },
+        { name: league.name, path: `/leagues/${league.slug}` },
+      ])} />
       <div className="container">
 
         {/* Breadcrumb + header */}

@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { timeAgo } from '@/lib/format'
 import Link from 'next/link'
 import MatchTicket, { TicketData } from './MatchTicket'
+import { track } from '@/lib/analytics'
 
 type Comment = {
   id: string
@@ -211,6 +212,8 @@ export default function MatchActions({
         const json = await res.json()
         setDisplayRating(prev)
         setRatingError(json.error ?? 'Failed to save rating')
+      } else {
+        track('rate_match', { stars })
       }
     } catch {
       setDisplayRating(prev)
@@ -228,6 +231,7 @@ export default function MatchActions({
       body: JSON.stringify({ match_id: matchId }),
     })
     const json = await res.json()
+    if (json.logged) track('log_match')
     setIsLogged(json.logged)
     setLogLoading(false)
   }

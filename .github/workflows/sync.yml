@@ -1,0 +1,87 @@
+name: Sync match data
+
+# Keeps scores/fixtures/standings fresh without manual runs.
+#
+# Budget notes:
+# - football-data.org free tier: 10 req/min — the hourly results job is safe.
+# - API-Football free tier: 100 req/day — fixtures refresh runs once a day,
+#   live updates only inside typical kickoff windows (~1 req per 20 live
+#   matches per run), so the ceiling stays well under 100.
+#
+# Required repo secrets: NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
+# (already used by retrain.yml), FOOTBALL_DATA_KEY, API_FOOTBALL_KEY.
+
+on:
+  schedule:
+    # Hourly: recent results + standings from football-data.org (free quota)
+    - cron: '5 * * * *'
+    # Daily 05:00 UTC: upcoming fixtures + results from API-Football
+    - cron: '0 5 * * *'
+    # Live windows: every 15 min, weekday evenings + weekend afternoons (UTC)
+    - cron: '*/15 17-22 * * 1-5'
+    - cron: '*/15 11-22 * * 0,6'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Sync mode to run manually'
+        required: false
+        default: 'fixtures'
+        type: choice
+        options: [fixtures, live, standings, stats, fd-results]
+
+concurrency:
+  group: sync-match-data
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      FOOTBALL_DATA_KEY: ${{ secrets.FOOTBALL_DATA_KEY }}
+      API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # ── Manual run: exactly the mode picked in the dispatch form ──
+      - name: Manual sync (${{ inputs.mode }})
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          if [ "${{ inputs.mode }}" = "fd-results" ]; then
+            node scripts/sync-fd.js --days=2
+            node scripts/compute-standings.js
+          else
+            node scripts/sync.js --mode=${{ inputs.mode }}
+          fi
+
+      # ── Hourly: football-data results + recomputed standings ──
+      - name: Hourly results sync (football-data.org)
+        if: github.event_name == 'schedule' && github.event.schedule == '5 * * * *'
+        continue-on-error: true
+        run: |
+          node scripts/sync-fd.js --days=2
+          node scripts/compute-standings.js
+
+      # ── Daily: API-Football fixtures refresh ──
+      - name: Daily fixtures sync (API-Football)
+        if: github.event_name == 'schedule' && github.event.schedule == '0 5 * * *'
+        continue-on-error: true
+        run: node scripts/sync.js --mode=fixtures
+
+      # ── Live windows: score updates for in-play matches ──
+      - name: Live score updates (API-Football)
+        if: >-
+          github.event_name == 'schedule' &&
+          (github.event.schedule == '*/15 17-22 * * 1-5' ||
+           github.event.schedule == '*/15 11-22 * * 0,6')
+        continue-on-error: true
+        run: node scripts/sync.js --mode=live

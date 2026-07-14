@@ -1,4 +1,6 @@
 import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/supabase-server'
+import { cache } from 'react'
+import type { Metadata } from 'next'
 import { timeAgo } from '@/lib/format'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -7,7 +9,9 @@ import { computeBadges, computeStreak, BadgeLog } from '@/lib/badges'
 
 type MatchStats = { watchers: number; likes: number; avgRating: number | null }
 
-async function getMemberProfile(username: string) {
+// cache() shares this (expensive, multi-query) result between
+// generateMetadata and the page render — it runs once per request.
+const getMemberProfile = cache(async (username: string) => {
   const supabase = createSupabaseAdminClient()
 
   const { data: user } = await supabase
@@ -128,6 +132,29 @@ async function getMemberProfile(username: string) {
     ratingTotal,
     avgRating,
     statsMap,
+  }
+})
+
+export async function generateMetadata(
+  { params }: { params: Promise<{ username: string }> }
+): Promise<Metadata> {
+  const { username } = await params
+  const profile = await getMemberProfile(username)
+  if (!profile) return {}
+
+  const title = `@${profile.user.username}`
+  const description = `${profile.user.username}'s football diary on 90X — ${profile.logCount} ${
+    profile.logCount === 1 ? 'match' : 'matches'
+  } logged, ${profile.reviewCount} ${profile.reviewCount === 1 ? 'review' : 'reviews'}.${
+    profile.user.bio ? ` ${profile.user.bio}` : ''
+  }`
+
+  return {
+    title,
+    description,
+    alternates: { canonical: `/members/${profile.user.username}` },
+    openGraph: { title, description, type: 'profile', url: `/members/${profile.user.username}` },
+    twitter: { card: 'summary', title, description },
   }
 }
 

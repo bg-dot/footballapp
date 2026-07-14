@@ -1,6 +1,7 @@
 'use client'
 import { useState } from 'react'
 import Link from 'next/link'
+import { track } from '@/lib/analytics'
 
 export type DailyClientMatch = {
   id: string
@@ -71,6 +72,7 @@ export default function DailyGame({
     if (!res.ok) {
       setError(json.error ?? 'Could not submit')
     } else {
+      track('daily_played', { points: json.points, streak: json.streak })
       setResult({
         homeGuess: Number(home),
         awayGuess: Number(away),

@@ -1,8 +1,12 @@
 import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/supabase-server'
+import { cache } from 'react'
+import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
 import { slugifyPlayerName } from '@/lib/slugify'
 import Link from 'next/link'
 import PlayerRating from '@/components/PlayerRating'
+import JsonLd from '@/components/JsonLd'
+import { personLd, breadcrumbLd } from '@/lib/seo'
 
 // Lineup names drift between matches ("K. Mbappé" vs "Kylian Mbappé"), and
 // ambiguous names ("J. Martinez") are keyed per team — so links built from
@@ -50,7 +54,8 @@ async function resolvePlayerSlug(slug: string, teamHint: string | null): Promise
   return candidates[0].slug
 }
 
-async function getPlayer(slug: string) {
+// cache() shares the result between generateMetadata and the page render
+const getPlayer = cache(async (slug: string) => {
   const supabase = createSupabaseAdminClient()
 
   const { data: player } = await supabase
@@ -108,6 +113,33 @@ async function getPlayer(slug: string) {
     appearances: sortedAppearances.slice(0, 20),
     currentTeam: latestTeam ?? (player.current_team as unknown as { name: string; logo_url: string | null } | null),
     ratingSummary: ratingRes.data,
+  }
+})
+
+export async function generateMetadata(
+  { params }: { params: Promise<{ slug: string }> }
+): Promise<Metadata> {
+  const { slug } = await params
+  const result = await getPlayer(slug)
+  if (!result) return {}
+
+  const { player, currentTeam } = result
+  const bits = [player.specific_position ?? player.position, currentTeam?.name].filter(Boolean)
+  const title = `${player.name}${bits.length ? ` — ${bits.join(', ')}` : ''}`
+  const statLine = [
+    player.appearances ? `${player.appearances} appearances` : null,
+    player.goals ? `${player.goals} goals` : null,
+  ].filter(Boolean).join(', ')
+  const description = `${player.name}${currentTeam ? ` (${currentTeam.name})` : ''}${
+    statLine ? ` — ${statLine}.` : '.'
+  } Career stats, fan ratings and match history on 90X.`
+
+  return {
+    title,
+    description,
+    alternates: { canonical: `/players/${player.slug}` },
+    openGraph: { title, description, type: 'profile', url: `/players/${player.slug}` },
+    twitter: { card: 'summary', title, description },
   }
 }
 
@@ -192,6 +224,12 @@ export default async function PlayerPage({ params, searchParams }: {
 
   return (
     <div className="container" style={{ padding: '40px 20px', maxWidth: '720px' }}>
+      <JsonLd data={personLd(player, team?.name ?? null)} />
+      <JsonLd data={breadcrumbLd([
+        { name: 'Home', path: '/' },
+        { name: 'Players', path: '/players' },
+        { name: player.name, path: `/players/${player.slug}` },
+      ])} />
 
       {/* Header */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '8px' }}>

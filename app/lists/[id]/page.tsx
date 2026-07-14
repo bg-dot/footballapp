@@ -1,11 +1,14 @@
 import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/supabase-server'
+import { cache } from 'react'
+import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import ListMatchManager from '@/components/ListMatchManager'
 import RemoveFromListButton from '@/components/RemoveFromListButton'
 import LikeListButton from '@/components/LikeListButton'
 
-async function getList(id: string) {
+// cache() shares the result between generateMetadata and the page render
+const getList = cache(async (id: string) => {
   const supabase = createSupabaseAdminClient()
 
   const { data: list } = await supabase
@@ -34,6 +37,32 @@ async function getList(id: string) {
     .order('added_at', { ascending: false })
 
   return { list: list as any, entries: (entries ?? []) as any[] }
+})
+
+export async function generateMetadata(
+  { params }: { params: Promise<{ id: string }> }
+): Promise<Metadata> {
+  const { id } = await params
+  const result = await getList(id)
+  if (!result) return {}
+
+  const { list, entries } = result
+  const title = list.name
+  const description =
+    (list.description ? `${list.description} — ` : '') +
+    `A list of ${entries.length} ${entries.length === 1 ? 'match' : 'matches'} by @${
+      list.user?.username ?? 'a 90X member'
+    } on 90X.`
+
+  return {
+    title,
+    description,
+    alternates: { canonical: `/lists/${id}` },
+    // Private lists stay out of search results
+    robots: list.is_public ? undefined : { index: false, follow: false },
+    openGraph: { title, description, type: 'website', url: `/lists/${id}` },
+    twitter: { card: 'summary', title, description },
+  }
 }
 
 function formatDate(dateStr: string) {

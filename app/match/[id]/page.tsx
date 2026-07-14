@@ -1,4 +1,6 @@
 import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/supabase-server'
+import { cache } from 'react'
+import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import MatchActions, { SidebarLogButton } from '@/components/MatchActions'
@@ -8,8 +10,12 @@ import MatchTimeline, { type IncidentsData } from '@/components/MatchTimeline'
 import MatchStats, { parseStats } from '@/components/MatchStats'
 import { matchBlurb } from '@/lib/match-blurb'
 import { getHeroPhoto } from '@/lib/hero-photo'
+import JsonLd from '@/components/JsonLd'
+import { sportsEventLd, breadcrumbLd } from '@/lib/seo'
 
-async function getMatch(id: string) {
+// cache() dedupes the query between generateMetadata and the page render —
+// one DB round-trip per request, not two.
+const getMatch = cache(async (id: string) => {
   const supabase = createSupabaseAdminClient()
   const { data, error } = await supabase
     .from('matches')
@@ -25,6 +31,36 @@ async function getMatch(id: string) {
 
   if (error || !data) return null
   return data as any
+})
+
+export async function generateMetadata(
+  { params }: { params: Promise<{ id: string }> }
+): Promise<Metadata> {
+  const { id } = await params
+  const match = await getMatch(id)
+  if (!match) return {}
+
+  const home = match.home_team?.name ?? 'Home'
+  const away = match.away_team?.name ?? 'Away'
+  const competition = match.season?.competition?.name
+  const finished = match.status === 'finished' && match.home_score !== null
+
+  const score = finished ? ` ${match.home_score}–${match.away_score} ` : ' vs '
+  const date = match.kickoff_at
+    ? new Date(match.kickoff_at).toLocaleDateString('en-GB', {
+        day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
+      })
+    : ''
+  const title = `${home}${score}${away}${competition ? ` — ${competition}` : ''}${date ? `, ${date}` : ''}`
+  const description = matchBlurb(match)
+
+  return {
+    title,
+    description,
+    alternates: { canonical: `/match/${id}` },
+    openGraph: { title, description, type: 'article', url: `/match/${id}` },
+    twitter: { card: 'summary_large_image', title, description },
+  }
 }
 
 async function getRatingSummary(matchId: string) {
@@ -253,6 +289,12 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
 
   return (
     <div>
+      <JsonLd data={sportsEventLd(match)} />
+      <JsonLd data={breadcrumbLd([
+        { name: 'Home', path: '/' },
+        { name: 'Matches', path: '/matches' },
+        { name: `${match.home_team?.name ?? 'Home'} vs ${match.away_team?.name ?? 'Away'}`, path: `/match/${match.id}` },
+      ])} />
       {/* ── Stadium Hero ── */}
       <div style={{ position: 'relative', marginTop: '-52px', overflow: 'hidden', borderBottom: '1px solid #111' }}>
         {/* Stadium photo */}
