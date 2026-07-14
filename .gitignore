@@ -49,3 +49,7 @@ ai/model/
 imports/
 scripts/venue-overrides.json
 scripts/venue-overrides-filled.json
+
+# local dev server logs
+.devserver.log
+.devserver.err

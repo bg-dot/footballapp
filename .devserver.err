@@ -1,9 +1,0 @@
-⚠ Port 3000 is in use by process 24156, using available port 3002 instead.
-⨯ Another next dev server is already running.
-
-- Local:        http://localhost:3001
-- PID:          34276
-- Dir:          C:\Users\burki\footlog
-- Log:          .next\dev\logs\next-development.log
-
-Run taskkill /PID 34276 /F to stop it.

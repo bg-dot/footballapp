@@ -1,18 +1,20 @@
 import { NextResponse } from 'next/server'
-import { Session, SupabaseClient } from '@supabase/supabase-js'
+import { Session, SupabaseClient, User } from '@supabase/supabase-js'
 import { createSupabaseServerClient } from './supabase-server'
 import { rateLimit, tooManyRequests } from './rate-limit'
 
-type AuthOk = { supabase: SupabaseClient; session: Session }
+// `session` is kept for backwards compatibility with existing callers that
+// read `session.user.id`; new code should prefer `user`.
+type AuthOk = { supabase: SupabaseClient; user: User; session: Session }
 type AuthFail = { error: NextResponse }
 
 /**
- * Shared guard for authenticated API routes: resolves the session and applies
+ * Shared guard for authenticated API routes: verifies the caller and applies
  * a per-user rate limit in one call.
  *
  *   const auth = await requireUser('toggle')
  *   if ('error' in auth) return auth.error
- *   const { supabase, session } = auth
+ *   const { supabase, user } = auth
  */
 export async function requireUser(
   rateKey?: string,
@@ -20,13 +22,18 @@ export async function requireUser(
   windowMs = 60_000
 ): Promise<AuthOk | AuthFail> {
   const supabase = await createSupabaseServerClient()
-  const { data: { session } } = await supabase.auth.getSession()
+  // getUser() re-validates the JWT against the Auth server; getSession() only
+  // decodes the (client-controlled) cookie. Server-side authorization must
+  // use getUser() — see the Supabase security advisory.
+  const { data: { user }, error } = await supabase.auth.getUser()
 
-  if (!session) {
+  if (error || !user) {
     return { error: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) }
   }
-  if (rateKey && !rateLimit(`${rateKey}:${session.user.id}`, limit, windowMs)) {
+  if (rateKey && !rateLimit(`${rateKey}:${user.id}`, limit, windowMs)) {
     return { error: tooManyRequests() }
   }
-  return { supabase, session }
+  // Preserve the `session.user.id` shape existing routes rely on without a
+  // second network round-trip for the full session object.
+  return { supabase, user, session: { user } as unknown as Session }
 }
