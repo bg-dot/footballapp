@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { track } from '@/lib/analytics'
+import { buildShareText } from '@/lib/daily-share'
 
 export type DailyClientMatch = {
   id: string
@@ -58,6 +59,28 @@ export default function DailyGame({
   const [result, setResult] = useState<DailyPlayed | null>(played)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [shared, setShared] = useState(false)
+
+  async function share() {
+    if (!result) return
+    const day = new Date().toISOString().slice(0, 10)
+    const text = buildShareText(day, result.points, result.streak, `${location.origin}/daily`)
+    track('share_clicked', { surface: 'daily' })
+    // navigator.share on devices that have it (mobile), clipboard elsewhere
+    try {
+      if (navigator.share) {
+        await navigator.share({ text })
+        return
+      }
+    } catch {
+      // user cancelled the share sheet — fall through to clipboard
+    }
+    try {
+      await navigator.clipboard.writeText(text)
+      setShared(true)
+      setTimeout(() => setShared(false), 2000)
+    } catch { /* clipboard unavailable */ }
+  }
 
   async function submit() {
     if (submitting || home === '' || away === '') return
@@ -165,6 +188,16 @@ export default function DailyGame({
               🔥 {result.streak} day streak
             </div>
           )}
+          <button
+            onClick={share}
+            style={{
+              marginTop: '16px', background: '#2a2f36', color: '#eee8dc',
+              border: '1px solid #3a3a3a', borderRadius: '6px', padding: '10px 22px',
+              fontSize: '14px', fontWeight: 700, cursor: 'pointer',
+            }}
+          >
+            {shared ? 'Copied!' : 'Share your result'}
+          </button>
           <div style={{ marginTop: '16px', fontSize: '13px' }}>
             <Link href={`/match/${match.id}`} style={{ color: '#c8782a', fontWeight: 600 }}>
               See the full match →

@@ -1,5 +1,6 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { track } from '@/lib/analytics'
 
 export type TicketData = {
   matchId: string
@@ -267,6 +268,7 @@ async function drawTicket(canvas: HTMLCanvasElement, t: TicketData) {
 export default function MatchTicket({ ticket }: { ticket: TicketData }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [ready, setReady] = useState(false)
+  const [copied, setCopied] = useState(false)
 
   const render = useCallback(async () => {
     if (!canvasRef.current) return
@@ -299,13 +301,74 @@ export default function MatchTicket({ ticket }: { ticket: TicketData }) {
     }
   }
 
+  function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob | null> {
+    return new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.92))
+  }
+
+  // Share the ticket image itself where the device supports file sharing
+  // (Web Share Level 2 — most mobile browsers); otherwise copy the match link,
+  // whose OG card previews the same fixture.
+  async function share() {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    track('share_clicked', { surface: 'ticket' })
+
+    let blob: Blob | null = null
+    try {
+      blob = await canvasToBlob(canvas)
+    } catch {
+      // tainted canvas — redraw without logos (same fallback as download)
+      await drawTicket(canvas, { ...ticket, homeLogo: null, awayLogo: null })
+      blob = await canvasToBlob(canvas)
+      render()
+    }
+
+    const matchUrl = `${location.origin}/match/${ticket.matchId}`
+    const shareTitle = `${ticket.home} vs ${ticket.away} — my 90X ticket`
+
+    if (blob && navigator.share) {
+      const file = new File([blob], 'ticket.jpg', { type: 'image/jpeg' })
+      try {
+        if (navigator.canShare?.({ files: [file] })) {
+          await navigator.share({ files: [file], title: shareTitle, url: matchUrl })
+          return
+        }
+        await navigator.share({ title: shareTitle, url: matchUrl })
+        return
+      } catch {
+        // user cancelled or share failed — fall through to clipboard
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(matchUrl)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch { /* clipboard unavailable */ }
+  }
+
   return (
     <div style={{ marginBottom: '28px' }}>
       <canvas
         ref={canvasRef}
         style={{ width: '100%', height: 'auto', borderRadius: '10px', display: 'block' }}
       />
-      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '10px' }}>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '10px' }}>
+        <button
+          onClick={share}
+          disabled={!ready}
+          style={{
+            background: '#2a2f36',
+            color: '#eee8dc',
+            border: '1px solid #3a3a3a',
+            borderRadius: '4px',
+            padding: '8px 18px',
+            fontSize: '13px',
+            fontWeight: 700,
+            cursor: ready ? 'pointer' : 'wait',
+          }}
+        >
+          {copied ? 'Link copied!' : '↗ Share'}
+        </button>
         <button
           onClick={download}
           disabled={!ready}

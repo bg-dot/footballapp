@@ -6,6 +6,7 @@ import { notFound } from 'next/navigation'
 import ListMatchManager from '@/components/ListMatchManager'
 import RemoveFromListButton from '@/components/RemoveFromListButton'
 import LikeListButton from '@/components/LikeListButton'
+import ShareButton from '@/components/ShareButton'
 
 // cache() shares the result between generateMetadata and the page render
 const getList = cache(async (id: string) => {
@@ -161,13 +162,16 @@ export default async function ListDetailPage({
             {!list.is_public && <span>· Private</span>}
           </div>
 
-          <div style={{ marginTop: '14px' }}>
+          <div style={{ marginTop: '14px', display: 'flex', gap: '10px', alignItems: 'center' }}>
             <LikeListButton
               listId={list.id}
               initialLiked={viewerLiked}
               initialCount={likeCount}
               isLoggedIn={!!viewerUserId}
             />
+            {list.is_public && (
+              <ShareButton path={`/lists/${list.id}`} title={`${list.name} — 90X`} surface="list" />
+            )}
           </div>
         </div>
       </div>

@@ -2,6 +2,7 @@ import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/sup
 import { timeAgo } from '@/lib/format'
 import { accentFor } from '@/lib/palette'
 import LikeCommentButton from '@/components/LikeCommentButton'
+import FollowSuggestions, { getFollowSuggestions, type SuggestedUser } from '@/components/FollowSuggestions'
 import Link from 'next/link'
 
 export const dynamic = 'force-dynamic'
@@ -240,6 +241,19 @@ export default async function FeedPage({
     ? await getFollowingFeed(followedIds)
     : await getDiscoverFeed(user ? [...followedIds, user.id] : [])
 
+  // New accounts following no one get concrete people to follow, not just
+  // an empty tab pointing at Discover.
+  let suggestions: SuggestedUser[] = []
+  if (user && followedIds.length === 0) {
+    const supabase = createSupabaseAdminClient()
+    const { data: me } = await supabase
+      .from('users')
+      .select('favorite_team_id')
+      .eq('id', user.id)
+      .maybeSingle()
+    suggestions = await getFollowSuggestions(user.id, me?.favorite_team_id ?? null, 4)
+  }
+
   // Which of these reviews has the signed-in user already liked?
   let likedIds = new Set<string>()
   const commentIds = items.map(i => i.comment_id).filter((id): id is string => !!id)
@@ -279,6 +293,15 @@ export default async function FeedPage({
         <Link href="/feed" style={tabStyle(tab === 'following')}>Following</Link>
         <Link href="/feed?tab=discover" style={tabStyle(tab === 'discover')}>Discover</Link>
       </div>
+
+      {suggestions.length > 0 && (
+        <div style={{ marginBottom: '28px' }}>
+          <div style={{ fontSize: '13px', fontWeight: 700, color: '#eee8dc', marginBottom: '10px' }}>
+            People to follow
+          </div>
+          <FollowSuggestions users={suggestions} />
+        </div>
+      )}
 
       {items.length === 0 ? (
         <div style={{
