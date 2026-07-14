@@ -56,10 +56,10 @@ export default async function ListDetailPage({
   let viewerUserId: string | null = null
   try {
     const supabase = await createSupabaseServerClient()
-    const { data: { session } } = await supabase.auth.getSession()
-    if (session) {
-      viewerUserId = session.user.id
-      isOwner = session.user.id === list.user_id
+    const { data: { user } } = await supabase.auth.getUser()
+    if (user) {
+      viewerUserId = user.id
+      isOwner = user.id === list.user_id
     }
   } catch { /* not logged in */ }
 

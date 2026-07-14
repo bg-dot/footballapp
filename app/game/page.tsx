@@ -134,8 +134,8 @@ async function getGameData(userId: string | null) {
 
 export default async function GamePage() {
   const authClient = await createSupabaseServerClient()
-  const { data: { session } } = await authClient.auth.getSession()
-  const userId = session?.user.id ?? null
+  const { data: { user } } = await authClient.auth.getUser()
+  const userId = user?.id ?? null
 
   const { upcoming, board, lastBoard } = await getGameData(userId)
 
@@ -169,7 +169,7 @@ export default async function GamePage() {
           <h2 style={{ fontSize: '13px', fontWeight: 700, color: '#ddd8cc', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '14px' }}>
             This week&apos;s matches
           </h2>
-          <PredictionForm matches={upcoming} isLoggedIn={!!session} />
+          <PredictionForm matches={upcoming} isLoggedIn={!!user} />
         </div>
 
         <div>

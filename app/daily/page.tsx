@@ -9,21 +9,21 @@ export default async function DailyPage() {
   const match = await getDailyMatch(day)
 
   const authClient = await createSupabaseServerClient()
-  const { data: { session } } = await authClient.auth.getSession()
+  const { data: { user } } = await authClient.auth.getUser()
 
   let played: DailyPlayed | null = null
-  if (session && match) {
+  if (user && match) {
     const { data: play } = await authClient
       .from('user_daily_plays')
       .select('home_guess, away_guess, points')
-      .eq('user_id', session.user.id)
+      .eq('user_id', user.id)
       .eq('day', day)
       .maybeSingle()
     if (play) {
       const { data: plays } = await authClient
         .from('user_daily_plays')
         .select('day')
-        .eq('user_id', session.user.id)
+        .eq('user_id', user.id)
         .order('day', { ascending: false })
         .limit(60)
       played = {
@@ -61,7 +61,7 @@ export default async function DailyPage() {
             venue: match.venue,
           }}
           played={played}
-          isLoggedIn={!!session}
+          isLoggedIn={!!user}
         />
       ) : (
         <div style={{
