@@ -30,7 +30,7 @@ export async function requireUser(
   if (error || !user) {
     return { error: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) }
   }
-  if (rateKey && !rateLimit(`${rateKey}:${user.id}`, limit, windowMs)) {
+  if (rateKey && !(await rateLimit(`${rateKey}:${user.id}`, limit, windowMs))) {
     return { error: tooManyRequests() }
   }
   // Preserve the `session.user.id` shape existing routes rely on without a
