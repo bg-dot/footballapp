@@ -89,17 +89,17 @@ async function getStadiumPoints(tickets: TicketData[]): Promise<StadiumPoint[]> 
 
 export default async function TicketsPage() {
   const authClient = await createSupabaseServerClient()
-  const { data: { session } } = await authClient.auth.getSession()
-  if (!session) redirect('/login?next=/tickets')
+  const { data: { user: authUser } } = await authClient.auth.getUser()
+  if (!authUser) redirect('/login?next=/tickets')
 
   const admin = createSupabaseAdminClient()
   const { data: user } = await admin
     .from('users')
     .select('username')
-    .eq('id', session.user.id)
+    .eq('id', authUser.id)
     .single()
 
-  const tickets = await getTickets(session.user.id, user?.username ?? 'fan')
+  const tickets = await getTickets(authUser.id, user?.username ?? 'fan')
   const stadiumPoints = await getStadiumPoints(tickets)
 
   return (

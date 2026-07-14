@@ -313,16 +313,16 @@ export default async function MemberProfilePage({
   ])
   if (!profile) notFound()
 
-  const { data: { session } } = await serverClient.auth.getSession()
-  const isOwn = session?.user?.id === profile.user.id
+  const { data: { user: authUser } } = await serverClient.auth.getUser()
+  const isOwn = authUser?.id === profile.user.id
 
   // Check if the logged-in user follows this profile
   let isFollowing = false
-  if (session && !isOwn) {
+  if (authUser && !isOwn) {
     const { data: followRow } = await serverClient
       .from('user_follows')
       .select('id')
-      .eq('follower_id', session.user.id)
+      .eq('follower_id', authUser.id)
       .eq('following_id', profile.user.id)
       .maybeSingle()
     isFollowing = !!followRow
@@ -365,7 +365,7 @@ export default async function MemberProfilePage({
                   }}>
                     Edit profile
                   </Link>
-                ) : session ? (
+                ) : authUser ? (
                   <FollowButton userId={user.id} initialFollowing={isFollowing} />
                 ) : (
                   <Link href="/login" style={{

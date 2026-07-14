@@ -219,36 +219,36 @@ export default async function FeedPage({
   const { tab: tabParam } = await searchParams
 
   const authClient = await createSupabaseServerClient()
-  const { data: { session } } = await authClient.auth.getSession()
+  const { data: { user } } = await authClient.auth.getUser()
 
   let followedIds: string[] = []
-  if (session) {
+  if (user) {
     const supabase = createSupabaseAdminClient()
     const { data } = await supabase
       .from('user_follows')
       .select('following_id')
-      .eq('follower_id', session.user.id)
+      .eq('follower_id', user.id)
     followedIds = (data ?? []).map(r => r.following_id)
   }
 
   // Signed-out users (or users following no one) land on Discover
-  const tab = tabParam === 'discover' || !session || followedIds.length === 0
+  const tab = tabParam === 'discover' || !user || followedIds.length === 0
     ? 'discover'
     : 'following'
 
   const items = tab === 'following'
     ? await getFollowingFeed(followedIds)
-    : await getDiscoverFeed(session ? [...followedIds, session.user.id] : [])
+    : await getDiscoverFeed(user ? [...followedIds, user.id] : [])
 
   // Which of these reviews has the signed-in user already liked?
   let likedIds = new Set<string>()
   const commentIds = items.map(i => i.comment_id).filter((id): id is string => !!id)
-  if (session && commentIds.length > 0) {
+  if (user && commentIds.length > 0) {
     const supabase = createSupabaseAdminClient()
     const { data: likes } = await supabase
       .from('comment_likes')
       .select('comment_id')
-      .eq('user_id', session.user.id)
+      .eq('user_id', user.id)
       .in('comment_id', commentIds)
     likedIds = new Set((likes ?? []).map(l => l.comment_id))
   }
@@ -286,7 +286,7 @@ export default async function FeedPage({
           padding: '32px', textAlign: 'center', color: '#8a8278', fontSize: '14px',
         }}>
           {tab === 'following' ? (
-            session ? (
+            user ? (
               <>
                 Nothing here yet. <Link href="/feed?tab=discover" style={{ color: '#c8782a' }}>Browse Discover</Link> to find people to follow.
               </>

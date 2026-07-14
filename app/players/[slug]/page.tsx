@@ -114,13 +114,13 @@ async function getPlayer(slug: string) {
 async function getUserRating(playerId: string) {
   try {
     const supabase = await createSupabaseServerClient()
-    const { data: { session } } = await supabase.auth.getSession()
-    if (!session) return { isLoggedIn: false, rating: null }
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) return { isLoggedIn: false, rating: null }
 
     const { data } = await supabase
       .from('user_player_ratings')
       .select('rating')
-      .eq('user_id', session.user.id)
+      .eq('user_id', user.id)
       .eq('player_id', playerId)
       .maybeSingle()
 

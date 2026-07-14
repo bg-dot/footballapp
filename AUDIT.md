@@ -46,10 +46,11 @@ Small, reversible, build-verified changes only:
    `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, and
    `poweredByHeader: false`. Previously the config was empty and **no** security
    headers were sent. CSP intentionally deferred (see H-2).
-2. **Server-side auth hardening** (`lib/api-auth.ts`) — `requireUser` now
-   verifies the caller with `supabase.auth.getUser()` (re-validates the JWT
-   against the Auth server) instead of `getSession()` (decodes the cookie only).
-   The `session.user.id` shape is preserved, so no route changed. See H-1.
+2. **Server-side auth hardening** (`lib/api-auth.ts` + 8 Server Components) —
+   `requireUser` and every server-side call site now verify the caller with
+   `supabase.auth.getUser()` (re-validates the JWT against the Auth server)
+   instead of `getSession()` (decodes the cookie only). In `api-auth.ts` the
+   `session.user.id` shape is preserved, so no route handler changed. See H-1.
 3. **Dependency patches** — `npm audit fix` cleared the high-severity `ws`
    advisory; Next bumped `16.2.4 → 16.2.10` (patch, same minor) for its security
    fixes. Remaining 2 moderate advisories are a build-time `postcss` transitive
@@ -72,16 +73,15 @@ secrets in tracked files, no RCE/deserialization surface, SSRF is allowlisted.
 
 ### High
 
-- **H-1 — Server-side authorization used `getSession()`.** _(Fixed this pass in
-  the API layer.)_ `getSession()` trusts the cookie without revalidating the
-  token; Supabase's own guidance is to use `getUser()` on the server.
-  **Still open:** ~10 Server Components and route handlers call `getSession()`
-  directly for personalization (e.g. `app/match/[id]/page.tsx`,
-  `app/players/[slug]/page.tsx`, `app/feed/page.tsx`, `app/tickets/page.tsx`,
-  `app/daily/page.tsx`, `app/members/[username]/page.tsx`,
-  `app/lists/[id]/page.tsx`). These are display-only (the DB still enforces RLS),
-  so severity is lower there, but they should migrate to `getUser()` for
-  consistency. _Fix: replace `getSession()` with `getUser()` in those files._
+- **H-1 — Server-side authorization used `getSession()`.** _(Resolved.)_
+  `getSession()` trusts the cookie without revalidating the token; Supabase's own
+  guidance is to use `getUser()` on the server. Fixed in the API layer
+  (`lib/api-auth.ts`) **and** across all 8 server-side call sites
+  (`app/tickets`, `app/feed`, `app/members/[username]`, `app/daily`, `app/game`,
+  `app/match/[id]`, `app/players/[slug]`, `app/lists/[id]`). Client Components
+  keep `getSession()` on purpose — it reads local state; `getUser()` would add a
+  network round-trip on every render and the browser can't be a trusted
+  authorization boundary anyway.
 
 - **H-2 — No Content-Security-Policy.** The baseline headers now ship, but there
   is still no CSP, so a single injection would have no second line of defense.

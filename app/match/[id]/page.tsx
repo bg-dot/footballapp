@@ -156,21 +156,21 @@ async function getRatingDistribution(matchId: string) {
 async function getUserInteraction(matchId: string) {
   try {
     const supabase = await createSupabaseServerClient()
-    const { data: { session } } = await supabase.auth.getSession()
-    if (!session) return { session: null, rating: null, logged: false, watchlisted: false, liked: false, attended: false, attendedWith: null, username: null }
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) return { user: null, rating: null, logged: false, watchlisted: false, liked: false, attended: false, attendedWith: null, username: null }
 
     const [ratingResult, logResult, watchlistResult, likeResult, userResult, attendedResult] = await Promise.all([
-      supabase.from('user_match_ratings').select('rating').eq('user_id', session.user.id).eq('match_id', matchId).maybeSingle(),
-      supabase.from('user_match_logs').select('id').eq('user_id', session.user.id).eq('match_id', matchId).maybeSingle(),
-      supabase.from('user_match_watchlist').select('id').eq('user_id', session.user.id).eq('match_id', matchId).maybeSingle(),
-      supabase.from('user_match_likes').select('id').eq('user_id', session.user.id).eq('match_id', matchId).maybeSingle(),
-      supabase.from('users').select('username').eq('id', session.user.id).single(),
+      supabase.from('user_match_ratings').select('rating').eq('user_id', user.id).eq('match_id', matchId).maybeSingle(),
+      supabase.from('user_match_logs').select('id').eq('user_id', user.id).eq('match_id', matchId).maybeSingle(),
+      supabase.from('user_match_watchlist').select('id').eq('user_id', user.id).eq('match_id', matchId).maybeSingle(),
+      supabase.from('user_match_likes').select('id').eq('user_id', user.id).eq('match_id', matchId).maybeSingle(),
+      supabase.from('users').select('username').eq('id', user.id).single(),
       // separate query: these columns only exist after migrate-90x.sql / migrate-attended-with.sql
-      supabase.from('user_match_logs').select('attended, attended_with, attended_with_user_id').eq('user_id', session.user.id).eq('match_id', matchId).maybeSingle(),
+      supabase.from('user_match_logs').select('attended, attended_with, attended_with_user_id').eq('user_id', user.id).eq('match_id', matchId).maybeSingle(),
     ])
 
     return {
-      session,
+      user,
       rating: ratingResult.data?.rating ?? null,
       logged: !!logResult.data,
       watchlisted: !!watchlistResult.data,
@@ -182,7 +182,7 @@ async function getUserInteraction(matchId: string) {
       username: userResult.data?.username ?? null,
     }
   } catch {
-    return { session: null, rating: null, logged: false, watchlisted: false, liked: false, attended: false, attendedWith: null, username: null }
+    return { user: null, rating: null, logged: false, watchlisted: false, liked: false, attended: false, attendedWith: null, username: null }
   }
 }
 
@@ -232,7 +232,7 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
     getPrediction(match.id),
     getBsdMatchData(match.id),
   ])
-  const likedCommentIds = await getLikedCommentIds(match.id, userInteraction.session?.user.id ?? null)
+  const likedCommentIds = await getLikedCommentIds(match.id, userInteraction.user?.id ?? null)
 
   const isLive = match.status === 'live' || match.status === 'halftime'
   const isFinished = match.status === 'finished'
@@ -244,7 +244,7 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
   const awayScore = isLive ? (liveState?.away_score ?? match.away_score) : match.away_score
   const minute = liveState?.minute
 
-  const isLoggedIn = !!userInteraction.session
+  const isLoggedIn = !!userInteraction.user
   const heroPhoto = getHeroPhoto(match)
 
   const lineupsData = (bsdData?.lineups && !bsdData.lineups.error ? bsdData.lineups : null) as LineupsData | null
