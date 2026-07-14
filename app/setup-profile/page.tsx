@@ -3,6 +3,7 @@ import { createSupabaseBrowserClient } from '@/lib/supabase-browser'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import TeamPicker, { PickedTeam } from '@/components/TeamPicker'
+import { track } from '@/lib/analytics'
 
 const inputStyle: React.CSSProperties = {
   width: '100%',
@@ -101,7 +102,8 @@ export default function SetupProfilePage() {
       return
     }
 
-    router.push('/')
+    track('signup_completed')
+    router.push('/welcome')
     router.refresh()
   }
 

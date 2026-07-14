@@ -128,6 +128,16 @@ export default async function LeagueDetailPage({
               )}
             </div>
           </div>
+
+          {/* Crawlable intro copy — the league page's search snippet */}
+          <p style={{ fontSize: '14px', color: '#8a8278', lineHeight: 1.6, marginTop: '14px', maxWidth: '640px' }}>
+            {league.name} fixtures, results and standings
+            {standingsYear ? ` for the ${standingsYear} season` : ''}
+            {standings.length > 0 && standings[0]?.team?.name
+              ? ` — ${standings[0].team.name} currently top the table`
+              : ''}
+            . Follow every match on 90X: log the games you watch, rate them and see what the community thinks.
+          </p>
         </div>
 
         {/* Two-column layout */}

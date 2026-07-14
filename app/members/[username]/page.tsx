@@ -5,6 +5,7 @@ import { timeAgo } from '@/lib/format'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import FollowButton from '@/components/FollowButton'
+import ShareButton from '@/components/ShareButton'
 import { computeBadges, computeStreak, BadgeLog } from '@/lib/badges'
 
 type MatchStats = { watchers: number; likes: number; avgRating: number | null }
@@ -402,6 +403,11 @@ export default async function MemberProfilePage({
                     Follow
                   </Link>
                 )}
+                <ShareButton
+                  path={`/members/${user.username}`}
+                  title={`@${user.username} on 90X`}
+                  surface="profile"
+                />
               </div>
               {user.bio && (
                 <p style={{ fontSize: '14px', color: '#a09888', lineHeight: 1.6, margin: '0 0 10px', maxWidth: '500px' }}>

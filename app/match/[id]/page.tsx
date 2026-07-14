@@ -11,6 +11,7 @@ import MatchStats, { parseStats } from '@/components/MatchStats'
 import { matchBlurb } from '@/lib/match-blurb'
 import { getHeroPhoto } from '@/lib/hero-photo'
 import JsonLd from '@/components/JsonLd'
+import ShareButton from '@/components/ShareButton'
 import { sportsEventLd, breadcrumbLd } from '@/lib/seo'
 
 // cache() dedupes the query between generateMetadata and the page render —
@@ -448,6 +449,14 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
             textShadow: '0 1px 6px rgba(0,0,0,0.8)',
           }}>
             {matchBlurb(match, prediction, incidentsData?.incidents ?? null)}
+          </div>
+
+          <div style={{ marginTop: '16px', textAlign: 'center' }}>
+            <ShareButton
+              path={`/match/${match.id}`}
+              title={`${match.home_team?.name ?? 'Home'} vs ${match.away_team?.name ?? 'Away'} on 90X`}
+              surface="match"
+            />
           </div>
 
         </div>
