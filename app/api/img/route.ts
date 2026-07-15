@@ -55,12 +55,30 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'not an image' }, { status: 400 })
   }
 
-  const buffer = await upstream.arrayBuffer()
-  if (buffer.byteLength > MAX_BYTES) {
+  // Reject oversized images up front when the CDN declares a length
+  const declaredLength = Number(upstream.headers.get('content-length') ?? 0)
+  if (declaredLength > MAX_BYTES) {
     return NextResponse.json({ error: 'image too large' }, { status: 400 })
   }
 
-  return new NextResponse(buffer, {
+  // Stream the body through instead of buffering the whole image in memory
+  // (a logo request should never hold 5MB per invocation). The size cap is
+  // enforced mid-stream for upstreams that don't send Content-Length.
+  let streamed = 0
+  const capped = upstream.body?.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        streamed += chunk.byteLength
+        if (streamed > MAX_BYTES) {
+          controller.error(new Error('image too large'))
+          return
+        }
+        controller.enqueue(chunk)
+      },
+    })
+  )
+
+  return new NextResponse(capped ?? null, {
     status: 200,
     headers: {
       'Content-Type': contentType,
