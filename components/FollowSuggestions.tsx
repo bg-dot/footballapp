@@ -14,10 +14,16 @@ export type SuggestedUser = {
  * no-follows state: people who support the same team first, then the
  * most-followed accounts. Never includes `forUserId` or anyone they follow.
  */
+const REASONS = {
+  en: { sameTeam: 'Supports your team', popular: 'Popular on 90X' },
+  tr: { sameTeam: 'Senin takımını tutuyor', popular: "90X'te popüler" },
+}
+
 export async function getFollowSuggestions(
   forUserId: string,
   favoriteTeamId: string | null,
-  limit = 6
+  limit = 6,
+  locale: 'en' | 'tr' = 'en'
 ): Promise<SuggestedUser[]> {
   const supabase = createSupabaseAdminClient()
 
@@ -46,7 +52,7 @@ export async function getFollowSuggestions(
   for (const u of sameTeamRes.data ?? []) {
     if (excluded.has(u.id) || !u.username) continue
     excluded.add(u.id)
-    suggestions.push({ ...u, reason: 'Supports your team' })
+    suggestions.push({ ...u, reason: REASONS[locale].sameTeam })
     if (suggestions.length >= limit) return suggestions
   }
 
@@ -67,7 +73,7 @@ export async function getFollowSuggestions(
       .in('id', popularIds)
     for (const u of popular ?? []) {
       if (!u.username) continue
-      suggestions.push({ ...u, reason: 'Popular on 90X' })
+      suggestions.push({ ...u, reason: REASONS[locale].popular })
     }
   }
 

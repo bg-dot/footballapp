@@ -3,7 +3,9 @@ import { timeAgo } from '@/lib/format'
 import { accentFor } from '@/lib/palette'
 import LikeCommentButton from '@/components/LikeCommentButton'
 import FollowSuggestions, { getFollowSuggestions, type SuggestedUser } from '@/components/FollowSuggestions'
-import Link from 'next/link'
+import { hasLocale, defaultLocale } from '@/lib/i18n/config'
+import { getDictionary } from '@/lib/i18n/dictionaries'
+import Link from '@/components/LocaleLink'
 
 export const dynamic = 'force-dynamic'
 
@@ -213,10 +215,16 @@ function FeedCard({ item, likedByMe }: { item: FeedItem; likedByMe: boolean }) {
 }
 
 export default async function FeedPage({
+  params,
   searchParams,
 }: {
+  params: Promise<{ locale: string }>
   searchParams: Promise<{ tab?: string }>
 }) {
+  const { locale: rawLocale } = await params
+  const locale = hasLocale(rawLocale) ? rawLocale : defaultLocale
+  const dict = await getDictionary(locale)
+  const f = dict.pages.feed
   const { tab: tabParam } = await searchParams
 
   const authClient = await createSupabaseServerClient()
@@ -251,7 +259,7 @@ export default async function FeedPage({
       .select('favorite_team_id')
       .eq('id', user.id)
       .maybeSingle()
-    suggestions = await getFollowSuggestions(user.id, me?.favorite_team_id ?? null, 4)
+    suggestions = await getFollowSuggestions(user.id, me?.favorite_team_id ?? null, 4, locale)
   }
 
   // Which of these reviews has the signed-in user already liked?
@@ -281,23 +289,21 @@ export default async function FeedPage({
   return (
     <div className="container" style={{ padding: '48px 20px', maxWidth: '720px' }}>
       <h1 style={{ fontFamily: 'Georgia, serif', fontSize: '28px', fontWeight: 700, color: '#eee8dc', marginBottom: '8px' }}>
-        Feed
+        {f.title}
       </h1>
       <p style={{ fontSize: '14px', color: '#8a8278', marginBottom: '24px' }}>
-        {tab === 'following'
-          ? 'What the people you follow are watching.'
-          : 'Popular reviews from the community — find new people to follow.'}
+        {tab === 'following' ? f.followingDesc : f.discoverDesc}
       </p>
 
       <div style={{ display: 'flex', gap: '8px', marginBottom: '24px' }}>
-        <Link href="/feed" style={tabStyle(tab === 'following')}>Following</Link>
-        <Link href="/feed?tab=discover" style={tabStyle(tab === 'discover')}>Discover</Link>
+        <Link href="/feed" style={tabStyle(tab === 'following')}>{f.following}</Link>
+        <Link href="/feed?tab=discover" style={tabStyle(tab === 'discover')}>{f.discover}</Link>
       </div>
 
       {suggestions.length > 0 && (
         <div style={{ marginBottom: '28px' }}>
           <div style={{ fontSize: '13px', fontWeight: 700, color: '#eee8dc', marginBottom: '10px' }}>
-            People to follow
+            {f.peopleToFollow}
           </div>
           <FollowSuggestions users={suggestions} />
         </div>
@@ -311,15 +317,15 @@ export default async function FeedPage({
           {tab === 'following' ? (
             user ? (
               <>
-                Nothing here yet. <Link href="/feed?tab=discover" style={{ color: '#c8782a' }}>Browse Discover</Link> to find people to follow.
+                {f.emptyFollowingPrefix}<Link href="/feed?tab=discover" style={{ color: '#c8782a' }}>{f.browseDiscover}</Link>{f.emptyFollowingSuffix}
               </>
             ) : (
               <>
-                <Link href="/login" style={{ color: '#c8782a' }}>Sign in</Link> to follow people and see their activity.
+                <Link href="/login" style={{ color: '#c8782a' }}>{f.signIn}</Link>{f.signInSuffix}
               </>
             )
           ) : (
-            'No reviews yet — be the first to write one.'
+            f.emptyDiscover
           )}
         </div>
       ) : (
