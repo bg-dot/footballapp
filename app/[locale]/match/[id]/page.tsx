@@ -17,6 +17,7 @@ import { getHeroPhoto } from '@/lib/hero-photo'
 import JsonLd from '@/components/JsonLd'
 import ShareButton from '@/components/ShareButton'
 import SplitBar from '@/components/SplitBar'
+import MatchHeroVideo from '@/components/MatchHeroVideo'
 import { sportsEventLd, breadcrumbLd } from '@/lib/seo'
 import { toPercents } from '@/lib/percent'
 
@@ -314,15 +315,25 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
       <div style={{ position: 'relative', marginTop: '-52px', overflow: 'hidden', borderBottom: '1px solid #111' }}>
         {/* Stadium photo — next/image: optimized format + this is the page's
             LCP element, so it's preloaded instead of buried in a CSS
-            background (which the browser can't discover as early). */}
-        <Image
-          src={heroPhoto}
-          alt=""
-          fill
-          priority
-          sizes="100vw"
-          style={{ objectFit: 'cover', objectPosition: 'center 35%' }}
-        />
+            background (which the browser can't discover as early). Swapped
+            for a click-to-play highlight video when one's been matched to
+            this fixture (scripts/sync-highlights.js) and the match has
+            finished — never autoplays. */}
+        {isFinished && match.youtube_video_id ? (
+          <MatchHeroVideo
+            videoId={match.youtube_video_id}
+            label={`${match.home_team?.name ?? 'Home'} vs ${match.away_team?.name ?? 'Away'}`}
+          />
+        ) : (
+          <Image
+            src={heroPhoto}
+            alt=""
+            fill
+            priority
+            sizes="100vw"
+            style={{ objectFit: 'cover', objectPosition: 'center 35%' }}
+          />
+        )}
         {/* Dark gradient overlay */}
         <div style={{
           position: 'absolute',

@@ -9,7 +9,8 @@ name: Sync match data
 #   matches per run), so the ceiling stays well under 100.
 #
 # Required repo secrets: NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
-# (already used by retrain.yml), FOOTBALL_DATA_KEY, API_FOOTBALL_KEY.
+# (already used by retrain.yml), FOOTBALL_DATA_KEY, API_FOOTBALL_KEY,
+# YOUTUBE_API_KEY (free tier, no billing — see scripts/sync-highlights.js).
 
 on:
   schedule:
@@ -20,6 +21,9 @@ on:
     # Live windows: every 15 min, weekday evenings + weekend afternoons (UTC)
     - cron: '*/15 17-22 * * 1-5'
     - cron: '*/15 11-22 * * 0,6'
+    # Daily 23:30 UTC: highlight video lookup, after the day's matches have
+    # finished and source channels have had time to publish
+    - cron: '30 23 * * *'
   workflow_dispatch:
     inputs:
       mode:
@@ -27,7 +31,7 @@ on:
         required: false
         default: 'fixtures'
         type: choice
-        options: [fixtures, live, standings, stats, fd-results]
+        options: [fixtures, live, standings, stats, fd-results, highlights]
 
 concurrency:
   group: sync-match-data
@@ -42,6 +46,7 @@ jobs:
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       FOOTBALL_DATA_KEY: ${{ secrets.FOOTBALL_DATA_KEY }}
       API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
+      YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
     steps:
       - uses: actions/checkout@v4
 
@@ -59,6 +64,8 @@ jobs:
           if [ "${{ inputs.mode }}" = "fd-results" ]; then
             node scripts/sync-fd.js --days=2
             node scripts/compute-standings.js
+          elif [ "${{ inputs.mode }}" = "highlights" ]; then
+            node scripts/sync-highlights.js --days=3
           else
             node scripts/sync.js --mode=${{ inputs.mode }}
           fi
@@ -85,3 +92,9 @@ jobs:
            github.event.schedule == '*/15 11-22 * * 0,6')
         continue-on-error: true
         run: node scripts/sync.js --mode=live
+
+      # ── Daily: highlight video lookup for the day's finished matches ──
+      - name: Highlight video lookup (YouTube)
+        if: github.event_name == 'schedule' && github.event.schedule == '30 23 * * *'
+        continue-on-error: true
+        run: node scripts/sync-highlights.js --days=3
