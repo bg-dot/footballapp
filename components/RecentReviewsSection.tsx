@@ -1,6 +1,7 @@
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
 import { timeAgo } from '@/lib/format'
 import { accentFor } from '@/lib/palette'
+import Image from 'next/image'
 import Link from 'next/link'
 
 // Latest community reviews on the home page — top-level comments with
@@ -143,7 +144,7 @@ export default async function RecentReviewsSection() {
                     flexShrink: 0, overflow: 'hidden',
                   }}>
                     {r.avatar_url
-                      ? <img src={r.avatar_url} alt={r.username} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      ? <Image src={r.avatar_url} alt={r.username} width={38} height={38} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                       : initials(r.username)}
                   </span>
                   <span>

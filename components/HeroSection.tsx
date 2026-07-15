@@ -1,4 +1,5 @@
 import { unstable_cache } from 'next/cache'
+import Image from 'next/image'
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
 import HeroCta from './HeroCta'
 
@@ -52,50 +53,13 @@ export default async function HeroSection({ t }: { t: HeroMessages }) {
 
   return (
     <section className="w-full" style={{ position: 'relative', marginTop: '-52px', minHeight: '480px', height: '64vw', maxHeight: '696px', background: '#14181c' }}>
-      {/* Respect prefers-reduced-motion: CSS-only swap (no client JS) hides
-          the autoplaying video and shows a static poster frame instead. */}
-      <style>{`
-        @media (prefers-reduced-motion: reduce) {
-          .hero-video { display: none; }
-          .hero-video-static { display: block !important; }
-        }
-      `}</style>
-      {/* Background video — the poster image shows until it loads (and
-          stays if /hero.mp4 is missing, so the old hero is the fallback) */}
-      <video
-        autoPlay
-        muted
-        loop
-        playsInline
-        preload="metadata"
-        poster="/hero-world-cup.jpg"
-        aria-label="Football highlights"
-        className="hero-video"
-        style={{
-          position: 'absolute',
-          inset: 0,
-          width: '100%',
-          height: '100%',
-          objectFit: 'cover',
-          objectPosition: 'center 8%',
-        }}
-      >
-        <source src="/hero.mp4" type="video/mp4" />
-      </video>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
+      <Image
         src="/hero-world-cup.jpg"
         alt=""
-        className="hero-video-static"
-        style={{
-          display: 'none',
-          position: 'absolute',
-          inset: 0,
-          width: '100%',
-          height: '100%',
-          objectFit: 'cover',
-          objectPosition: 'center 8%',
-        }}
+        fill
+        priority
+        sizes="100vw"
+        style={{ objectFit: 'cover', objectPosition: 'center 8%' }}
       />
 
       {/* Dark overlay for readability — symmetric, text sits centered */}

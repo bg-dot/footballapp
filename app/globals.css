@@ -23,6 +23,13 @@
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
+/* Scores, match titles, section headings — the one serif accent against the
+   sans-serif body text. Centralizes the `fontFamily: 'Georgia, serif'`
+   inline style repeated across the homepage and match page. */
+.font-display {
+  font-family: Georgia, serif;
+}
+
 .page-content {
   max-width: 1400px;
   margin: 0 auto;

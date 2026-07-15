@@ -1,4 +1,5 @@
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
+import Image from 'next/image'
 import Link from 'next/link'
 
 // Homepage strip shown while the World Cup is on: today's tournament
@@ -62,8 +63,7 @@ async function getBannerMatches(): Promise<BannerMatch[] | null> {
 
 function Logo({ url }: { url: string | null | undefined }) {
   if (!url) return <span style={{ width: 16, height: 16, borderRadius: '50%', background: '#242424', display: 'inline-block', flexShrink: 0 }} />
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img src={url} alt="" style={{ width: 16, height: 16, objectFit: 'contain', flexShrink: 0 }} />
+  return <Image src={url} alt="" width={16} height={16} style={{ objectFit: 'contain', flexShrink: 0 }} />
 }
 
 export default async function WorldCupBanner() {
@@ -84,8 +84,7 @@ export default async function WorldCupBanner() {
           overflowX: 'auto',
         }}>
           <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: '10px' }}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logos/world-cup.png" alt="" style={{ width: 30, height: 30, objectFit: 'contain' }} />
+            <Image src="/logos/world-cup.png" alt="" width={30} height={30} style={{ objectFit: 'contain' }} />
             <div>
               <div style={{
                 fontSize: '10px', fontWeight: 700, letterSpacing: '0.16em',

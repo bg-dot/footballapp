@@ -16,7 +16,9 @@ import { localizedAlternates } from '@/lib/i18n/metadata'
 import { getHeroPhoto } from '@/lib/hero-photo'
 import JsonLd from '@/components/JsonLd'
 import ShareButton from '@/components/ShareButton'
+import SplitBar from '@/components/SplitBar'
 import { sportsEventLd, breadcrumbLd } from '@/lib/seo'
+import { toPercents } from '@/lib/percent'
 
 // cache() dedupes the query between generateMetadata and the page render —
 // one DB round-trip per request, not two.
@@ -251,15 +253,6 @@ function formatDate(dateStr: string, locale: Locale = 'en') {
 }
 
 // Largest-remainder rounding: guarantees h + d + a === 100
-function toPercents(h: number, d: number, a: number): [number, number, number] {
-  const exact = [h * 100, d * 100, a * 100]
-  const floors = exact.map(Math.floor)
-  const remainder = 100 - floors.reduce((s, v) => s + v, 0)
-  const order = [0, 1, 2].sort((i, j) => (exact[j] - floors[j]) - (exact[i] - floors[i]))
-  for (let i = 0; i < remainder; i++) floors[order[i]]++
-  return floors as [number, number, number]
-}
-
 export default async function MatchPage({ params }: { params: Promise<{ id: string; locale: string }> }) {
   const { id, locale: rawLocale } = await params
   const locale = hasLocale(rawLocale) ? rawLocale : defaultLocale
@@ -684,10 +677,12 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
                 const [h, d, a] = toPercents(prediction.home_win_prob, prediction.draw_prob, prediction.away_win_prob)
                 return (
                   <>
-                    <div style={{ display: 'flex', height: '6px', borderRadius: '3px', overflow: 'hidden', gap: '2px', marginBottom: '8px' }}>
-                      <div style={{ flex: h, background: 'var(--orange)' }} />
-                      <div style={{ flex: d, background: '#444' }} />
-                      <div style={{ flex: a, background: '#4a7abf' }} />
+                    <div style={{ marginBottom: '8px' }}>
+                      <SplitBar height={6} gap={2} radius={3} segments={[
+                        { value: h, color: 'var(--orange)' },
+                        { value: d, color: '#444' },
+                        { value: a, color: '#4a7abf' },
+                      ]} />
                     </div>
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', textAlign: 'center', gap: '4px' }}>
                       {[

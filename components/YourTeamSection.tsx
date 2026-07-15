@@ -1,7 +1,9 @@
 'use client'
 import { useEffect, useState } from 'react'
+import Image from 'next/image'
 import Link from 'next/link'
 import { createSupabaseBrowserClient } from '@/lib/supabase-browser'
+import SectionSkeleton from './SectionSkeleton'
 
 type TeamMatch = {
   id: string
@@ -20,11 +22,12 @@ export default function YourTeamSection() {
   const [team, setTeam] = useState<{ id: string; name: string; logo_url: string | null } | null>(null)
   const [next, setNext] = useState<TeamMatch | null>(null)
   const [recent, setRecent] = useState<TeamMatch[]>([])
+  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     async function load() {
       const { data: { session } } = await supabase.auth.getSession()
-      if (!session) return
+      if (!session) { setLoading(false); return }
 
       const { data: user } = await supabase
         .from('users')
@@ -32,7 +35,7 @@ export default function YourTeamSection() {
         .eq('id', session.user.id)
         .maybeSingle()
       const fav = (user as { favorite_team?: { id: string; name: string; logo_url: string | null } } | null)?.favorite_team
-      if (!fav) return
+      if (!fav) { setLoading(false); return }
       setTeam(fav)
 
       const select = `
@@ -55,10 +58,12 @@ export default function YourTeamSection() {
       ])
       setNext(((nextRes.data ?? []) as unknown as TeamMatch[])[0] ?? null)
       setRecent((recentRes.data ?? []) as unknown as TeamMatch[])
+      setLoading(false)
     }
     load()
   }, [supabase])
 
+  if (loading) return <SectionSkeleton height={80} padding="0 0 48px" />
   if (!team || (!next && recent.length === 0)) return null
 
   function row(m: TeamMatch, label: string) {
@@ -87,8 +92,7 @@ export default function YourTeamSection() {
       <div className="container">
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '16px' }}>
           {team.logo_url && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={team.logo_url} alt="" style={{ width: 26, height: 26, objectFit: 'contain' }} />
+            <Image src={team.logo_url} alt="" width={26} height={26} style={{ objectFit: 'contain' }} />
           )}
           <h2 style={{ fontFamily: 'Georgia, serif', fontSize: '20px', fontWeight: 700, color: '#eee8dc' }}>
             {team.name}

@@ -1,3 +1,4 @@
+import Image from 'next/image'
 import Link from 'next/link'
 
 // Compact tile strip — one square per league, scrolls horizontally on
@@ -48,13 +49,16 @@ export default function LeaguesSection() {
               className="rounded-xl flex items-center justify-center transition-transform hover:scale-105 overflow-hidden"
               style={{ background: league.bgColor, width: '110px', height: '110px', padding: '16px', flexShrink: 0 }}
             >
-              <img
-                src={league.logo}
-                alt={league.name}
-                className={`w-full h-full object-contain ${
-                  league.bgColor === '#ffffff' ? '' : 'drop-shadow-lg'
-                }`}
-              />
+              <div style={{ position: 'relative', width: '100%', height: '100%' }}>
+                <Image
+                  src={league.logo}
+                  alt={league.name}
+                  fill
+                  sizes="110px"
+                  className={league.bgColor === '#ffffff' ? '' : 'drop-shadow-lg'}
+                  style={{ objectFit: 'contain' }}
+                />
+              </div>
             </Link>
           ))}
         </div>
