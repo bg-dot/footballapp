@@ -1,8 +1,7 @@
-import { createSupabaseAdminClient } from '@/lib/supabase-server'
+import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/supabase-server'
 import Link from '@/components/LocaleLink'
 import { unstable_cache } from 'next/cache'
 import { Suspense } from 'react'
-import { matchBlurb } from '@/lib/match-blurb'
 import { hasLocale, defaultLocale } from '@/lib/i18n/config'
 import { getDictionary } from '@/lib/i18n/dictionaries'
 import type { CSSProperties } from 'react'
@@ -11,10 +10,14 @@ import type { Competition } from './MatchFilters'
 import FeaturedMatches from '@/components/FeaturedMatches'
 import WeeklySchedule from '@/components/WeeklySchedule'
 import RoundSchedule from '@/components/RoundSchedule'
+import MatchRow from '@/components/MatchRow'
+import MatchPosterCard from '@/components/MatchPosterCard'
+import MatchViewToggle from '@/components/MatchViewToggle'
+import { cookies } from 'next/headers'
 
 const PAGE_SIZE = 30
 
-interface MatchRow {
+interface MatchRowData {
   id: string
   home_score: number | null
   away_score: number | null
@@ -44,7 +47,7 @@ async function fetchMatches(
   page: number,
   status: string,
   competitionSlug: string
-): Promise<{ matches: MatchRow[]; total: number }> {
+): Promise<{ matches: MatchRowData[]; total: number }> {
   const supabase = createSupabaseAdminClient()
   const from = (page - 1) * PAGE_SIZE
   const to = from + PAGE_SIZE - 1
@@ -93,42 +96,33 @@ async function fetchMatches(
     return { matches: [], total: 0 }
   }
 
-  return { matches: (data ?? []) as unknown as MatchRow[], total: count ?? 0 }
+  return { matches: (data ?? []) as unknown as MatchRowData[], total: count ?? 0 }
 }
 
-function toPercents(h: number, d: number, a: number): [number, number, number] {
-  const exact = [h * 100, d * 100, a * 100]
-  const floors = exact.map(Math.floor)
-  const remainder = 100 - floors.reduce((s, v) => s + v, 0)
-  const order = [0, 1, 2].sort((i, j) => (exact[j] - floors[j]) - (exact[i] - floors[i]))
-  for (let i = 0; i < remainder; i++) floors[order[i]]++
-  return floors as [number, number, number]
-}
+// Per-user data, so this is a plain (uncached) request-scoped query — never
+// goes through unstable_cache, which is keyed globally and would leak one
+// user's ratings to everyone else.
+async function getUserRatings(matchIds: string[]): Promise<{ isLoggedIn: boolean; ratings: Record<string, number> }> {
+  if (matchIds.length === 0) return { isLoggedIn: false, ratings: {} }
+  try {
+    const supabase = await createSupabaseServerClient()
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) return { isLoggedIn: false, ratings: {} }
 
-function PredictionBar({ p }: { p: { home_win_prob: number; draw_prob: number; away_win_prob: number } }) {
-  const [h, d, a] = toPercents(p.home_win_prob, p.draw_prob, p.away_win_prob)
-  return (
-    <div style={{ marginTop: '5px' }}>
-      <div style={{ display: 'flex', height: '3px', borderRadius: '2px', overflow: 'hidden', gap: '1px' }}>
-        <div style={{ flex: h, background: 'var(--orange)', opacity: 0.85 }} />
-        <div style={{ flex: d, background: '#555', opacity: 0.85 }} />
-        <div style={{ flex: a, background: '#4a7abf', opacity: 0.85 }} />
-      </div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '9px', color: 'var(--text3)', marginTop: '2px', letterSpacing: '0.02em' }}>
-        <span style={{ color: 'var(--orange)' }}>{h}%</span>
-        <span>{d}%</span>
-        <span style={{ color: '#4a7abf' }}>{a}%</span>
-      </div>
-    </div>
-  )
-}
+    const { data } = await supabase
+      .from('user_match_ratings')
+      .select('match_id, rating')
+      .eq('user_id', user.id)
+      .in('match_id', matchIds)
 
-function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  })
+    const ratings: Record<string, number> = {}
+    for (const r of data ?? []) {
+      ratings[r.match_id] = Math.round(r.rating / 2)
+    }
+    return { isLoggedIn: true, ratings }
+  } catch {
+    return { isLoggedIn: false, ratings: {} }
+  }
 }
 
 function buildUrl(page: number, status: string, competition: string, week: number) {
@@ -187,11 +181,14 @@ export default async function MatchesPage(props: {
   const week = parseInt(String(sp.week ?? '0'), 10)
   const round = String(sp.round ?? '')
   const season = String(sp.season ?? '')
+  const viewParam = sp.view === 'grid' || sp.view === 'list' ? sp.view : null
+  const view: 'list' | 'grid' = viewParam ?? ((await cookies()).get('matches_view')?.value === 'grid' ? 'grid' : 'list')
 
   const [competitions, { matches, total }] = await Promise.all([
     getCompetitions(),
     getMatches(page, status, competition),
   ])
+  const { isLoggedIn, ratings } = await getUserRatings(matches.map(m => m.id))
 
   const totalPages = Math.ceil(total / PAGE_SIZE)
   const pages = getPagination(page, totalPages)
@@ -215,12 +212,15 @@ export default async function MatchesPage(props: {
         )}
 
         <div className="section-header" style={{ marginBottom: '16px' }}>
-          <span style={{ fontFamily: 'Georgia, serif', fontSize: '15px', fontWeight: 700, color: '#eee8dc' }}>
+          <h1 className="font-display" style={{ fontSize: '15px', fontWeight: 700, color: '#eee8dc', margin: 0 }}>
             {dict.pages.matches.title}
-          </span>
-          <span style={{ fontSize: '12px', color: 'var(--text2)' }}>
-            {total.toLocaleString()} matches
-          </span>
+          </h1>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+            <span style={{ fontSize: '12px', color: 'var(--text2)' }}>
+              {total.toLocaleString()} matches
+            </span>
+            <MatchViewToggle view={view} />
+          </div>
         </div>
 
         <MatchFilters
@@ -237,69 +237,26 @@ export default async function MatchesPage(props: {
             <div style={{ textAlign: 'center', padding: '60px 0', color: 'var(--text2)', fontSize: '14px' }}>
               {dict.pages.matches.noMatches}
             </div>
+          ) : view === 'grid' ? (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '14px' }}>
+              {matches.map((match) => (
+                <MatchPosterCard
+                  key={match.id}
+                  match={match}
+                  rating={{ isLoggedIn, value: ratings[match.id] ?? null }}
+                />
+              ))}
+            </div>
           ) : (
             matches.map((match) => (
-              <Link key={match.id} href={`/match/${match.id}`} style={{ display: 'block', textDecoration: 'none' }}>
-                <div className="match-row">
-                  <div style={{ textAlign: 'right', fontSize: '14px', color: '#ddd8cc', fontWeight: 500 }}>
-                    {match.home_team?.name ?? '—'}
-                  </div>
-
-                  <div style={{ textAlign: 'center' }}>
-                    {match.status === 'live' ? (
-                      <>
-                        <div style={{ fontFamily: 'Georgia, serif', fontSize: '15px', fontWeight: 700, color: '#eee8dc', letterSpacing: '0.04em' }}>
-                          {match.home_score} – {match.away_score}
-                        </div>
-                        <div style={{ fontSize: '10px', marginTop: '1px' }}>
-                          <span className="live-dot" />
-                          <span style={{ color: 'var(--red)', fontWeight: 600 }}>LIVE</span>
-                        </div>
-                      </>
-                    ) : match.status === 'finished' ? (
-                      <>
-                        <div style={{ fontFamily: 'Georgia, serif', fontSize: '15px', fontWeight: 700, color: '#eee8dc', letterSpacing: '0.04em' }}>
-                          {match.home_score} – {match.away_score}
-                        </div>
-                        <div style={{ fontSize: '10px', color: 'var(--text3)', marginTop: '1px' }}>
-                          {match.season?.competition?.name ?? ''}
-                        </div>
-                      </>
-                    ) : (
-                      <>
-                        <div style={{ fontFamily: 'Georgia, serif', fontSize: '13px', color: 'var(--text2)' }}>
-                          vs
-                        </div>
-                        <div style={{ fontSize: '10px', color: 'var(--text3)', marginTop: '1px' }}>
-                          {match.season?.competition?.name ?? ''}
-                        </div>
-                        {match.prediction?.[0] && (
-                          <PredictionBar p={match.prediction[0]} />
-                        )}
-                      </>
-                    )}
-                  </div>
-
-                  <div>
-                    <div style={{ fontSize: '14px', color: '#ddd8cc', fontWeight: 500 }}>
-                      {match.away_team?.name ?? '—'}
-                    </div>
-                    <div style={{ fontSize: '10px', color: 'var(--text3)', marginTop: '1px' }}>
-                      {formatDate(match.kickoff_at)}
-                    </div>
-                  </div>
-                </div>
-                <div style={{
-                  textAlign: 'center',
-                  fontSize: '11px',
-                  fontStyle: 'italic',
-                  color: 'var(--text3)',
-                  marginTop: '4px',
-                  paddingBottom: '2px',
-                }}>
-                  {matchBlurb(match, match.prediction?.[0] ?? null, null, locale)}
-                </div>
-              </Link>
+              <MatchRow
+                key={match.id}
+                match={match}
+                locale={locale}
+                showDate
+                showBlurb
+                rating={{ isLoggedIn, value: ratings[match.id] ?? null }}
+              />
             ))
           )}
         </div>

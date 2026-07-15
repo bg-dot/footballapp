@@ -1,17 +1,9 @@
 import { NextResponse } from 'next/server'
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
 import { rateLimit, clientIp, tooManyRequests } from '@/lib/rate-limit'
+import { parseVsQuery, getTeamIds } from '@/lib/search'
 
 const MAX_QUERY_LENGTH = 60
-
-async function getTeamIds(supabase: ReturnType<typeof import('@/lib/supabase-server').createSupabaseAdminClient>, name: string) {
-  const { data } = await supabase
-    .from('teams')
-    .select('id')
-    .ilike('name', `%${name}%`)
-    .limit(20)
-  return data?.map(t => t.id) ?? []
-}
 
 export async function GET(request: Request) {
   // Unauthenticated endpoint — limit per IP so bots can't farm DB queries
@@ -28,14 +20,13 @@ export async function GET(request: Request) {
 
   const supabase = createSupabaseAdminClient()
 
-  // Detect "Team A vs Team B" pattern
-  const vsMatch = q.match(/^(.+?)\s+vs\.?\s+(.+)$/i)
+  const vsQuery = parseVsQuery(q)
 
-  if (vsMatch) {
-    const [, rawA, rawB] = vsMatch
+  if (vsQuery) {
+    const { teamA: rawA, teamB: rawB } = vsQuery
     const [idsA, idsB] = await Promise.all([
-      getTeamIds(supabase, rawA.trim()),
-      getTeamIds(supabase, rawB.trim()),
+      getTeamIds(supabase, rawA),
+      getTeamIds(supabase, rawB),
     ])
 
     if (idsA.length === 0 || idsB.length === 0) {

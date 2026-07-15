@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
 import { rateLimit, clientIp, tooManyRequests } from '@/lib/rate-limit'
-import { playerSearchOrFilter } from '@/lib/slugify'
+import { slugifyPlayerName } from '@/lib/slugify'
 
 const MAX_QUERY_LENGTH = 60
 
@@ -22,20 +22,24 @@ export async function GET(request: Request) {
   }
 
   const supabase = createSupabaseAdminClient()
-  const pattern = `%${q}%`
-  const playerOr = playerSearchOrFilter(q)
+  const slugQ = slugifyPlayerName(q)
 
+  // Relevance-ranked via pg_trgm similarity() instead of alphabetical
+  // ILIKE (scripts/migrate-search-trgm.sql) — typo-tolerant ("mesi" finds
+  // "Messi") and ranks the best match first instead of A-Z.
   const [teamsRes, compsRes, usersRes, playersRes] = await Promise.all([
-    supabase.from('teams').select('id, name, logo_url').ilike('name', pattern).order('name').limit(5),
-    supabase.from('competitions').select('name, slug, logo_url').ilike('name', pattern).order('name').limit(3),
-    supabase.from('users').select('username, avatar_url').ilike('username', pattern).order('username').limit(3),
-    // Players match name + accent-free slug ("mbappe" → "K. Mbappé"), most-capped first.
-    playerOr
-      ? supabase.from('players').select('name, slug, current_team:teams(name, logo_url)').or(playerOr).order('appearances', { ascending: false }).limit(4)
-      : Promise.resolve({ data: [] }),
+    supabase.rpc('search_teams', { q, max_rows: 5 }),
+    supabase.rpc('search_competitions', { q, max_rows: 3 }),
+    supabase.rpc('search_users', { q, max_rows: 3 }),
+    supabase.rpc('search_players', { q, slug_q: slugQ, max_rows: 4 }),
   ])
 
   const teams = teamsRes.data ?? []
+  const players = (playersRes.data ?? []).map((p: { name: string; slug: string; team_name: string | null; team_logo_url: string | null }) => ({
+    name: p.name,
+    slug: p.slug,
+    current_team: p.team_name ? { name: p.team_name, logo_url: p.team_logo_url } : null,
+  }))
 
   // Recent matches of the best-matching team
   let matches: unknown[] = []
@@ -58,7 +62,7 @@ export async function GET(request: Request) {
     teams,
     competitions: compsRes.data ?? [],
     users: usersRes.data ?? [],
-    players: playersRes.data ?? [],
+    players,
     matches,
   })
 }

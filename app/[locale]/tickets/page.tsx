@@ -4,8 +4,25 @@ import { redirect } from 'next/navigation'
 import { getHeroPhoto } from '@/lib/hero-photo'
 import MatchTicket, { TicketData } from '@/components/MatchTicket'
 import StadiumMap, { StadiumPoint } from '@/components/StadiumMap'
+import { hasLocale, defaultLocale } from '@/lib/i18n/config'
+import { localizedAlternates } from '@/lib/i18n/metadata'
+import type { Metadata } from 'next'
 
 export const dynamic = 'force-dynamic'
+
+// Personal, auth-gated page — must never be indexed, but still needs its
+// own canonical/hreflang instead of silently inheriting the homepage's.
+export async function generateMetadata(
+  { params }: { params: Promise<{ locale: string }> }
+): Promise<Metadata> {
+  const { locale: rawLocale } = await params
+  const locale = hasLocale(rawLocale) ? rawLocale : defaultLocale
+  return {
+    title: 'My Tickets',
+    alternates: localizedAlternates('/tickets', locale),
+    robots: { index: false, follow: false },
+  }
+}
 
 // Every match marked as "watched at the stadium" becomes a keepsake ticket
 async function getTickets(userId: string, username: string): Promise<TicketData[]> {

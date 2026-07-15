@@ -61,8 +61,12 @@ export default function PageBanner() {
         background: `radial-gradient(ellipse 60% 100% at 15% 100%, ${accent}33, transparent 70%)`,
       }} />
       {title && (
+        // Decorative section chrome, not the page's title — every route this
+        // renders on already has its own <h1>. A real heading tag here would
+        // duplicate/compete with it (bad for SEO relevance signals), so this
+        // is deliberately a <div>, styled identically to before.
         <div className="page-content" style={{ position: 'relative', width: '100%', paddingBottom: '18px' }}>
-          <h1 style={{
+          <div style={{
             fontFamily: 'Georgia, serif',
             fontSize: 'clamp(22px, 3vw, 30px)',
             fontWeight: 700,
@@ -81,7 +85,7 @@ export default function PageBanner() {
               flexShrink: 0,
             }} />
             {title}
-          </h1>
+          </div>
         </div>
       )}
       {/* Thin rainbow base line, echoing the World Cup header */}

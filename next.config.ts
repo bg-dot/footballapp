@@ -27,6 +27,20 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   // Don't advertise the framework/version in the X-Powered-By header.
   poweredByHeader: false,
+  images: {
+    // Mirrors the ALLOWED_HOST_SUFFIXES allowlist in app/api/img/route.ts —
+    // the same CDNs we already trust to fetch logos/photos from.
+    remotePatterns: [
+      { protocol: "https", hostname: "api-sports.io" },
+      { protocol: "https", hostname: "**.api-sports.io" },
+      { protocol: "https", hostname: "football-data.org" },
+      { protocol: "https", hostname: "**.football-data.org" },
+      { protocol: "https", hostname: "supabase.co" },
+      { protocol: "https", hostname: "**.supabase.co" },
+      { protocol: "https", hostname: "supabase.in" },
+      { protocol: "https", hostname: "**.supabase.in" },
+    ],
+  },
   async headers() {
     return [
       {

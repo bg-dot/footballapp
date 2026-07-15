@@ -23,6 +23,13 @@
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
+/* Scores, match titles, section headings — the one serif accent against the
+   sans-serif body text. Centralizes the `fontFamily: 'Georgia, serif'`
+   inline style repeated across the homepage and match page. */
+.font-display {
+  font-family: Georgia, serif;
+}
+
 .page-content {
   max-width: 1400px;
   margin: 0 auto;
@@ -266,5 +273,22 @@ a:hover .featured-card {
   /* Prediction game two-column -> single column */
   .game-grid {
     grid-template-columns: 1fr !important;
+  }
+}
+
+/* Homepage section skeletons (components/SectionSkeleton.tsx) */
+@keyframes skeleton-shimmer {
+  0%   { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+.skeleton-shimmer {
+  background: linear-gradient(90deg, #1a1a1a 0%, #242424 50%, #1a1a1a 100%);
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-shimmer {
+    animation: none;
+    background: #1e1e1e;
   }
 }

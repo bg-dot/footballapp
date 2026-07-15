@@ -2,8 +2,14 @@
 import { useState } from 'react'
 import { timeAgo } from '@/lib/format'
 import Link from 'next/link'
-import MatchTicket, { TicketData } from './MatchTicket'
+import dynamic from 'next/dynamic'
+import type { TicketData } from './MatchTicket'
 import { track } from '@/lib/analytics'
+
+// The ticket canvas only ever renders once a user opens it (ticketOpen
+// state below) — code-split so its weight isn't in every match page's
+// initial bundle. Canvas-based, browser-only, so no SSR to do here anyway.
+const MatchTicket = dynamic(() => import('./MatchTicket'), { ssr: false })
 
 type Comment = {
   id: string

@@ -10,6 +10,17 @@ export type MatchTab = {
 
 export default function MatchTabs({ tabs }: { tabs: MatchTab[] }) {
   const [active, setActive] = useState(tabs[0]?.key)
+  // Mount a tab's content the first time it's opened, then keep it mounted
+  // (display:none when inactive) so switching back doesn't lose local state
+  // (e.g. a draft review). Tabs never opened are never mounted at all —
+  // that's the DOM-weight win, since e.g. the lineup pitch view alone is
+  // ~100+ nodes that a "Community"-only visit shouldn't pay for.
+  const [visited, setVisited] = useState(() => new Set([tabs[0]?.key]))
+
+  function activate(key: string) {
+    setActive(key)
+    setVisited(prev => (prev.has(key) ? prev : new Set(prev).add(key)))
+  }
 
   return (
     <div>
@@ -24,7 +35,7 @@ export default function MatchTabs({ tabs }: { tabs: MatchTab[] }) {
           return (
             <button
               key={t.key}
-              onClick={() => setActive(t.key)}
+              onClick={() => activate(t.key)}
               style={{
                 background: 'none',
                 border: 'none',
@@ -44,7 +55,7 @@ export default function MatchTabs({ tabs }: { tabs: MatchTab[] }) {
           )
         })}
       </div>
-      {tabs.map(t => (
+      {tabs.filter(t => visited.has(t.key)).map(t => (
         <div key={t.key} style={{ display: t.key === active ? 'block' : 'none' }}>
           {t.content}
         </div>

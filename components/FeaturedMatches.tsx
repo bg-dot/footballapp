@@ -1,4 +1,5 @@
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
+import Image from 'next/image'
 import Link from 'next/link'
 
 type Featured = {
@@ -133,10 +134,12 @@ export default async function FeaturedMatches() {
           const card = (
             <div className="featured-card">
               <div style={{ position: 'relative', height: '220px', overflow: 'hidden' }}>
-                <img
+                <Image
                   src={f.photo}
                   alt={`${f.home} vs ${f.away}`}
-                  style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                  fill
+                  sizes="(max-width: 900px) 100vw, 33vw"
+                  style={{ objectFit: 'cover' }}
                 />
                 <div style={{
                   position: 'absolute', inset: 0,

@@ -1,4 +1,5 @@
 import { unstable_cache } from 'next/cache'
+import Image from 'next/image'
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
 import HeroCta from './HeroCta'
 
@@ -52,27 +53,14 @@ export default async function HeroSection({ t }: { t: HeroMessages }) {
 
   return (
     <section className="w-full" style={{ position: 'relative', marginTop: '-52px', minHeight: '480px', height: '64vw', maxHeight: '696px', background: '#14181c' }}>
-      {/* Background video — the poster image shows until it loads (and
-          stays if /hero.mp4 is missing, so the old hero is the fallback) */}
-      <video
-        autoPlay
-        muted
-        loop
-        playsInline
-        preload="metadata"
-        poster="/hero-world-cup.jpg"
-        aria-label="Football highlights"
-        style={{
-          position: 'absolute',
-          inset: 0,
-          width: '100%',
-          height: '100%',
-          objectFit: 'cover',
-          objectPosition: 'center 8%',
-        }}
-      >
-        <source src="/hero.mp4" type="video/mp4" />
-      </video>
+      <Image
+        src="/hero-world-cup.jpg"
+        alt=""
+        fill
+        priority
+        sizes="100vw"
+        style={{ objectFit: 'cover', objectPosition: 'center 8%' }}
+      />
 
       {/* Dark overlay for readability — symmetric, text sits centered */}
       <div style={{
@@ -111,7 +99,7 @@ export default async function HeroSection({ t }: { t: HeroMessages }) {
           }}>
             {t.kicker}
           </div>
-          <h2 style={{
+          <h1 style={{
             fontFamily: 'Georgia, serif',
             fontSize: 'clamp(26px, 3.2vw, 40px)',
             fontWeight: 700,
@@ -120,7 +108,7 @@ export default async function HeroSection({ t }: { t: HeroMessages }) {
             marginBottom: '16px',
           }}>
             {t.titleLine1}<br />{t.titleLine2}
-          </h2>
+          </h1>
           <p style={{ fontSize: '15px', color: '#9ab', lineHeight: 1.7, marginBottom: '24px' }}>
             {t.description}
           </p>

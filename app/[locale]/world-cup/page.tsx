@@ -1,5 +1,25 @@
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
 import Link from 'next/link'
+import { hasLocale, defaultLocale } from '@/lib/i18n/config'
+import { localizedAlternates } from '@/lib/i18n/metadata'
+import type { Metadata } from 'next'
+
+export async function generateMetadata(
+  { params }: { params: Promise<{ locale: string }> }
+): Promise<Metadata> {
+  const { locale: rawLocale } = await params
+  const locale = hasLocale(rawLocale) ? rawLocale : defaultLocale
+  const title = locale === 'tr' ? 'FIFA Dünya Kupası 2026' : 'FIFA World Cup 2026'
+  const description = locale === 'tr'
+    ? 'FIFA Dünya Kupası 2026: bugünün maçları, gruplar, eleme turu ve puan durumu — hepsi 90X’te.'
+    : "FIFA World Cup 2026: today's matches, the knockout bracket and every group table, on 90X."
+  return {
+    title,
+    description,
+    alternates: localizedAlternates('/world-cup', locale),
+    openGraph: { title, description, type: 'website', url: locale === 'tr' ? '/tr/world-cup' : '/world-cup' },
+  }
+}
 
 // ── FIFA World Cup 2026 hub ─────────────────────────────────────
 // Tournament special: today's matches, the knockout bracket and all

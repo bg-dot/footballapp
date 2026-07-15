@@ -1,7 +1,8 @@
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
 import Link from 'next/link'
+import MatchRow from './MatchRow'
 
-interface MatchRow {
+interface RecentMatch {
   id: string
   home_score: number | null
   away_score: number | null
@@ -14,7 +15,7 @@ interface MatchRow {
   } | null
 }
 
-async function getRecentMatches(): Promise<MatchRow[]> {
+async function getRecentMatches(): Promise<RecentMatch[]> {
   const supabase = createSupabaseAdminClient()
   const { data, error } = await supabase
     .from('matches')
@@ -32,7 +33,7 @@ async function getRecentMatches(): Promise<MatchRow[]> {
     console.error('Recent matches fetch error:', error.message)
     return []
   }
-  return (data ?? []) as unknown as MatchRow[]
+  return (data ?? []) as unknown as RecentMatch[]
 }
 
 
@@ -68,30 +69,7 @@ export default async function RecentMatchesSection() {
 
         <div>
           {matches.map((match) => (
-            <Link key={match.id} href={`/match/${match.id}`} style={{ display: 'block', textDecoration: 'none' }}>
-              <div className="match-row">
-                <div style={{ textAlign: 'right', fontSize: '14px', color: '#ddd8cc', fontWeight: 500 }}>
-                  {match.home_team?.name ?? '—'}
-                </div>
-                <div style={{ textAlign: 'center' }}>
-                  <div style={{
-                    fontFamily: 'Georgia, serif',
-                    fontSize: '15px',
-                    fontWeight: 700,
-                    color: '#eee8dc',
-                    letterSpacing: '0.04em',
-                  }}>
-                    {match.home_score} – {match.away_score}
-                  </div>
-                  <div style={{ fontSize: '10px', color: '#525050', marginTop: '1px' }}>
-                    {match.season?.competition?.name ?? ''}
-                  </div>
-                </div>
-                <div style={{ fontSize: '14px', color: '#ddd8cc', fontWeight: 500 }}>
-                  {match.away_team?.name ?? '—'}
-                </div>
-              </div>
-            </Link>
+            <MatchRow key={match.id} match={{ ...match, status: 'finished' }} />
           ))}
         </div>
       </div>

@@ -3,6 +3,8 @@
 // possibly nested under stats/statistics/groups) and the page hides the tab
 // when nothing parses.
 
+import SplitBar from './SplitBar'
+
 export type StatRow = { label: string; home: number | string; away: number | string }
 
 function toLabel(key: string) {
@@ -128,10 +130,10 @@ export default function MatchStats({ rows, homeName, awayName }: {
               <div style={{ color: '#6a6460', fontSize: '12px' }}>{row.label}</div>
               <div style={{ textAlign: 'right', color: '#ddd8cc', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{row.away}</div>
             </div>
-            <div style={{ display: 'flex', height: '4px', borderRadius: '2px', overflow: 'hidden', gap: '2px' }}>
-              <div style={{ width: `${homePct}%`, background: h >= a ? '#c8782a' : '#3a3a3a' }} />
-              <div style={{ flex: 1, background: a > h ? '#4a7abf' : '#3a3a3a' }} />
-            </div>
+            <SplitBar segments={[
+              { value: homePct, color: h >= a ? '#c8782a' : '#3a3a3a' },
+              { value: 100 - homePct, color: a > h ? '#4a7abf' : '#3a3a3a' },
+            ]} />
           </div>
         )
       })}

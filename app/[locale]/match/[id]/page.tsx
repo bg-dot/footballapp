@@ -1,6 +1,7 @@
 import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/supabase-server'
 import { cache } from 'react'
 import type { Metadata } from 'next'
+import Image from 'next/image'
 import Link from '@/components/LocaleLink'
 import { notFound } from 'next/navigation'
 import MatchActions, { SidebarLogButton } from '@/components/MatchActions'
@@ -15,7 +16,10 @@ import { localizedAlternates } from '@/lib/i18n/metadata'
 import { getHeroPhoto } from '@/lib/hero-photo'
 import JsonLd from '@/components/JsonLd'
 import ShareButton from '@/components/ShareButton'
+import SplitBar from '@/components/SplitBar'
+import MatchHeroVideo from '@/components/MatchHeroVideo'
 import { sportsEventLd, breadcrumbLd } from '@/lib/seo'
+import { toPercents } from '@/lib/percent'
 
 // cache() dedupes the query between generateMetadata and the page render —
 // one DB round-trip per request, not two.
@@ -250,15 +254,6 @@ function formatDate(dateStr: string, locale: Locale = 'en') {
 }
 
 // Largest-remainder rounding: guarantees h + d + a === 100
-function toPercents(h: number, d: number, a: number): [number, number, number] {
-  const exact = [h * 100, d * 100, a * 100]
-  const floors = exact.map(Math.floor)
-  const remainder = 100 - floors.reduce((s, v) => s + v, 0)
-  const order = [0, 1, 2].sort((i, j) => (exact[j] - floors[j]) - (exact[i] - floors[i]))
-  for (let i = 0; i < remainder; i++) floors[order[i]]++
-  return floors as [number, number, number]
-}
-
 export default async function MatchPage({ params }: { params: Promise<{ id: string; locale: string }> }) {
   const { id, locale: rawLocale } = await params
   const locale = hasLocale(rawLocale) ? rawLocale : defaultLocale
@@ -303,16 +298,42 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
         { name: 'Matches', path: '/matches' },
         { name: `${match.home_team?.name ?? 'Home'} vs ${match.away_team?.name ?? 'Away'}`, path: `/match/${match.id}` },
       ])} />
+      {/* Visually-hidden but real <h1> — the visible scoreboard below
+          conveys the same info without a heading tag; this gives crawlers
+          and screen readers an explicit page title without changing the
+          hero's design. */}
+      <h1 style={{
+        position: 'absolute', width: '1px', height: '1px', padding: 0,
+        margin: '-1px', overflow: 'hidden', clip: 'rect(0,0,0,0)',
+        whiteSpace: 'nowrap', border: 0,
+      }}>
+        {match.home_team?.name ?? 'Home'}
+        {isFinished ? ` ${homeScore}–${awayScore} ` : ' vs '}
+        {match.away_team?.name ?? 'Away'}
+      </h1>
       {/* ── Stadium Hero ── */}
       <div style={{ position: 'relative', marginTop: '-52px', overflow: 'hidden', borderBottom: '1px solid #111' }}>
-        {/* Stadium photo */}
-        <div style={{
-          position: 'absolute',
-          inset: 0,
-          backgroundImage: `url(${heroPhoto})`,
-          backgroundSize: 'cover',
-          backgroundPosition: 'center 35%',
-        }} />
+        {/* Stadium photo — next/image: optimized format + this is the page's
+            LCP element, so it's preloaded instead of buried in a CSS
+            background (which the browser can't discover as early). Swapped
+            for a click-to-play highlight video when one's been matched to
+            this fixture (scripts/sync-highlights.js) and the match has
+            finished — never autoplays. */}
+        {isFinished && match.youtube_video_id ? (
+          <MatchHeroVideo
+            videoId={match.youtube_video_id}
+            label={`${match.home_team?.name ?? 'Home'} vs ${match.away_team?.name ?? 'Away'}`}
+          />
+        ) : (
+          <Image
+            src={heroPhoto}
+            alt=""
+            fill
+            priority
+            sizes="100vw"
+            style={{ objectFit: 'cover', objectPosition: 'center 35%' }}
+          />
+        )}
         {/* Dark gradient overlay */}
         <div style={{
           position: 'absolute',
@@ -370,9 +391,11 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
             {/* Home team */}
             <div style={{ textAlign: 'right' }}>
               {match.home_team?.logo_url && (
-                <img
+                <Image
                   src={match.home_team.logo_url}
                   alt={match.home_team.name}
+                  width={44}
+                  height={44}
                   style={{ height: '44px', width: '44px', objectFit: 'contain', marginBottom: '10px', display: 'block', marginLeft: 'auto' }}
                 />
               )}
@@ -427,9 +450,11 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
             {/* Away team */}
             <div>
               {match.away_team?.logo_url && (
-                <img
+                <Image
                   src={match.away_team.logo_url}
                   alt={match.away_team.name}
+                  width={44}
+                  height={44}
                   style={{ height: '44px', width: '44px', objectFit: 'contain', marginBottom: '10px', display: 'block' }}
                 />
               )}
@@ -663,10 +688,12 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
                 const [h, d, a] = toPercents(prediction.home_win_prob, prediction.draw_prob, prediction.away_win_prob)
                 return (
                   <>
-                    <div style={{ display: 'flex', height: '6px', borderRadius: '3px', overflow: 'hidden', gap: '2px', marginBottom: '8px' }}>
-                      <div style={{ flex: h, background: 'var(--orange)' }} />
-                      <div style={{ flex: d, background: '#444' }} />
-                      <div style={{ flex: a, background: '#4a7abf' }} />
+                    <div style={{ marginBottom: '8px' }}>
+                      <SplitBar height={6} gap={2} radius={3} segments={[
+                        { value: h, color: 'var(--orange)' },
+                        { value: d, color: '#444' },
+                        { value: a, color: '#4a7abf' },
+                      ]} />
                     </div>
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', textAlign: 'center', gap: '4px' }}>
                       {[

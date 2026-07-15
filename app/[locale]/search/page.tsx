@@ -1,30 +1,42 @@
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
-import { playerSearchOrFilter } from '@/lib/slugify'
+import { slugifyPlayerName } from '@/lib/slugify'
+import { parseVsQuery, getTeamIds } from '@/lib/search'
+import Image from 'next/image'
 import Link from 'next/link'
+import { hasLocale, defaultLocale } from '@/lib/i18n/config'
+import { localizedAlternates } from '@/lib/i18n/metadata'
+import type { Metadata } from 'next'
 
-async function getTeamIds(supabase: ReturnType<typeof createSupabaseAdminClient>, name: string) {
-  const { data } = await supabase
-    .from('teams')
-    .select('id')
-    .ilike('name', `%${name}%`)
-    .limit(20)
-  return data?.map(t => t.id) ?? []
+// Search-result pages are ?q=-driven, near-infinite in variety and mostly
+// thin/duplicate of content indexed elsewhere — the standard SEO pattern is
+// noindex,follow: keep it out of the index but still let crawlers follow
+// the team/player/match links it surfaces.
+export async function generateMetadata(
+  { params }: { params: Promise<{ locale: string }> }
+): Promise<Metadata> {
+  const { locale: rawLocale } = await params
+  const locale = hasLocale(rawLocale) ? rawLocale : defaultLocale
+  return {
+    title: locale === 'tr' ? 'Ara' : 'Search',
+    alternates: localizedAlternates('/search', locale),
+    robots: { index: false, follow: true },
+  }
 }
 
 async function searchMatches(q: string) {
   const supabase = createSupabaseAdminClient()
 
-  const vsMatch = q.match(/^(.+?)\s+vs\.?\s+(.+)$/i)
+  const vsQuery = parseVsQuery(q)
 
-  if (vsMatch) {
-    const [, rawA, rawB] = vsMatch
+  if (vsQuery) {
+    const { teamA: rawA, teamB: rawB } = vsQuery
     const [idsA, idsB] = await Promise.all([
-      getTeamIds(supabase, rawA.trim()),
-      getTeamIds(supabase, rawB.trim()),
+      getTeamIds(supabase, rawA),
+      getTeamIds(supabase, rawB),
     ])
 
     if (idsA.length === 0 || idsB.length === 0) {
-      return { matches: [], vsMode: true, teamA: rawA.trim(), teamB: rawB.trim() }
+      return { matches: [], vsMode: true, teamA: rawA, teamB: rawB }
     }
 
     const selectClause = `
@@ -45,7 +57,7 @@ async function searchMatches(q: string) {
     const combined = [...(dir1.data ?? []), ...(dir2.data ?? [])]
     combined.sort((a, b) => new Date(b.kickoff_at).getTime() - new Date(a.kickoff_at).getTime())
 
-    return { matches: combined.slice(0, 40), vsMode: true, teamA: rawA.trim(), teamB: rawB.trim() }
+    return { matches: combined.slice(0, 40), vsMode: true, teamA: rawA, teamB: rawB }
   }
 
   // Single team
@@ -77,18 +89,39 @@ type PlayerResult = {
   current_team: { name: string; logo_url: string | null } | null
 }
 
+type CompetitionResult = { name: string; slug: string; logo_url: string | null }
+type MemberResult = { username: string; avatar_url: string | null }
+
+// Relevance-ranked via pg_trgm similarity() (scripts/migrate-search-trgm.sql)
+// instead of alphabetical ILIKE — same RPCs the navbar dropdown uses, so
+// results are consistent between the two search surfaces.
 async function searchPlayers(q: string): Promise<PlayerResult[]> {
-  const orFilter = playerSearchOrFilter(q)
-  if (!orFilter) return []
   const supabase = createSupabaseAdminClient()
-  // Match on name and the accent-free slug, so "mbappe" finds "K. Mbappé".
-  const { data } = await supabase
-    .from('players')
-    .select('id, name, slug, position, appearances, goals, current_team:teams(name, logo_url)')
-    .or(orFilter)
-    .order('appearances', { ascending: false })
-    .limit(8)
-  return (data as unknown as PlayerResult[]) ?? []
+  const { data } = await supabase.rpc('search_players', { q, slug_q: slugifyPlayerName(q), max_rows: 8 })
+  return (data ?? []).map((p: {
+    id: string; name: string; slug: string; position: string | null
+    appearances: number; goals: number; team_name: string | null; team_logo_url: string | null
+  }) => ({
+    id: p.id,
+    name: p.name,
+    slug: p.slug,
+    position: p.position,
+    appearances: p.appearances,
+    goals: p.goals,
+    current_team: p.team_name ? { name: p.team_name, logo_url: p.team_logo_url } : null,
+  }))
+}
+
+async function searchCompetitions(q: string): Promise<CompetitionResult[]> {
+  const supabase = createSupabaseAdminClient()
+  const { data } = await supabase.rpc('search_competitions', { q, max_rows: 5 })
+  return data ?? []
+}
+
+async function searchMembers(q: string): Promise<MemberResult[]> {
+  const supabase = createSupabaseAdminClient()
+  const { data } = await supabase.rpc('search_users', { q, max_rows: 5 })
+  return data ?? []
 }
 
 function formatDate(dateStr: string) {
@@ -103,9 +136,15 @@ export default async function SearchPage({
   const { q } = await searchParams
   const query = q?.trim() ?? ''
 
-  const [{ matches, vsMode, teamA, teamB }, players] = query.length >= 2
-    ? await Promise.all([searchMatches(query), query.match(/\svs\.?\s/i) ? Promise.resolve([]) : searchPlayers(query)])
-    : [{ matches: [], vsMode: false, teamA: undefined, teamB: undefined }, []]
+  const isVsQuery = !!parseVsQuery(query)
+  const [{ matches, vsMode, teamA, teamB }, players, competitions, members] = query.length >= 2
+    ? await Promise.all([
+        searchMatches(query),
+        isVsQuery ? Promise.resolve([]) : searchPlayers(query),
+        isVsQuery ? Promise.resolve([]) : searchCompetitions(query),
+        isVsQuery ? Promise.resolve([]) : searchMembers(query),
+      ])
+    : [{ matches: [], vsMode: false, teamA: undefined, teamB: undefined }, [], [], []]
 
   return (
     <div className="container" style={{ padding: '40px 20px' }}>
@@ -160,8 +199,7 @@ export default async function SearchPage({
                   gap: '14px',
                 }}>
                   {p.current_team?.logo_url ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={p.current_team.logo_url} alt="" style={{ width: 24, height: 24, objectFit: 'contain' }} />
+                    <Image src={p.current_team.logo_url} alt="" width={24} height={24} style={{ objectFit: 'contain' }} />
                   ) : (
                     <div style={{ width: 24, height: 24, borderRadius: '50%', background: '#242424' }} />
                   )}
@@ -181,14 +219,64 @@ export default async function SearchPage({
         </div>
       )}
 
-      {query && matches.length === 0 && players.length === 0 && (
+      {competitions.length > 0 && (
+        <div style={{ marginBottom: '32px' }}>
+          <h2 style={{
+            fontSize: '12px', fontWeight: 700, textTransform: 'uppercase',
+            letterSpacing: '0.06em', color: '#8a8278', marginBottom: '8px',
+          }}>
+            Competitions
+          </h2>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+            {competitions.map((c) => (
+              <Link key={c.slug} href={`/leagues/${c.slug}`} style={{ textDecoration: 'none' }}>
+                <div className="search-row" style={{ display: 'grid', gridTemplateColumns: '28px 1fr', alignItems: 'center', gap: '14px' }}>
+                  {c.logo_url ? (
+                    <Image src={c.logo_url} alt="" width={24} height={24} style={{ objectFit: 'contain' }} />
+                  ) : (
+                    <div style={{ width: 24, height: 24, borderRadius: '50%', background: '#242424' }} />
+                  )}
+                  <div style={{ fontSize: '14px', color: '#ddd8cc', fontWeight: 500 }}>{c.name}</div>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {members.length > 0 && (
+        <div style={{ marginBottom: '32px' }}>
+          <h2 style={{
+            fontSize: '12px', fontWeight: 700, textTransform: 'uppercase',
+            letterSpacing: '0.06em', color: '#8a8278', marginBottom: '8px',
+          }}>
+            Members
+          </h2>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+            {members.map((m) => (
+              <Link key={m.username} href={`/members/${m.username}`} style={{ textDecoration: 'none' }}>
+                <div className="search-row" style={{ display: 'grid', gridTemplateColumns: '28px 1fr', alignItems: 'center', gap: '14px' }}>
+                  {m.avatar_url ? (
+                    <Image src={m.avatar_url} alt="" width={24} height={24} style={{ borderRadius: '50%', objectFit: 'cover' }} />
+                  ) : (
+                    <div style={{ width: 24, height: 24, borderRadius: '50%', background: '#242424' }} />
+                  )}
+                  <div style={{ fontSize: '14px', color: '#ddd8cc', fontWeight: 500 }}>@{m.username}</div>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {query && matches.length === 0 && players.length === 0 && competitions.length === 0 && members.length === 0 && (
         <div style={{ fontSize: '14px', color: '#525050', fontStyle: 'italic' }}>
-          No matches or players found for &ldquo;{query}&rdquo;.
+          No results found for &ldquo;{query}&rdquo;.
           {vsMode && ' Make sure both team names are spelled correctly.'}
         </div>
       )}
 
-      {matches.length > 0 && players.length > 0 && (
+      {matches.length > 0 && (players.length > 0 || competitions.length > 0 || members.length > 0) && (
         <h2 style={{
           fontSize: '12px',
           fontWeight: 700,

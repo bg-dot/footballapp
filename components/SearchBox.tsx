@@ -26,14 +26,18 @@ export default function SearchBox({ mobile = false, onNavigate }: { mobile?: boo
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<Suggestions>(EMPTY)
   const [open, setOpen] = useState(false)
+  const [loaded, setLoaded] = useState(false)
+  const [highlighted, setHighlighted] = useState(-1)
   const boxRef = useRef<HTMLDivElement>(null)
   const abortRef = useRef<AbortController | null>(null)
 
   useEffect(() => {
     const q = query.trim()
+    setHighlighted(-1)
     if (q.length < 2) {
       setResults(EMPTY)
       setOpen(false)
+      setLoaded(false)
       return
     }
     const timer = setTimeout(async () => {
@@ -45,6 +49,7 @@ export default function SearchBox({ mobile = false, onNavigate }: { mobile?: boo
         if (!res.ok) return
         const data: Suggestions = await res.json()
         setResults(data)
+        setLoaded(true)
         setOpen(true)
       } catch {
         // aborted or network error — keep current state
@@ -78,15 +83,57 @@ export default function SearchBox({ mobile = false, onNavigate }: { mobile?: boo
     results.teams.length > 0 || results.competitions.length > 0 ||
     results.users.length > 0 || results.players.length > 0 || results.matches.length > 0
 
-  const rowStyle: React.CSSProperties = {
-    display: 'flex', alignItems: 'center', gap: '10px',
-    width: '100%', padding: '8px 12px', fontSize: '13px',
-    color: '#ddd8cc', background: 'none', border: 'none',
-    cursor: 'pointer', textAlign: 'left',
+  // Flat, render-order list of every keyboard-navigable action (rows +
+  // the trailing "See all results" link), so ArrowUp/ArrowDown/Enter can
+  // move through categories without tracking per-section state.
+  const teamsStart = 0
+  const playersStart = teamsStart + results.teams.length
+  const compsStart = playersStart + results.players.length
+  const matchesStart = compsStart + results.competitions.length
+  const usersStart = matchesStart + results.matches.length
+  const seeAllIndex = usersStart + results.users.length
+  const totalItems = seeAllIndex + 1
+
+  function rowStyle(index: number): React.CSSProperties {
+    return {
+      display: 'flex', alignItems: 'center', gap: '10px',
+      width: '100%', padding: '8px 12px', fontSize: '13px',
+      color: '#ddd8cc', background: index === highlighted ? '#2a2a2a' : 'none', border: 'none',
+      cursor: 'pointer', textAlign: 'left',
+    }
   }
   const headingStyle: React.CSSProperties = {
     padding: '8px 12px 4px', fontSize: '10px', fontWeight: 700,
     textTransform: 'uppercase', letterSpacing: '0.08em', color: '#6a645c',
+  }
+
+  function activate(index: number) {
+    if (index === seeAllIndex) { go(`/search?q=${encodeURIComponent(query.trim())}`); return }
+    let i = index
+    if (i < playersStart) { go(`/search?q=${encodeURIComponent(results.teams[i].name)}`); return }
+    i -= playersStart
+    if (i < results.players.length) { go(`/players/${results.players[i].slug}`); return }
+    i -= results.players.length
+    if (i < results.competitions.length) { go(`/leagues/${results.competitions[i].slug}`); return }
+    i -= results.competitions.length
+    if (i < results.matches.length) { go(`/match/${results.matches[i].id}`); return }
+    i -= results.matches.length
+    if (i < results.users.length) { go(`/members/${results.users[i].username}`); return }
+  }
+
+  function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === 'Escape') { setOpen(false); return }
+    if (!open || totalItems === 0) return
+    if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      setHighlighted(h => (h + 1) % totalItems)
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      setHighlighted(h => (h - 1 + totalItems) % totalItems)
+    } else if (e.key === 'Enter' && highlighted >= 0) {
+      e.preventDefault()
+      activate(highlighted)
+    }
   }
 
   return (
@@ -98,10 +145,13 @@ export default function SearchBox({ mobile = false, onNavigate }: { mobile?: boo
           onChange={e => setQuery(e.target.value)}
           onFocus={e => {
             e.currentTarget.style.borderColor = '#4a4a4a'
-            if (query.trim().length >= 2 && hasResults) setOpen(true)
+            if (query.trim().length >= 2 && loaded) setOpen(true)
           }}
           onBlur={e => { e.currentTarget.style.borderColor = '#2e2e2e' }}
-          onKeyDown={e => { if (e.key === 'Escape') setOpen(false) }}
+          onKeyDown={handleKeyDown}
+          role="combobox"
+          aria-expanded={open}
+          aria-activedescendant={highlighted >= 0 ? `search-item-${highlighted}` : undefined}
           placeholder="Search teams, players…"
           style={{
             width: '100%',
@@ -117,7 +167,7 @@ export default function SearchBox({ mobile = false, onNavigate }: { mobile?: boo
         />
       </form>
 
-      {open && hasResults && (
+      {open && loaded && (
         <div style={{
           position: 'absolute',
           top: 'calc(100% + 6px)',
@@ -132,66 +182,78 @@ export default function SearchBox({ mobile = false, onNavigate }: { mobile?: boo
           boxShadow: '0 8px 24px rgba(0,0,0,0.5)',
           zIndex: 100,
         }}>
+          {!hasResults && (
+            <div style={{ padding: '14px 12px', fontSize: '13px', color: '#6a645c', fontStyle: 'italic' }}>
+              No results for &ldquo;{query.trim()}&rdquo;
+            </div>
+          )}
+
           {results.teams.length > 0 && (
             <div>
               <div style={headingStyle}>Teams</div>
-              {results.teams.map(t => (
-                <button key={t.id} onClick={() => go(`/search?q=${encodeURIComponent(t.name)}`)} style={rowStyle}
-                  onMouseEnter={e => { e.currentTarget.style.background = '#2a2a2a' }}
-                  onMouseLeave={e => { e.currentTarget.style.background = 'none' }}>
-                  {t.logo_url
-                    ? <img src={t.logo_url} alt="" style={{ width: 18, height: 18, objectFit: 'contain', flexShrink: 0 }} />
-                    : <span style={{ width: 18, flexShrink: 0 }} />}
-                  <span style={{ fontWeight: 500 }}>{t.name}</span>
-                </button>
-              ))}
+              {results.teams.map((t, i) => {
+                const index = teamsStart + i
+                return (
+                  <button key={t.id} id={`search-item-${index}`} onClick={() => activate(index)} style={rowStyle(index)}
+                    onMouseEnter={() => setHighlighted(index)} onMouseLeave={() => setHighlighted(-1)}>
+                    {t.logo_url
+                      ? <img src={t.logo_url} alt="" style={{ width: 18, height: 18, objectFit: 'contain', flexShrink: 0 }} />
+                      : <span style={{ width: 18, flexShrink: 0 }} />}
+                    <span style={{ fontWeight: 500 }}>{t.name}</span>
+                  </button>
+                )
+              })}
             </div>
           )}
 
           {results.players.length > 0 && (
             <div style={{ borderTop: results.teams.length > 0 ? '1px solid #2a2a2a' : undefined }}>
               <div style={headingStyle}>Players</div>
-              {results.players.map(p => (
-                <button key={p.slug} onClick={() => go(`/players/${p.slug}`)} style={rowStyle}
-                  onMouseEnter={e => { e.currentTarget.style.background = '#2a2a2a' }}
-                  onMouseLeave={e => { e.currentTarget.style.background = 'none' }}>
-                  {p.current_team?.logo_url
-                    ? <img src={p.current_team.logo_url} alt="" style={{ width: 18, height: 18, objectFit: 'contain', flexShrink: 0 }} />
-                    : <span style={{ width: 18, flexShrink: 0 }} />}
-                  <span style={{ fontWeight: 500 }}>{p.name}</span>
-                  {p.current_team?.name && (
-                    <span style={{ color: '#6a645c', fontSize: '11px', marginLeft: 'auto', paddingLeft: '8px' }}>{p.current_team.name}</span>
-                  )}
-                </button>
-              ))}
+              {results.players.map((p, i) => {
+                const index = playersStart + i
+                return (
+                  <button key={p.slug} id={`search-item-${index}`} onClick={() => activate(index)} style={rowStyle(index)}
+                    onMouseEnter={() => setHighlighted(index)} onMouseLeave={() => setHighlighted(-1)}>
+                    {p.current_team?.logo_url
+                      ? <img src={p.current_team.logo_url} alt="" style={{ width: 18, height: 18, objectFit: 'contain', flexShrink: 0 }} />
+                      : <span style={{ width: 18, flexShrink: 0 }} />}
+                    <span style={{ fontWeight: 500 }}>{p.name}</span>
+                    {p.current_team?.name && (
+                      <span style={{ color: '#6a645c', fontSize: '11px', marginLeft: 'auto', paddingLeft: '8px' }}>{p.current_team.name}</span>
+                    )}
+                  </button>
+                )
+              })}
             </div>
           )}
 
           {results.competitions.length > 0 && (
             <div style={{ borderTop: '1px solid #2a2a2a' }}>
               <div style={headingStyle}>Competitions</div>
-              {results.competitions.map(c => (
-                <button key={c.slug} onClick={() => go(`/leagues/${c.slug}`)} style={rowStyle}
-                  onMouseEnter={e => { e.currentTarget.style.background = '#2a2a2a' }}
-                  onMouseLeave={e => { e.currentTarget.style.background = 'none' }}>
-                  {c.logo_url
-                    ? <img src={c.logo_url} alt="" style={{ width: 18, height: 18, objectFit: 'contain', flexShrink: 0 }} />
-                    : <span style={{ width: 18, flexShrink: 0 }} />}
-                  <span style={{ fontWeight: 500 }}>{c.name}</span>
-                </button>
-              ))}
+              {results.competitions.map((c, i) => {
+                const index = compsStart + i
+                return (
+                  <button key={c.slug} id={`search-item-${index}`} onClick={() => activate(index)} style={rowStyle(index)}
+                    onMouseEnter={() => setHighlighted(index)} onMouseLeave={() => setHighlighted(-1)}>
+                    {c.logo_url
+                      ? <img src={c.logo_url} alt="" style={{ width: 18, height: 18, objectFit: 'contain', flexShrink: 0 }} />
+                      : <span style={{ width: 18, flexShrink: 0 }} />}
+                    <span style={{ fontWeight: 500 }}>{c.name}</span>
+                  </button>
+                )
+              })}
             </div>
           )}
 
           {results.matches.length > 0 && (
             <div style={{ borderTop: '1px solid #2a2a2a' }}>
               <div style={headingStyle}>Matches</div>
-              {results.matches.map(m => {
+              {results.matches.map((m, i) => {
+                const index = matchesStart + i
                 const played = m.status === 'finished' || m.status === 'live' || m.status === 'halftime'
                 return (
-                  <button key={m.id} onClick={() => go(`/match/${m.id}`)} style={{ ...rowStyle, display: 'block' }}
-                    onMouseEnter={e => { e.currentTarget.style.background = '#2a2a2a' }}
-                    onMouseLeave={e => { e.currentTarget.style.background = 'none' }}>
+                  <button key={m.id} id={`search-item-${index}`} onClick={() => activate(index)} style={{ ...rowStyle(index), display: 'block' }}
+                    onMouseEnter={() => setHighlighted(index)} onMouseLeave={() => setHighlighted(-1)}>
                     <div style={{ fontWeight: 500 }}>
                       {m.home_team?.name}
                       <span style={{ color: played ? '#eee8dc' : '#6a645c', fontWeight: played ? 700 : 400, padding: '0 6px' }}>
@@ -213,32 +275,33 @@ export default function SearchBox({ mobile = false, onNavigate }: { mobile?: boo
           {results.users.length > 0 && (
             <div style={{ borderTop: '1px solid #2a2a2a' }}>
               <div style={headingStyle}>Members</div>
-              {results.users.map(u => (
-                <button key={u.username} onClick={() => go(`/members/${u.username}`)} style={rowStyle}
-                  onMouseEnter={e => { e.currentTarget.style.background = '#2a2a2a' }}
-                  onMouseLeave={e => { e.currentTarget.style.background = 'none' }}>
-                  {u.avatar_url
-                    ? <img src={u.avatar_url} alt="" style={{ width: 18, height: 18, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} />
-                    : <span style={{
-                        width: 18, height: 18, borderRadius: '50%', background: '#3a3a3a',
-                        display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                        fontSize: '9px', color: '#8a8278', flexShrink: 0,
-                      }}>{u.username[0].toUpperCase()}</span>}
-                  <span style={{ fontWeight: 500, color: '#c8946a' }}>{u.username}</span>
-                </button>
-              ))}
+              {results.users.map((u, i) => {
+                const index = usersStart + i
+                return (
+                  <button key={u.username} id={`search-item-${index}`} onClick={() => activate(index)} style={rowStyle(index)}
+                    onMouseEnter={() => setHighlighted(index)} onMouseLeave={() => setHighlighted(-1)}>
+                    {u.avatar_url
+                      ? <img src={u.avatar_url} alt="" style={{ width: 18, height: 18, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} />
+                      : <span style={{
+                          width: 18, height: 18, borderRadius: '50%', background: '#3a3a3a',
+                          display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                          fontSize: '9px', color: '#8a8278', flexShrink: 0,
+                        }}>{u.username[0].toUpperCase()}</span>}
+                    <span style={{ fontWeight: 500, color: '#c8946a' }}>{u.username}</span>
+                  </button>
+                )
+              })}
             </div>
           )}
 
-          <button onClick={() => go(`/search?q=${encodeURIComponent(query.trim())}`)} style={{
-            ...rowStyle,
+          <button id={`search-item-${seeAllIndex}`} onClick={() => activate(seeAllIndex)} style={{
+            ...rowStyle(seeAllIndex),
             borderTop: '1px solid #2a2a2a',
             color: '#c8782a',
             fontSize: '12px',
             fontWeight: 600,
           }}
-            onMouseEnter={e => { e.currentTarget.style.background = '#2a2a2a' }}
-            onMouseLeave={e => { e.currentTarget.style.background = 'none' }}>
+            onMouseEnter={() => setHighlighted(seeAllIndex)} onMouseLeave={() => setHighlighted(-1)}>
             See all results for “{query.trim()}”
           </button>
         </div>
