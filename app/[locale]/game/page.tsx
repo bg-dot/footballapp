@@ -121,27 +121,127 @@ async function getLeaderboard(weekStart: string, userId: string | null): Promise
   return board.sort((a, b) => b.points - a.points).slice(0, 20)
 }
 
-async function getGameData(userId: string | null) {
-  const thisWeek = weekStartISO()
-  const lastWeek = weekStartISO(new Date(Date.now() - 7 * 86400000))
-  const [upcoming, board, lastBoard] = await Promise.all([
-    getUpcoming(userId),
-    getLeaderboard(thisWeek, userId),
-    getLeaderboard(lastWeek, userId),
-  ])
-  return { upcoming, board, lastBoard }
+// Month/all-time boards aggregate the weekly_leaderboard rows in one paged
+// read (grouping client-side avoids needing a new DB view; row volume is a
+// few hundred per week at current scale, capped below).
+async function getAggregateLeaderboard(
+  sinceWeekStart: string | null,
+  userId: string | null
+): Promise<LeaderRow[]> {
+  const supabase = createSupabaseAdminClient()
+  const CHUNK = 1000
+  const MAX_ROWS = 20_000
+  const rows: DbRow[] = []
+
+  for (let from = 0; from < MAX_ROWS; from += CHUNK) {
+    let query = supabase
+      .from('weekly_leaderboard')
+      .select('user_id, points, predictions, exact_hits, week_start')
+      .order('week_start', { ascending: false })
+      .range(from, from + CHUNK - 1)
+    if (sinceWeekStart) query = query.gte('week_start', sinceWeekStart)
+    const { data, error } = await query
+    if (error || !data || data.length === 0) break
+    rows.push(...(data as DbRow[]))
+    if (data.length < CHUNK) break
+  }
+
+  const byUser = new Map<string, { points: number; predictions: number; exact_hits: number }>()
+  for (const r of rows) {
+    const agg = byUser.get(r.user_id) ?? { points: 0, predictions: 0, exact_hits: 0 }
+    agg.points += r.points ?? 0
+    agg.predictions += r.predictions ?? 0
+    agg.exact_hits += r.exact_hits ?? 0
+    byUser.set(r.user_id, agg)
+  }
+
+  const top = [...byUser.entries()].sort((a, b) => b[1].points - a[1].points).slice(0, 20)
+
+  const profiles: Record<string, { username: string; avatar_url: string | null }> = {}
+  if (top.length > 0) {
+    const { data: users } = await supabase
+      .from('users')
+      .select('id, username, avatar_url')
+      .in('id', top.map(([id]) => id))
+    for (const u of users ?? []) profiles[u.id] = u
+  }
+
+  const board: LeaderRow[] = top
+    .filter(([id]) => profiles[id])
+    .map(([id, agg]) => ({
+      username: profiles[id].username,
+      avatar_url: profiles[id].avatar_url,
+      points: agg.points,
+      predictions: agg.predictions,
+      exact_hits: agg.exact_hits,
+      isYou: id === userId,
+    }))
+
+  // The model competes here too — same aggregation window
+  let modelQuery = supabase.from('model_weekly_points').select('points, predictions')
+  if (sinceWeekStart) modelQuery = modelQuery.gte('week_start', sinceWeekStart)
+  const { data: modelRows } = await modelQuery
+  if (modelRows && modelRows.length > 0) {
+    board.push({
+      username: '90X AI',
+      avatar_url: null,
+      points: modelRows.reduce((sum, r) => sum + (r.points ?? 0), 0),
+      predictions: modelRows.reduce((sum, r) => sum + (r.predictions ?? 0), 0),
+      exact_hits: 0,
+      isModel: true,
+    })
+  }
+
+  return board.sort((a, b) => b.points - a.points).slice(0, 20)
 }
 
-export default async function GamePage() {
+type BoardRange = 'week' | 'month' | 'all'
+
+async function getGameData(userId: string | null, range: BoardRange) {
+  const thisWeek = weekStartISO()
+  const lastWeek = weekStartISO(new Date(Date.now() - 7 * 86400000))
+
+  if (range === 'week') {
+    const [upcoming, board, lastBoard] = await Promise.all([
+      getUpcoming(userId),
+      getLeaderboard(thisWeek, userId),
+      getLeaderboard(lastWeek, userId),
+    ])
+    return { upcoming, board, lastBoard }
+  }
+
+  // Month = weeks starting in the current calendar month; all = full history
+  const monthStart = new Date().toISOString().slice(0, 8) + '01'
+  const [upcoming, board] = await Promise.all([
+    getUpcoming(userId),
+    getAggregateLeaderboard(range === 'month' ? monthStart : null, userId),
+  ])
+  return { upcoming, board, lastBoard: [] as LeaderRow[] }
+}
+
+export default async function GamePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ range?: string }>
+}) {
   const authClient = await createSupabaseServerClient()
   const { data: { user } } = await authClient.auth.getUser()
   const userId = user?.id ?? null
 
-  const { upcoming, board, lastBoard } = await getGameData(userId)
+  const { range: rangeParam } = await searchParams
+  const range: BoardRange = rangeParam === 'month' || rangeParam === 'all' ? rangeParam : 'week'
+
+  const { upcoming, board, lastBoard } = await getGameData(userId, range)
 
   // Current week often has no finished matches yet, so fall back to last week
-  const showLast = board.filter(r => !r.isModel).length === 0 && lastBoard.length > 0
+  const showLast = range === 'week' && board.filter(r => !r.isModel).length === 0 && lastBoard.length > 0
   const activeBoard = showLast ? lastBoard : board
+
+  const rangeTabs: { key: BoardRange; label: string; href: string }[] = [
+    { key: 'week', label: 'Week', href: '/game' },
+    { key: 'month', label: 'Month', href: '/game?range=month' },
+    { key: 'all', label: 'All-time', href: '/game?range=all' },
+  ]
 
   return (
     <div className="container" style={{ padding: '48px 20px' }}>
@@ -173,9 +273,27 @@ export default async function GamePage() {
         </div>
 
         <div>
-          <h2 style={{ fontSize: '13px', fontWeight: 700, color: '#ddd8cc', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '14px' }}>
-            {showLast ? "Last week's table" : 'Weekly table'}
-          </h2>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
+            <h2 style={{ fontSize: '13px', fontWeight: 700, color: '#ddd8cc', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+              {range === 'all' ? 'All-time table' : range === 'month' ? 'Monthly table' : showLast ? "Last week's table" : 'Weekly table'}
+            </h2>
+            <div style={{ display: 'flex', gap: '4px' }}>
+              {rangeTabs.map(tab => (
+                <Link
+                  key={tab.key}
+                  href={tab.href}
+                  style={{
+                    fontSize: '11px', fontWeight: 700, padding: '3px 8px', borderRadius: '3px',
+                    color: range === tab.key ? '#1a1a1a' : '#8a8278',
+                    background: range === tab.key ? '#c8782a' : '#222222',
+                    border: `1px solid ${range === tab.key ? '#c8782a' : '#2e2e2e'}`,
+                  }}
+                >
+                  {tab.label}
+                </Link>
+              ))}
+            </div>
+          </div>
           {activeBoard.length === 0 ? (
             <div style={{
               background: '#1e1e1e', border: '1px solid #2e2e2e', borderRadius: '6px',
@@ -237,7 +355,8 @@ export default async function GamePage() {
             </div>
           )}
           <p style={{ fontSize: '11px', color: '#525050', marginTop: '10px', lineHeight: 1.5 }}>
-            Exact score: 5 pts. Correct result: 3 pts. The table covers matches that kicked off this week.
+            Exact score: 5 pts. Correct result: 3 pts.{' '}
+            {range === 'all' ? 'The table covers every settled prediction.' : range === 'month' ? 'The table covers weeks starting this month.' : 'The table covers matches that kicked off this week.'}
           </p>
         </div>
       </div>
