@@ -1,6 +1,25 @@
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
 import { playerSearchOrFilter } from '@/lib/slugify'
 import Link from 'next/link'
+import { hasLocale, defaultLocale } from '@/lib/i18n/config'
+import { localizedAlternates } from '@/lib/i18n/metadata'
+import type { Metadata } from 'next'
+
+// Search-result pages are ?q=-driven, near-infinite in variety and mostly
+// thin/duplicate of content indexed elsewhere — the standard SEO pattern is
+// noindex,follow: keep it out of the index but still let crawlers follow
+// the team/player/match links it surfaces.
+export async function generateMetadata(
+  { params }: { params: Promise<{ locale: string }> }
+): Promise<Metadata> {
+  const { locale: rawLocale } = await params
+  const locale = hasLocale(rawLocale) ? rawLocale : defaultLocale
+  return {
+    title: locale === 'tr' ? 'Ara' : 'Search',
+    alternates: localizedAlternates('/search', locale),
+    robots: { index: false, follow: true },
+  }
+}
 
 async function getTeamIds(supabase: ReturnType<typeof createSupabaseAdminClient>, name: string) {
   const { data } = await supabase

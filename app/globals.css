@@ -268,3 +268,20 @@ a:hover .featured-card {
     grid-template-columns: 1fr !important;
   }
 }
+
+/* Homepage section skeletons (components/SectionSkeleton.tsx) */
+@keyframes skeleton-shimmer {
+  0%   { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+.skeleton-shimmer {
+  background: linear-gradient(90deg, #1a1a1a 0%, #242424 50%, #1a1a1a 100%);
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-shimmer {
+    animation: none;
+    background: #1e1e1e;
+  }
+}

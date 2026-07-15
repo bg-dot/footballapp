@@ -7,6 +7,8 @@ import FeaturedMatches from '@/components/FeaturedMatches'
 import YourTeamSection from '@/components/YourTeamSection'
 import WorldCupBanner from '@/components/WorldCupBanner'
 import RecentReviewsSection from '@/components/RecentReviewsSection'
+import SectionSkeleton from '@/components/SectionSkeleton'
+import SectionErrorBoundary from '@/components/SectionErrorBoundary'
 import { hasLocale, defaultLocale } from '@/lib/i18n/config'
 import { getDictionary } from '@/lib/i18n/dictionaries'
 
@@ -24,25 +26,33 @@ export default async function HomePage({
   return (
     <>
       <HeroSection t={dict.home.hero} />
-      <Suspense fallback={null}>
-        <WorldCupBanner />
-      </Suspense>
+      <SectionErrorBoundary>
+        <Suspense fallback={<SectionSkeleton height={56} padding="16px 0" />}>
+          <WorldCupBanner />
+        </Suspense>
+      </SectionErrorBoundary>
       <YourTeamSection />
       <FeaturesSection t={dict.home.features} />
       <LeaguesSection />
-      <Suspense fallback={null}>
-        <RecentMatchesSection />
-      </Suspense>
+      <SectionErrorBoundary>
+        <Suspense fallback={<SectionSkeleton height={180} />}>
+          <RecentMatchesSection />
+        </Suspense>
+      </SectionErrorBoundary>
       <section style={{ background: '#1a1a1a', padding: '48px 0' }}>
         <div className="container">
-          <Suspense fallback={null}>
-            <FeaturedMatches />
-          </Suspense>
+          <SectionErrorBoundary>
+            <Suspense fallback={<SectionSkeleton height={220} padding="0" />}>
+              <FeaturedMatches />
+            </Suspense>
+          </SectionErrorBoundary>
         </div>
       </section>
-      <Suspense fallback={null}>
-        <RecentReviewsSection />
-      </Suspense>
+      <SectionErrorBoundary>
+        <Suspense fallback={<SectionSkeleton height={240} />}>
+          <RecentReviewsSection />
+        </Suspense>
+      </SectionErrorBoundary>
     </>
   )
 }

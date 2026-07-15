@@ -1,4 +1,4 @@
-import { createSupabaseAdminClient } from '@/lib/supabase-server'
+import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/supabase-server'
 import Link from '@/components/LocaleLink'
 import { unstable_cache } from 'next/cache'
 import { Suspense } from 'react'
@@ -11,6 +11,7 @@ import type { Competition } from './MatchFilters'
 import FeaturedMatches from '@/components/FeaturedMatches'
 import WeeklySchedule from '@/components/WeeklySchedule'
 import RoundSchedule from '@/components/RoundSchedule'
+import PosterRating from '@/components/PosterRating'
 
 const PAGE_SIZE = 30
 
@@ -94,6 +95,32 @@ async function fetchMatches(
   }
 
   return { matches: (data ?? []) as unknown as MatchRow[], total: count ?? 0 }
+}
+
+// Per-user data, so this is a plain (uncached) request-scoped query — never
+// goes through unstable_cache, which is keyed globally and would leak one
+// user's ratings to everyone else.
+async function getUserRatings(matchIds: string[]): Promise<{ isLoggedIn: boolean; ratings: Record<string, number> }> {
+  if (matchIds.length === 0) return { isLoggedIn: false, ratings: {} }
+  try {
+    const supabase = await createSupabaseServerClient()
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) return { isLoggedIn: false, ratings: {} }
+
+    const { data } = await supabase
+      .from('user_match_ratings')
+      .select('match_id, rating')
+      .eq('user_id', user.id)
+      .in('match_id', matchIds)
+
+    const ratings: Record<string, number> = {}
+    for (const r of data ?? []) {
+      ratings[r.match_id] = Math.round(r.rating / 2)
+    }
+    return { isLoggedIn: true, ratings }
+  } catch {
+    return { isLoggedIn: false, ratings: {} }
+  }
 }
 
 function toPercents(h: number, d: number, a: number): [number, number, number] {
@@ -192,6 +219,7 @@ export default async function MatchesPage(props: {
     getCompetitions(),
     getMatches(page, status, competition),
   ])
+  const { isLoggedIn, ratings } = await getUserRatings(matches.map(m => m.id))
 
   const totalPages = Math.ceil(total / PAGE_SIZE)
   const pages = getPagination(page, totalPages)
@@ -215,9 +243,9 @@ export default async function MatchesPage(props: {
         )}
 
         <div className="section-header" style={{ marginBottom: '16px' }}>
-          <span style={{ fontFamily: 'Georgia, serif', fontSize: '15px', fontWeight: 700, color: '#eee8dc' }}>
+          <h1 style={{ fontFamily: 'Georgia, serif', fontSize: '15px', fontWeight: 700, color: '#eee8dc', margin: 0 }}>
             {dict.pages.matches.title}
-          </span>
+          </h1>
           <span style={{ fontSize: '12px', color: 'var(--text2)' }}>
             {total.toLocaleString()} matches
           </span>
@@ -299,6 +327,9 @@ export default async function MatchesPage(props: {
                 }}>
                   {matchBlurb(match, match.prediction?.[0] ?? null, null, locale)}
                 </div>
+                {isLoggedIn && (
+                  <PosterRating matchId={match.id} initialRating={ratings[match.id] ?? null} />
+                )}
               </Link>
             ))
           )}

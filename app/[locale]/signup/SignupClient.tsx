@@ -3,6 +3,7 @@ import { createSupabaseBrowserClient } from '@/lib/supabase-browser'
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from '@/components/LocaleLink'
+import { useLocaleHref } from '@/lib/i18n/client'
 
 const inputStyle: React.CSSProperties = {
   width: '100%',
@@ -56,6 +57,7 @@ export type SignupLabels = {
 
 export default function SignupClient({ labels }: { labels: SignupLabels }) {
   const router = useRouter()
+  const localeHref = useLocaleHref()
   const [supabase] = useState(createSupabaseBrowserClient)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -67,9 +69,9 @@ export default function SignupClient({ labels }: { labels: SignupLabels }) {
   // Already signed in? This page is not for you
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session) router.replace('/')
+      if (session) router.replace(localeHref('/'))
     })
-  }, [supabase, router])
+  }, [supabase, router, localeHref])
 
   async function handleGoogle() {
     setOauthLoading(true)
@@ -104,7 +106,10 @@ export default function SignupClient({ labels }: { labels: SignupLabels }) {
       return
     }
 
-    router.push('/')
+    // Match the OAuth signup path (auth/callback/route.ts) instead of
+    // dropping straight to '/' — every new account goes through profile
+    // setup + the welcome flow (follow suggestions, first log) the same way.
+    router.push(localeHref('/setup-profile'))
     router.refresh()
   }
 

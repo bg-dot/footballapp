@@ -1,6 +1,7 @@
 import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/supabase-server'
 import { cache } from 'react'
 import type { Metadata } from 'next'
+import Image from 'next/image'
 import Link from '@/components/LocaleLink'
 import { notFound } from 'next/navigation'
 import MatchActions, { SidebarLogButton } from '@/components/MatchActions'
@@ -303,16 +304,32 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
         { name: 'Matches', path: '/matches' },
         { name: `${match.home_team?.name ?? 'Home'} vs ${match.away_team?.name ?? 'Away'}`, path: `/match/${match.id}` },
       ])} />
+      {/* Visually-hidden but real <h1> — the visible scoreboard below
+          conveys the same info without a heading tag; this gives crawlers
+          and screen readers an explicit page title without changing the
+          hero's design. */}
+      <h1 style={{
+        position: 'absolute', width: '1px', height: '1px', padding: 0,
+        margin: '-1px', overflow: 'hidden', clip: 'rect(0,0,0,0)',
+        whiteSpace: 'nowrap', border: 0,
+      }}>
+        {match.home_team?.name ?? 'Home'}
+        {isFinished ? ` ${homeScore}–${awayScore} ` : ' vs '}
+        {match.away_team?.name ?? 'Away'}
+      </h1>
       {/* ── Stadium Hero ── */}
       <div style={{ position: 'relative', marginTop: '-52px', overflow: 'hidden', borderBottom: '1px solid #111' }}>
-        {/* Stadium photo */}
-        <div style={{
-          position: 'absolute',
-          inset: 0,
-          backgroundImage: `url(${heroPhoto})`,
-          backgroundSize: 'cover',
-          backgroundPosition: 'center 35%',
-        }} />
+        {/* Stadium photo — next/image: optimized format + this is the page's
+            LCP element, so it's preloaded instead of buried in a CSS
+            background (which the browser can't discover as early). */}
+        <Image
+          src={heroPhoto}
+          alt=""
+          fill
+          priority
+          sizes="100vw"
+          style={{ objectFit: 'cover', objectPosition: 'center 35%' }}
+        />
         {/* Dark gradient overlay */}
         <div style={{
           position: 'absolute',
@@ -370,9 +387,11 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
             {/* Home team */}
             <div style={{ textAlign: 'right' }}>
               {match.home_team?.logo_url && (
-                <img
+                <Image
                   src={match.home_team.logo_url}
                   alt={match.home_team.name}
+                  width={44}
+                  height={44}
                   style={{ height: '44px', width: '44px', objectFit: 'contain', marginBottom: '10px', display: 'block', marginLeft: 'auto' }}
                 />
               )}
@@ -427,9 +446,11 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
             {/* Away team */}
             <div>
               {match.away_team?.logo_url && (
-                <img
+                <Image
                   src={match.away_team.logo_url}
                   alt={match.away_team.name}
+                  width={44}
+                  height={44}
                   style={{ height: '44px', width: '44px', objectFit: 'contain', marginBottom: '10px', display: 'block' }}
                 />
               )}

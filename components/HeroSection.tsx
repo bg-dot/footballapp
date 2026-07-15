@@ -52,6 +52,14 @@ export default async function HeroSection({ t }: { t: HeroMessages }) {
 
   return (
     <section className="w-full" style={{ position: 'relative', marginTop: '-52px', minHeight: '480px', height: '64vw', maxHeight: '696px', background: '#14181c' }}>
+      {/* Respect prefers-reduced-motion: CSS-only swap (no client JS) hides
+          the autoplaying video and shows a static poster frame instead. */}
+      <style>{`
+        @media (prefers-reduced-motion: reduce) {
+          .hero-video { display: none; }
+          .hero-video-static { display: block !important; }
+        }
+      `}</style>
       {/* Background video — the poster image shows until it loads (and
           stays if /hero.mp4 is missing, so the old hero is the fallback) */}
       <video
@@ -62,6 +70,7 @@ export default async function HeroSection({ t }: { t: HeroMessages }) {
         preload="metadata"
         poster="/hero-world-cup.jpg"
         aria-label="Football highlights"
+        className="hero-video"
         style={{
           position: 'absolute',
           inset: 0,
@@ -73,6 +82,21 @@ export default async function HeroSection({ t }: { t: HeroMessages }) {
       >
         <source src="/hero.mp4" type="video/mp4" />
       </video>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/hero-world-cup.jpg"
+        alt=""
+        className="hero-video-static"
+        style={{
+          display: 'none',
+          position: 'absolute',
+          inset: 0,
+          width: '100%',
+          height: '100%',
+          objectFit: 'cover',
+          objectPosition: 'center 8%',
+        }}
+      />
 
       {/* Dark overlay for readability — symmetric, text sits centered */}
       <div style={{
@@ -111,7 +135,7 @@ export default async function HeroSection({ t }: { t: HeroMessages }) {
           }}>
             {t.kicker}
           </div>
-          <h2 style={{
+          <h1 style={{
             fontFamily: 'Georgia, serif',
             fontSize: 'clamp(26px, 3.2vw, 40px)',
             fontWeight: 700,
@@ -120,7 +144,7 @@ export default async function HeroSection({ t }: { t: HeroMessages }) {
             marginBottom: '16px',
           }}>
             {t.titleLine1}<br />{t.titleLine2}
-          </h2>
+          </h1>
           <p style={{ fontSize: '15px', color: '#9ab', lineHeight: 1.7, marginBottom: '24px' }}>
             {t.description}
           </p>
