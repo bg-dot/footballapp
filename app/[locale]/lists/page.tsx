@@ -1,4 +1,6 @@
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
+import { hasLocale, defaultLocale } from '@/lib/i18n/config'
+import { getDictionary } from '@/lib/i18n/dictionaries'
 import Link from 'next/link'
 import { accent } from '@/lib/palette'
 
@@ -54,10 +56,14 @@ function formatDate(dateStr: string) {
 }
 
 export default async function ListsPage({
+  params,
   searchParams,
 }: {
+  params: Promise<{ locale: string }>
   searchParams: Promise<{ page?: string }>
 }) {
+  const { locale: rawLocale } = await params
+  const dict = await getDictionary(hasLocale(rawLocale) ? rawLocale : defaultLocale)
   const { page: pageParam } = await searchParams
   const page = Math.max(1, parseInt(pageParam ?? '1'))
   const { lists, total } = await getPublicLists(page)
@@ -74,10 +80,10 @@ export default async function ListsPage({
             color: '#eee8dc',
             marginBottom: '8px',
           }}>
-            Lists
+            {dict.pages.lists.title}
           </h1>
           <p style={{ fontSize: '14px', color: '#8a8278' }}>
-            Curated match collections by members
+            {dict.pages.lists.sub}
           </p>
         </div>
         <Link href="/lists/create" style={{

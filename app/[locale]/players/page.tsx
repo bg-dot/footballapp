@@ -1,4 +1,6 @@
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
+import { hasLocale, defaultLocale } from '@/lib/i18n/config'
+import { getDictionary } from '@/lib/i18n/dictionaries'
 import { playerSearchOrFilter } from '@/lib/slugify'
 import Link from 'next/link'
 
@@ -50,10 +52,14 @@ const POSITION_LABELS: Record<string, string> = {
 }
 
 export default async function PlayersPage({
+  params,
   searchParams,
 }: {
+  params: Promise<{ locale: string }>
   searchParams: Promise<{ q?: string }>
 }) {
+  const { locale: rawLocale } = await params
+  const dict = await getDictionary(hasLocale(rawLocale) ? rawLocale : defaultLocale)
   const { q } = await searchParams
   const query = q?.trim() ?? ''
   const players = await getPlayers(query)
@@ -69,7 +75,7 @@ export default async function PlayersPage({
           color: '#eee8dc',
           marginBottom: '6px',
         }}>
-          Players
+          {dict.pages.players.title}
         </h1>
         <p style={{ fontSize: '13px', color: '#525050' }}>
           {query

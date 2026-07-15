@@ -1,4 +1,6 @@
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
+import { hasLocale, defaultLocale } from '@/lib/i18n/config'
+import { getDictionary } from '@/lib/i18n/dictionaries'
 import Link from 'next/link'
 import { accentFor } from '@/lib/palette'
 
@@ -50,10 +52,14 @@ function formatJoined(dateStr: string) {
 }
 
 export default async function MembersPage({
+  params,
   searchParams,
 }: {
+  params: Promise<{ locale: string }>
   searchParams: Promise<{ page?: string }>
 }) {
+  const { locale: rawLocale } = await params
+  const dict = await getDictionary(hasLocale(rawLocale) ? rawLocale : defaultLocale)
   const { page: pageParam } = await searchParams
   const page = Math.max(1, parseInt(pageParam ?? '1'))
   const { members, total } = await getMembers(page)
@@ -69,7 +75,7 @@ export default async function MembersPage({
           color: '#eee8dc',
           marginBottom: '8px',
         }}>
-          Members
+          {dict.pages.members.title}
         </h1>
         <p style={{ fontSize: '14px', color: '#8a8278' }}>
           {total.toLocaleString()} {total === 1 ? 'member' : 'members'}
@@ -140,7 +146,7 @@ export default async function MembersPage({
 
         {members.length === 0 && (
           <div style={{ color: '#525050', fontSize: '14px', fontStyle: 'italic', gridColumn: '1 / -1' }}>
-            No members yet.
+            {dict.pages.members.none}
           </div>
         )}
       </div>

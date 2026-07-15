@@ -1,12 +1,19 @@
 'use client'
 
 import { useState } from 'react'
-import Link from 'next/link'
+import Link from './LocaleLink'
 import { track } from '@/lib/analytics'
 
 // One-tap "log this match" used on the welcome page. Same endpoint the match
 // page uses; on success it invites the new user to rate it.
-export default function QuickLogButton({ matchId }: { matchId: string }) {
+export type QuickLogLabels = {
+  watchedThis: string
+  logging: string
+  logged: string
+  rateIt: string
+}
+
+export default function QuickLogButton({ matchId, labels }: { matchId: string; labels: QuickLogLabels }) {
   const [logged, setLogged] = useState(false)
   const [loading, setLoading] = useState(false)
 
@@ -31,9 +38,9 @@ export default function QuickLogButton({ matchId }: { matchId: string }) {
   if (logged) {
     return (
       <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-        <span style={{ fontSize: '13px', fontWeight: 700, color: '#6dc86b' }}>✓ Logged!</span>
+        <span style={{ fontSize: '13px', fontWeight: 700, color: '#6dc86b' }}>{labels.logged}</span>
         <Link href={`/match/${matchId}`} style={{ fontSize: '13px', color: '#c8782a', fontWeight: 600 }}>
-          Rate it →
+          {labels.rateIt}
         </Link>
       </div>
     )
@@ -49,7 +56,7 @@ export default function QuickLogButton({ matchId }: { matchId: string }) {
         cursor: loading ? 'wait' : 'pointer',
       }}
     >
-      {loading ? 'Logging…' : 'I watched this'}
+      {loading ? labels.logging : labels.watchedThis}
     </button>
   )
 }

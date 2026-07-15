@@ -1,8 +1,10 @@
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
-import Link from 'next/link'
+import Link from '@/components/LocaleLink'
 import { unstable_cache } from 'next/cache'
 import { Suspense } from 'react'
 import { matchBlurb } from '@/lib/match-blurb'
+import { hasLocale, defaultLocale } from '@/lib/i18n/config'
+import { getDictionary } from '@/lib/i18n/dictionaries'
 import type { CSSProperties } from 'react'
 import MatchFilters from './MatchFilters'
 import type { Competition } from './MatchFilters'
@@ -172,8 +174,12 @@ function pageBtnStyle(active: boolean): CSSProperties {
 }
 
 export default async function MatchesPage(props: {
+  params: Promise<{ locale: string }>
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>
 }) {
+  const { locale: rawLocale } = await props.params
+  const locale = hasLocale(rawLocale) ? rawLocale : defaultLocale
+  const dict = await getDictionary(locale)
   const sp = await props.searchParams
   const page = Math.max(1, parseInt(String(sp.page ?? '1'), 10))
   const status = String(sp.status ?? '')
@@ -210,7 +216,7 @@ export default async function MatchesPage(props: {
 
         <div className="section-header" style={{ marginBottom: '16px' }}>
           <span style={{ fontFamily: 'Georgia, serif', fontSize: '15px', fontWeight: 700, color: '#eee8dc' }}>
-            All Fixtures
+            {dict.pages.matches.title}
           </span>
           <span style={{ fontSize: '12px', color: 'var(--text2)' }}>
             {total.toLocaleString()} matches
@@ -218,6 +224,7 @@ export default async function MatchesPage(props: {
         </div>
 
         <MatchFilters
+          labels={dict.pages.matches}
           competitions={competitions}
           currentStatus={status}
           currentCompetition={competition}
@@ -228,7 +235,7 @@ export default async function MatchesPage(props: {
         <div>
           {matches.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '60px 0', color: 'var(--text2)', fontSize: '14px' }}>
-              No matches found.
+              {dict.pages.matches.noMatches}
             </div>
           ) : (
             matches.map((match) => (
@@ -290,7 +297,7 @@ export default async function MatchesPage(props: {
                   marginTop: '4px',
                   paddingBottom: '2px',
                 }}>
-                  {matchBlurb(match, match.prediction?.[0] ?? null)}
+                  {matchBlurb(match, match.prediction?.[0] ?? null, null, locale)}
                 </div>
               </Link>
             ))

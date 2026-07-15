@@ -1,6 +1,8 @@
 import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/supabase-server'
-import Link from 'next/link'
+import Link from '@/components/LocaleLink'
 import PredictionForm, { GameMatch } from './PredictionForm'
+import { hasLocale, defaultLocale } from '@/lib/i18n/config'
+import { getDictionary } from '@/lib/i18n/dictionaries'
 
 export const dynamic = 'force-dynamic'
 
@@ -220,10 +222,16 @@ async function getGameData(userId: string | null, range: BoardRange) {
 }
 
 export default async function GamePage({
+  params,
   searchParams,
 }: {
+  params: Promise<{ locale: string }>
   searchParams: Promise<{ range?: string }>
 }) {
+  const { locale: rawLocale } = await params
+  const locale = hasLocale(rawLocale) ? rawLocale : defaultLocale
+  const dict = await getDictionary(locale)
+  const g = dict.pages.game
   const authClient = await createSupabaseServerClient()
   const { data: { user } } = await authClient.auth.getUser()
   const userId = user?.id ?? null
@@ -238,19 +246,18 @@ export default async function GamePage({
   const activeBoard = showLast ? lastBoard : board
 
   const rangeTabs: { key: BoardRange; label: string; href: string }[] = [
-    { key: 'week', label: 'Week', href: '/game' },
-    { key: 'month', label: 'Month', href: '/game?range=month' },
-    { key: 'all', label: 'All-time', href: '/game?range=all' },
+    { key: 'week', label: g.tabWeek, href: '/game' },
+    { key: 'month', label: g.tabMonth, href: '/game?range=month' },
+    { key: 'all', label: g.tabAll, href: '/game?range=all' },
   ]
 
   return (
     <div className="container" style={{ padding: '48px 20px' }}>
       <h1 style={{ fontFamily: 'Georgia, serif', fontSize: '28px', fontWeight: 700, color: '#eee8dc', marginBottom: '8px' }}>
-        Beat the Model
+        {g.title}
       </h1>
       <p style={{ fontSize: '14px', color: '#8a8278', marginBottom: '32px', maxWidth: '640px' }}>
-        Call the exact score before kickoff. Exact score earns 5 points, correct result earns 3.
-        Rankings reset every Monday, and our AI plays too. Think you can beat it?
+        {g.intro}
       </p>
 
       <Link href="/daily" style={{
@@ -259,15 +266,15 @@ export default async function GamePage({
         padding: '12px 18px', marginBottom: '28px', textDecoration: 'none',
       }}>
         <span style={{ fontSize: '14px', color: '#ddd8cc', fontWeight: 600 }}>
-          🗓 Daily score: one archive match a day, guess how it ended
+          {g.dailyPromo}
         </span>
-        <span style={{ fontSize: '13px', color: '#c8782a', fontWeight: 700 }}>Play →</span>
+        <span style={{ fontSize: '13px', color: '#c8782a', fontWeight: 700 }}>{g.play}</span>
       </Link>
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 320px', gap: '40px' }} className="game-grid">
         <div>
           <h2 style={{ fontSize: '13px', fontWeight: 700, color: '#ddd8cc', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '14px' }}>
-            This week&apos;s matches
+            {g.thisWeeksMatches}
           </h2>
           <PredictionForm matches={upcoming} isLoggedIn={!!user} />
         </div>
@@ -275,7 +282,7 @@ export default async function GamePage({
         <div>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
             <h2 style={{ fontSize: '13px', fontWeight: 700, color: '#ddd8cc', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-              {range === 'all' ? 'All-time table' : range === 'month' ? 'Monthly table' : showLast ? "Last week's table" : 'Weekly table'}
+              {range === 'all' ? g.allTimeTable : range === 'month' ? g.monthlyTable : showLast ? g.lastWeeksTable : g.weeklyTable}
             </h2>
             <div style={{ display: 'flex', gap: '4px' }}>
               {rangeTabs.map(tab => (
@@ -299,7 +306,7 @@ export default async function GamePage({
               background: '#1e1e1e', border: '1px solid #2e2e2e', borderRadius: '6px',
               padding: '20px', color: '#8a8278', fontSize: '13px',
             }}>
-              No settled predictions yet this week. Make your picks and check back after the matches finish.
+              {g.empty}
             </div>
           ) : (
             <div style={{ background: '#1e1e1e', border: '1px solid #2e2e2e', borderRadius: '6px', overflow: 'hidden' }}>
@@ -341,11 +348,11 @@ export default async function GamePage({
                           fontSize: '11px', color: '#8a8278', fontWeight: 700,
                         }}>{row.username?.[0]?.toUpperCase()}</span>
                       )}
-                      <span>{row.username}{row.isYou ? ' (you)' : ''}</span>
+                      <span>{row.username}{row.isYou ? g.you : ''}</span>
                     </Link>
                   )}
                   <span style={{ fontSize: '11px', color: '#525050' }}>
-                    {row.predictions} picks{row.exact_hits > 0 ? ` · ${row.exact_hits} exact` : ''}
+                    {row.predictions} {g.picks}{row.exact_hits > 0 ? ` · ${row.exact_hits} ${g.exact}` : ''}
                   </span>
                   <span style={{ fontSize: '14px', fontWeight: 700, color: '#ddd8cc', minWidth: '32px', textAlign: 'right' }}>
                     {row.points}
@@ -355,8 +362,8 @@ export default async function GamePage({
             </div>
           )}
           <p style={{ fontSize: '11px', color: '#525050', marginTop: '10px', lineHeight: 1.5 }}>
-            Exact score: 5 pts. Correct result: 3 pts.{' '}
-            {range === 'all' ? 'The table covers every settled prediction.' : range === 'month' ? 'The table covers weeks starting this month.' : 'The table covers matches that kicked off this week.'}
+            {g.scoring}{' '}
+            {range === 'all' ? g.coversAll : range === 'month' ? g.coversMonth : g.coversWeek}
           </p>
         </div>
       </div>

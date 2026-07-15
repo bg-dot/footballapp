@@ -12,7 +12,6 @@ import { matchBlurb } from '@/lib/match-blurb'
 import { hasLocale, defaultLocale, type Locale } from '@/lib/i18n/config'
 import { getDictionary } from '@/lib/i18n/dictionaries'
 import { localizedAlternates } from '@/lib/i18n/metadata'
-import { t as interpolate } from '@/lib/i18n/interpolate'
 import { getHeroPhoto } from '@/lib/hero-photo'
 import JsonLd from '@/components/JsonLd'
 import ShareButton from '@/components/ShareButton'
@@ -59,10 +58,7 @@ export async function generateMetadata(
       })
     : ''
   const title = `${home}${score}${away}${competition ? ` — ${competition}` : ''}${date ? `, ${date}` : ''}`
-  // Turkish blurbs land in PR-2; until then tr gets a clean static template
-  const description = locale === 'tr'
-    ? interpolate(dict.meta.matchDescription, { home, away })
-    : matchBlurb(match)
+  const description = matchBlurb(match, undefined, null, locale)
 
   return {
     title,
@@ -459,7 +455,7 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
             color: '#a09888',
             textShadow: '0 1px 6px rgba(0,0,0,0.8)',
           }}>
-            {matchBlurb(match, prediction, incidentsData?.incidents ?? null)}
+            {matchBlurb(match, prediction, incidentsData?.incidents ?? null, locale)}
           </div>
 
           <div style={{ marginTop: '16px', textAlign: 'center' }}>

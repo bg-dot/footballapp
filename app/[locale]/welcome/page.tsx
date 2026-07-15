@@ -1,6 +1,8 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import Link from '@/components/LocaleLink'
 import { redirect } from 'next/navigation'
+import { hasLocale, defaultLocale } from '@/lib/i18n/config'
+import { getDictionary } from '@/lib/i18n/dictionaries'
 import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/supabase-server'
 import FollowSuggestions, { getFollowSuggestions } from '@/components/FollowSuggestions'
 import QuickLogButton from '@/components/QuickLogButton'
@@ -12,7 +14,15 @@ export const metadata: Metadata = {
 
 // Post-signup onboarding: give a brand-new account a non-empty feed (follow
 // suggestions) and their first logged match in under a minute.
-export default async function WelcomePage() {
+export default async function WelcomePage({
+  params,
+}: {
+  params: Promise<{ locale: string }>
+}) {
+  const { locale: rawLocale } = await params
+  const locale = hasLocale(rawLocale) ? rawLocale : defaultLocale
+  const dict = await getDictionary(locale)
+  const w = dict.pages.welcome
   const authClient = await createSupabaseServerClient()
   const { data: { user: authUser } } = await authClient.auth.getUser()
   if (!authUser) redirect('/login?next=/welcome')
@@ -62,21 +72,21 @@ export default async function WelcomePage() {
     }
   }
 
-  const suggestions = await getFollowSuggestions(authUser.id, favoriteTeam?.id ?? null)
+  const suggestions = await getFollowSuggestions(authUser.id, favoriteTeam?.id ?? null, 6, locale)
 
   return (
     <div className="container" style={{ padding: '48px 20px', maxWidth: '640px' }}>
       <h1 style={{ fontFamily: 'Georgia, serif', fontSize: '28px', fontWeight: 700, color: '#eee8dc', marginBottom: '8px' }}>
-        Welcome{me?.username ? `, @${me.username}` : ''} 👋
+        {w.title}{me?.username ? `, @${me.username}` : ''} 👋
       </h1>
       <p style={{ fontSize: '14px', color: '#8a8278', marginBottom: '36px' }}>
-        Two quick steps and your diary is alive.
+        {w.sub}
       </p>
 
       {firstMatch && (
         <section style={{ marginBottom: '36px' }}>
           <h2 style={{ fontFamily: 'Georgia, serif', fontSize: '17px', fontWeight: 700, color: '#eee8dc', marginBottom: '12px' }}>
-            Log your first match
+            {w.logFirst}
           </h2>
           <div style={{
             display: 'flex', alignItems: 'center', gap: '14px',
@@ -90,11 +100,11 @@ export default async function WelcomePage() {
                 {firstMatch.away}
               </Link>
               <div style={{ fontSize: '12px', color: '#6a6460', marginTop: '2px' }}>
-                {favoriteTeam?.name}&apos;s latest result ·{' '}
-                {new Date(firstMatch.kickoff_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+                {favoriteTeam?.name}{w.latestResult} ·{' '}
+                {new Date(firstMatch.kickoff_at).toLocaleDateString(locale === 'tr' ? 'tr-TR' : 'en-GB', { day: 'numeric', month: 'short' })}
               </div>
             </div>
-            <QuickLogButton matchId={firstMatch.id} />
+            <QuickLogButton matchId={firstMatch.id} labels={w} />
           </div>
         </section>
       )}
@@ -102,7 +112,7 @@ export default async function WelcomePage() {
       {suggestions.length > 0 && (
         <section style={{ marginBottom: '36px' }}>
           <h2 style={{ fontFamily: 'Georgia, serif', fontSize: '17px', fontWeight: 700, color: '#eee8dc', marginBottom: '12px' }}>
-            People to follow
+            {w.peopleToFollow}
           </h2>
           <FollowSuggestions users={suggestions} />
         </section>
@@ -110,9 +120,9 @@ export default async function WelcomePage() {
 
       {!firstMatch && suggestions.length === 0 && (
         <p style={{ fontSize: '14px', color: '#8a8278', marginBottom: '36px' }}>
-          Pick a favorite team in{' '}
-          <Link href="/settings" style={{ color: '#c8782a' }}>settings</Link>{' '}
-          to get match and follow suggestions.
+          {w.pickTeamPrefix}
+          <Link href="/settings" style={{ color: '#c8782a' }}>{w.pickTeamLink}</Link>
+          {w.pickTeamSuffix}
         </p>
       )}
 
@@ -124,10 +134,10 @@ export default async function WelcomePage() {
             padding: '10px 22px', fontSize: '14px', fontWeight: 700,
           }}
         >
-          Go to your feed →
+          {w.goFeed}
         </Link>
         <Link href="/" style={{ fontSize: '13px', color: '#8a8278' }}>
-          Skip for now
+          {w.skip}
         </Link>
       </div>
     </div>

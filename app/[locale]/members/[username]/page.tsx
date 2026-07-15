@@ -14,7 +14,7 @@ type MatchStats = { watchers: number; likes: number; avgRating: number | null }
 
 // cache() shares this (expensive, multi-query) result between
 // generateMetadata and the page render — it runs once per request.
-const getMemberProfile = cache(async (username: string) => {
+const getMemberProfile = cache(async (username: string, locale: 'en' | 'tr' = 'en') => {
   const supabase = createSupabaseAdminClient()
 
   const { data: user } = await supabase
@@ -120,7 +120,7 @@ const getMemberProfile = cache(async (username: string) => {
 
   return {
     user,
-    badges: computeBadges(badgeLogs),
+    badges: computeBadges(badgeLogs, locale),
     streak: computeStreak(badgeLogs),
     logs: (logsResult.data ?? []) as any[],
     reviews: (reviewsResult.data ?? []) as any[],
@@ -143,7 +143,7 @@ export async function generateMetadata(
 ): Promise<Metadata> {
   const { username, locale: rawLocale } = await params
   const locale = hasLocale(rawLocale) ? rawLocale : defaultLocale
-  const profile = await getMemberProfile(username)
+  const profile = await getMemberProfile(username, locale)
   if (!profile) return {}
 
   const title = `@${profile.user.username}`
@@ -335,11 +335,12 @@ function SectionGrid({ title, count, children }: { title: string; count?: string
 export default async function MemberProfilePage({
   params,
 }: {
-  params: Promise<{ username: string }>
+  params: Promise<{ username: string; locale: string }>
 }) {
-  const { username } = await params
+  const { username, locale: rawLocale } = await params
+  const locale = hasLocale(rawLocale) ? rawLocale : defaultLocale
   const [profile, serverClient] = await Promise.all([
-    getMemberProfile(username),
+    getMemberProfile(username, locale),
     createSupabaseServerClient(),
   ])
   if (!profile) notFound()

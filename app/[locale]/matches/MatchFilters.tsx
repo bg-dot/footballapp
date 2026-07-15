@@ -15,14 +15,22 @@ interface Props {
   currentRound: string
 }
 
-const STATUSES = [
-  { value: '', label: 'All' },
-  { value: 'finished', label: 'Finished' },
-  { value: 'live', label: 'Live' },
-  { value: 'upcoming', label: 'Upcoming' },
+const STATUSES: { value: string; labelKey: keyof Omit<FilterLabels, 'allCompetitions'> }[] = [
+  { value: '', labelKey: 'filterAll' },
+  { value: 'finished', labelKey: 'filterFinished' },
+  { value: 'live', labelKey: 'filterLive' },
+  { value: 'upcoming', labelKey: 'filterUpcoming' },
 ]
 
-export default function MatchFilters({ competitions, currentStatus, currentCompetition, currentSeason, currentRound }: Props) {
+export type FilterLabels = {
+  filterAll: string
+  filterFinished: string
+  filterLive: string
+  filterUpcoming: string
+  allCompetitions: string
+}
+
+export default function MatchFilters({ competitions, currentStatus, currentCompetition, currentSeason, currentRound, labels }: Props & { labels: FilterLabels }) {
   const router = useRouter()
 
   function navigate(status: string, competition: string, preserveRound = false) {
@@ -40,13 +48,13 @@ export default function MatchFilters({ competitions, currentStatus, currentCompe
 
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '16px', flexWrap: 'wrap' }}>
-      {STATUSES.map(({ value, label }) => (
+      {STATUSES.map(({ value, labelKey }) => (
         <button
           key={value}
           onClick={() => navigate(value, currentCompetition, true)}
           className={value === currentStatus ? 'filter-tab filter-tab-active' : 'filter-tab'}
         >
-          {label}
+          {labels[labelKey]}
         </button>
       ))}
 
@@ -66,7 +74,7 @@ export default function MatchFilters({ competitions, currentStatus, currentCompe
           outline: 'none',
         }}
       >
-        <option value="">All Competitions</option>
+        <option value="">{labels.allCompetitions}</option>
         {competitions.map(comp => (
           <option key={comp.id} value={comp.slug}>{comp.name}</option>
         ))}
