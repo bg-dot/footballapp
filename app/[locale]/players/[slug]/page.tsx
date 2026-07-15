@@ -2,6 +2,8 @@ import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/sup
 import { cache } from 'react'
 import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
+import { hasLocale, defaultLocale } from '@/lib/i18n/config'
+import { localizedAlternates } from '@/lib/i18n/metadata'
 import { slugifyPlayerName } from '@/lib/slugify'
 import Link from 'next/link'
 import PlayerRating from '@/components/PlayerRating'
@@ -117,9 +119,10 @@ const getPlayer = cache(async (slug: string) => {
 })
 
 export async function generateMetadata(
-  { params }: { params: Promise<{ slug: string }> }
+  { params }: { params: Promise<{ slug: string; locale: string }> }
 ): Promise<Metadata> {
-  const { slug } = await params
+  const { slug, locale: rawLocale } = await params
+  const locale = hasLocale(rawLocale) ? rawLocale : defaultLocale
   const result = await getPlayer(slug)
   if (!result) return {}
 
@@ -137,7 +140,7 @@ export async function generateMetadata(
   return {
     title,
     description,
-    alternates: { canonical: `/players/${player.slug}` },
+    alternates: localizedAlternates(`/players/${player.slug}`, locale),
     openGraph: { title, description, type: 'profile', url: `/players/${player.slug}` },
     twitter: { card: 'summary', title, description },
   }

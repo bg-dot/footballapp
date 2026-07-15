@@ -1,7 +1,11 @@
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
+import { hasLocale, defaultLocale } from '@/lib/i18n/config'
+import { getDictionary } from '@/lib/i18n/dictionaries'
+import { localizedAlternates } from '@/lib/i18n/metadata'
+import { t as interpolate } from '@/lib/i18n/interpolate'
 import { cache } from 'react'
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import Link from '@/components/LocaleLink'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
 import RoundSchedule from '@/components/RoundSchedule'
@@ -35,20 +39,25 @@ const getLeague = cache(async (slug: string) => {
 })
 
 export async function generateMetadata(
-  { params }: { params: Promise<{ slug: string }> }
+  { params }: { params: Promise<{ slug: string; locale: string }> }
 ): Promise<Metadata> {
-  const { slug } = await params
+  const { slug, locale: rawLocale } = await params
+  const locale = hasLocale(rawLocale) ? rawLocale : defaultLocale
   const league = await getLeague(slug)
   if (!league) return {}
 
-  const title = `${league.name} — Fixtures, Results & Standings`
-  const description = `${league.name}${league.country ? ` (${league.country})` : ''} fixtures, live scores, results, standings and fan ratings on 90X.`
+  const title = locale === 'tr'
+    ? `${league.name} — Fikstür, Sonuçlar ve Puan Durumu`
+    : `${league.name} — Fixtures, Results & Standings`
+  const description = locale === 'tr'
+    ? `${league.name}${league.country ? ` (${league.country})` : ''} fikstürü, canlı skorlar, sonuçlar, puan durumu ve taraftar puanları 90X'te.`
+    : `${league.name}${league.country ? ` (${league.country})` : ''} fixtures, live scores, results, standings and fan ratings on 90X.`
 
   return {
     title,
     description,
-    alternates: { canonical: `/leagues/${league.slug}` },
-    openGraph: { title, description, type: 'website', url: `/leagues/${league.slug}` },
+    alternates: localizedAlternates(`/leagues/${league.slug}`, locale),
+    openGraph: { title, description, type: 'website', url: locale === 'tr' ? `/tr/leagues/${league.slug}` : `/leagues/${league.slug}` },
     twitter: { card: 'summary_large_image', title, description },
   }
 }
@@ -80,10 +89,12 @@ export default async function LeagueDetailPage({
   params,
   searchParams,
 }: {
-  params: Promise<{ slug: string }>
+  params: Promise<{ slug: string; locale: string }>
   searchParams: Promise<{ season?: string; round?: string }>
 }) {
-  const { slug } = await params
+  const { slug, locale: rawLocale } = await params
+  const locale = hasLocale(rawLocale) ? rawLocale : defaultLocale
+  const dict = await getDictionary(locale)
   const sp = await searchParams
 
   const league = await getLeague(slug)
@@ -105,9 +116,9 @@ export default async function LeagueDetailPage({
         {/* Breadcrumb + header */}
         <div style={{ marginBottom: '28px' }}>
           <div style={{ fontSize: '12px', color: '#6a6460', marginBottom: '12px', display: 'flex', gap: '6px', alignItems: 'center' }}>
-            <Link href="/" style={{ color: '#6a6460' }}>Home</Link>
+            <Link href="/" style={{ color: '#6a6460' }}>{dict.leagues.breadcrumbHome}</Link>
             <span>›</span>
-            <Link href="/leagues" style={{ color: '#6a6460' }}>Leagues</Link>
+            <Link href="/leagues" style={{ color: '#6a6460' }}>{dict.leagues.breadcrumbLeagues}</Link>
             <span>›</span>
             <span style={{ color: '#a09888' }}>{league.name}</span>
           </div>
@@ -131,12 +142,13 @@ export default async function LeagueDetailPage({
 
           {/* Crawlable intro copy — the league page's search snippet */}
           <p style={{ fontSize: '14px', color: '#8a8278', lineHeight: 1.6, marginTop: '14px', maxWidth: '640px' }}>
-            {league.name} fixtures, results and standings
-            {standingsYear ? ` for the ${standingsYear} season` : ''}
-            {standings.length > 0 && standings[0]?.team?.name
-              ? ` — ${standings[0].team.name} currently top the table`
-              : ''}
-            . Follow every match on 90X: log the games you watch, rate them and see what the community thinks.
+            {interpolate(dict.leagues.intro, {
+              league: league.name,
+              season: standingsYear ? interpolate(dict.leagues.introSeason, { year: standingsYear }) : '',
+              leader: standings.length > 0 && standings[0]?.team?.name
+                ? interpolate(dict.leagues.introLeader, { team: standings[0].team.name })
+                : '',
+            })}
           </p>
         </div>
 
@@ -150,7 +162,7 @@ export default async function LeagueDetailPage({
                 Fixtures
               </span>
             </div>
-            <Suspense fallback={<div style={{ color: '#525050', fontSize: '13px', padding: '16px 0' }}>Loading fixtures…</div>}>
+            <Suspense fallback={<div style={{ color: '#525050', fontSize: '13px', padding: '16px 0' }}>{dict.leagues.loadingFixtures}</div>}>
               <RoundSchedule
                 competitionSlug={slug}
                 currentSeason={sp.season}
@@ -174,7 +186,7 @@ export default async function LeagueDetailPage({
             </div>
 
             {standings.length > 0 ? (
-              <StandingsTable rows={standings} />
+              <StandingsTable rows={standings} clubLabel={dict.leagues.club} ptsLabel={dict.leagues.pts} />
             ) : (
               <div style={{
                 background: '#1e1e1e',
@@ -196,7 +208,7 @@ export default async function LeagueDetailPage({
   )
 }
 
-function StandingsTable({ rows }: { rows: any[] }) {
+function StandingsTable({ rows, clubLabel, ptsLabel }: { rows: any[]; clubLabel: string; ptsLabel: string }) {
   return (
     <div style={{ background: '#1e1e1e', border: '1px solid #2e2e2e', borderRadius: '4px', overflow: 'hidden' }}>
       {/* Header */}
@@ -213,13 +225,13 @@ function StandingsTable({ rows }: { rows: any[] }) {
         gap: '2px',
       }}>
         <span>#</span>
-        <span>Club</span>
+        <span>{clubLabel}</span>
         <span style={{ textAlign: 'center' }}>MP</span>
         <span style={{ textAlign: 'center' }}>W</span>
         <span style={{ textAlign: 'center' }}>D</span>
         <span style={{ textAlign: 'center' }}>L</span>
         <span style={{ textAlign: 'center' }}>GD</span>
-        <span style={{ textAlign: 'center' }}>Pts</span>
+        <span style={{ textAlign: 'center' }}>{ptsLabel}</span>
       </div>
 
       {rows.map((s, i) => (

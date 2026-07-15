@@ -1,7 +1,7 @@
 import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/supabase-server'
 import { cache } from 'react'
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import Link from '@/components/LocaleLink'
 import { notFound } from 'next/navigation'
 import MatchActions, { SidebarLogButton } from '@/components/MatchActions'
 import MatchTabs, { type MatchTab } from '@/components/MatchTabs'
@@ -9,6 +9,10 @@ import MatchLineups, { type LineupsData } from '@/components/MatchLineups'
 import MatchTimeline, { type IncidentsData } from '@/components/MatchTimeline'
 import MatchStats, { parseStats } from '@/components/MatchStats'
 import { matchBlurb } from '@/lib/match-blurb'
+import { hasLocale, defaultLocale, type Locale } from '@/lib/i18n/config'
+import { getDictionary } from '@/lib/i18n/dictionaries'
+import { localizedAlternates } from '@/lib/i18n/metadata'
+import { t as interpolate } from '@/lib/i18n/interpolate'
 import { getHeroPhoto } from '@/lib/hero-photo'
 import JsonLd from '@/components/JsonLd'
 import ShareButton from '@/components/ShareButton'
@@ -35,11 +39,13 @@ const getMatch = cache(async (id: string) => {
 })
 
 export async function generateMetadata(
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string; locale: string }> }
 ): Promise<Metadata> {
-  const { id } = await params
+  const { id, locale: rawLocale } = await params
+  const locale = hasLocale(rawLocale) ? rawLocale : defaultLocale
   const match = await getMatch(id)
   if (!match) return {}
+  const dict = await getDictionary(locale)
 
   const home = match.home_team?.name ?? 'Home'
   const away = match.away_team?.name ?? 'Away'
@@ -48,18 +54,21 @@ export async function generateMetadata(
 
   const score = finished ? ` ${match.home_score}–${match.away_score} ` : ' vs '
   const date = match.kickoff_at
-    ? new Date(match.kickoff_at).toLocaleDateString('en-GB', {
+    ? new Date(match.kickoff_at).toLocaleDateString(locale === 'tr' ? 'tr-TR' : 'en-GB', {
         day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
       })
     : ''
   const title = `${home}${score}${away}${competition ? ` — ${competition}` : ''}${date ? `, ${date}` : ''}`
-  const description = matchBlurb(match)
+  // Turkish blurbs land in PR-2; until then tr gets a clean static template
+  const description = locale === 'tr'
+    ? interpolate(dict.meta.matchDescription, { home, away })
+    : matchBlurb(match)
 
   return {
     title,
     description,
-    alternates: { canonical: `/match/${id}` },
-    openGraph: { title, description, type: 'article', url: `/match/${id}` },
+    alternates: localizedAlternates(`/match/${id}`, locale),
+    openGraph: { title, description, type: 'article', url: locale === 'tr' ? `/tr/match/${id}` : `/match/${id}` },
     twitter: { card: 'summary_large_image', title, description },
   }
 }
@@ -238,8 +247,8 @@ function StarDisplay({ rating, size = 16 }: { rating: number, size?: number }) {
   )
 }
 
-function formatDate(dateStr: string) {
-  return new Date(dateStr).toLocaleDateString('en-GB', {
+function formatDate(dateStr: string, locale: Locale = 'en') {
+  return new Date(dateStr).toLocaleDateString(locale === 'tr' ? 'tr-TR' : 'en-GB', {
     weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
   })
 }
@@ -254,8 +263,10 @@ function toPercents(h: number, d: number, a: number): [number, number, number] {
   return floors as [number, number, number]
 }
 
-export default async function MatchPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params
+export default async function MatchPage({ params }: { params: Promise<{ id: string; locale: string }> }) {
+  const { id, locale: rawLocale } = await params
+  const locale = hasLocale(rawLocale) ? rawLocale : defaultLocale
+  const dict = await getDictionary(locale)
   const match = await getMatch(id)
   if (!match) notFound()
 
@@ -317,9 +328,9 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
 
           {/* Breadcrumb */}
           <div style={{ fontSize: '12px', color: '#6a6460', marginBottom: '24px', display: 'flex', gap: '6px', alignItems: 'center' }}>
-            <Link href="/" style={{ color: '#6a6460' }}>Home</Link>
+            <Link href="/" style={{ color: '#6a6460' }}>{dict.match.breadcrumbHome}</Link>
             <span>›</span>
-            <Link href="/matches" style={{ color: '#6a6460' }}>Matches</Link>
+            <Link href="/matches" style={{ color: '#6a6460' }}>{dict.match.breadcrumbMatches}</Link>
             <span>›</span>
             <Link href="/leagues" style={{ color: '#6a6460' }}>
               {match.season?.competition?.name}
@@ -333,7 +344,7 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
             <span style={{ fontSize: '13px', color: '#a09888' }}>
               {isScheduled
                 ? kickoff.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
-                : formatDate(match.kickoff_at)}
+                : formatDate(match.kickoff_at, locale)}
             </span>
             {match.round && (
               <>
@@ -402,7 +413,7 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
                     {homeScore} – {awayScore}
                   </div>
                   <div style={{ fontSize: '11px', color: '#6a6460', marginTop: '10px', letterSpacing: '0.1em', textTransform: 'uppercase' }}>
-                    {isFinished ? 'Full time' : match.status === 'halftime' ? 'Half time' : 'Live'}
+                    {isFinished ? dict.match.status.fullTime : match.status === 'halftime' ? dict.match.status.halfTime : dict.match.status.live}
                   </div>
                 </>
               ) : (
@@ -606,12 +617,12 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
           )
 
           const tabs: MatchTab[] = [
-            { key: 'community', label: 'Community', content: communityContent },
+            { key: 'community', label: dict.match.tabs.community, content: communityContent },
           ]
           if (statRows.length > 0) {
             tabs.push({
               key: 'stats',
-              label: 'Stats',
+              label: dict.match.tabs.stats,
               content: (
                 <MatchStats
                   rows={statRows}
@@ -624,12 +635,12 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
           if (lineupsData && lineupsData.lineup_status !== 'unavailable') {
             tabs.push({
               key: 'lineups',
-              label: 'Lineups',
+              label: dict.match.tabs.lineups,
               content: <MatchLineups data={lineupsData} incidents={incidentsData?.incidents} />,
             })
           }
           if (incidentsData?.incidents?.length) {
-            tabs.push({ key: 'timeline', label: 'Timeline', content: <MatchTimeline data={incidentsData} /> })
+            tabs.push({ key: 'timeline', label: dict.match.tabs.timeline, content: <MatchTimeline data={incidentsData} /> })
           }
 
           return tabs.length > 1 ? <MatchTabs tabs={tabs} /> : communityContent

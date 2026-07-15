@@ -1,7 +1,8 @@
 'use client'
 import { useEffect, useState } from 'react'
-import Link from 'next/link'
+import Link from './LocaleLink'
 import { createSupabaseBrowserClient } from '@/lib/supabase-browser'
+import { useMessages } from '@/lib/i18n/client'
 
 const buttonStyle: React.CSSProperties = {
   display: 'inline-block',
@@ -19,6 +20,7 @@ const buttonStyle: React.CSSProperties = {
 export default function HeroCta() {
   const [supabase] = useState(createSupabaseBrowserClient)
   const [signedIn, setSignedIn] = useState<boolean | null>(null)
+  const { common } = useMessages()
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -29,7 +31,7 @@ export default function HeroCta() {
   if (signedIn) {
     return (
       <Link href="/feed" style={buttonStyle}>
-        Open your feed
+        {common.openFeed}
       </Link>
     )
   }
@@ -37,7 +39,7 @@ export default function HeroCta() {
   // default to the signup CTA while the session check runs
   return (
     <Link href="/signup" style={buttonStyle}>
-      Get started, it&apos;s free
+      {common.getStarted}
     </Link>
   )
 }

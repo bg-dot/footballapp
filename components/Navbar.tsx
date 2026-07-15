@@ -1,14 +1,19 @@
 'use client'
-import Link from 'next/link'
+import Link from './LocaleLink'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { createSupabaseBrowserClient } from '@/lib/supabase-browser'
 import NotificationsBell from './NotificationsBell'
 import SearchBox from './SearchBox'
+import LocaleSwitcher from './LocaleSwitcher'
+import { useLocale, useMessages } from '@/lib/i18n/client'
+import { localeHref, splitLocale } from '@/lib/i18n/config'
 
 export default function Navbar() {
   const path = usePathname()
   const router = useRouter()
+  const locale = useLocale()
+  const { nav } = useMessages()
   const [username, setUsername] = useState<string | null | undefined>(undefined)
   const [userId, setUserId] = useState<string | null>(null)
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null)
@@ -17,6 +22,10 @@ export default function Navbar() {
   const [scrolled, setScrolled] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
   const [supabase] = useState(createSupabaseBrowserClient)
+
+  // Active-state checks compare against the locale-stripped path so
+  // /tr/matches highlights the Matches link too
+  const { path: purePath } = splitLocale(path)
 
   useEffect(() => {
     function handleScroll() {
@@ -68,19 +77,19 @@ export default function Navbar() {
     setMenuOpen(false)
     setMobileOpen(false)
     await supabase.auth.signOut()
-    router.push('/')
+    router.push(localeHref(locale, '/'))
     router.refresh()
   }
 
   const links = [
-    { href: '/feed', label: 'Feed' },
-    { href: '/matches', label: 'Matches' },
-    { href: '/players', label: 'Players' },
-    { href: '/game', label: 'Game' },
-    { href: '/leagues', label: 'Leagues' },
-    { href: '/members', label: 'Members' },
-    { href: '/lists', label: 'Lists' },
-    { href: '/world-cup', label: 'WC26' },
+    { href: '/feed', label: nav.feed },
+    { href: '/matches', label: nav.matches },
+    { href: '/players', label: nav.players },
+    { href: '/game', label: nav.game },
+    { href: '/leagues', label: nav.leagues },
+    { href: '/members', label: nav.members },
+    { href: '/lists', label: nav.lists },
+    { href: '/world-cup', label: nav.wc26 },
   ]
 
   return (
@@ -123,11 +132,11 @@ export default function Navbar() {
                 fontWeight: 700,
                 textTransform: 'uppercase',
                 letterSpacing: '0.06em',
-                color: href === '/world-cup' ? '#c8a040' : path === href ? '#ffffff' : '#cbc4ba',
+                color: href === '/world-cup' ? '#c8a040' : purePath === href ? '#ffffff' : '#cbc4ba',
                 whiteSpace: 'nowrap',
                 padding: '4px 10px',
                 borderRadius: '3px',
-                background: path === href ? '#2a2a2a' : 'transparent',
+                background: purePath === href ? '#2a2a2a' : 'transparent',
                 textShadow: scrolled ? 'none' : '0 1px 3px rgba(0,0,0,0.7)',
                 transition: 'color 0.1s',
               }}>
@@ -146,6 +155,7 @@ export default function Navbar() {
 
           {/* Desktop user section */}
           <div className="nav-desktop" style={{ alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+            <LocaleSwitcher />
             {username && userId && <NotificationsBell userId={userId} />}
             {username === undefined ? null : username ? (
               <div ref={menuRef} style={{ position: 'relative' }}>
@@ -185,7 +195,12 @@ export default function Navbar() {
                     overflow: 'hidden',
                     zIndex: 100,
                   }}>
-                    <DropdownLinks username={username} onClose={() => setMenuOpen(false)} onSignOut={handleSignOut} />
+                    <DropdownLinks
+                      username={username}
+                      labels={{ viewProfile: nav.viewProfile, myTickets: nav.myTickets, settings: nav.settings, signOut: nav.signOut }}
+                      onClose={() => setMenuOpen(false)}
+                      onSignOut={handleSignOut}
+                    />
                   </div>
                 )}
               </div>
@@ -196,14 +211,14 @@ export default function Navbar() {
                   color: '#cbc4ba', padding: '5px 10px',
                   textShadow: scrolled ? 'none' : '0 1px 3px rgba(0,0,0,0.7)',
                 }}>
-                  Sign in
+                  {nav.signIn}
                 </Link>
                 <Link href="/signup" style={{
                   fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em',
                   background: '#c8782a', color: '#fff',
                   padding: '6px 14px', borderRadius: '3px',
                 }}>
-                  Create account
+                  {nav.createAccount}
                 </Link>
               </>
             )}
@@ -218,7 +233,7 @@ export default function Navbar() {
               </Link>
             ) : username === null ? (
               <Link href="/login" style={{ fontSize: '13px', color: '#c8782a', fontWeight: 600 }}>
-                Sign in
+                {nav.signIn}
               </Link>
             ) : null}
 
@@ -233,7 +248,7 @@ export default function Navbar() {
                 display: 'flex',
                 alignItems: 'center',
               }}
-              aria-label="Menu"
+              aria-label={nav.menu}
             >
               {mobileOpen ? (
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
@@ -275,41 +290,46 @@ export default function Navbar() {
                 display: 'block',
                 padding: '10px 4px',
                 fontSize: '15px',
-                color: path === href ? '#e8e0d8' : '#8a8278',
+                color: purePath === href ? '#e8e0d8' : '#8a8278',
                 borderBottom: '1px solid #1e1e1e',
-                fontWeight: path === href ? 600 : 400,
+                fontWeight: purePath === href ? 600 : 400,
               }}>
                 {label}
               </Link>
             ))}
 
+            {/* Language */}
+            <div style={{ padding: '10px 4px', borderBottom: '1px solid #1e1e1e' }}>
+              <LocaleSwitcher />
+            </div>
+
             {/* Auth links */}
             {username ? (
               <div style={{ marginTop: '8px' }}>
                 <Link href={`/members/${username}`} style={{ display: 'block', padding: '10px 4px', fontSize: '15px', color: '#c8946a', borderBottom: '1px solid #1e1e1e' }}>
-                  View profile
+                  {nav.viewProfile}
                 </Link>
                 <Link href="/tickets" style={{ display: 'block', padding: '10px 4px', fontSize: '15px', color: '#8a8278', borderBottom: '1px solid #1e1e1e' }}>
-                  My tickets
+                  {nav.myTickets}
                 </Link>
                 <Link href="/settings" style={{ display: 'block', padding: '10px 4px', fontSize: '15px', color: '#8a8278', borderBottom: '1px solid #1e1e1e' }}>
-                  Settings
+                  {nav.settings}
                 </Link>
                 <button onClick={handleSignOut} style={{
                   display: 'block', width: '100%', textAlign: 'left',
                   padding: '10px 4px', fontSize: '15px', color: '#d06858',
                   background: 'none', border: 'none', cursor: 'pointer', marginTop: '4px',
                 }}>
-                  Sign out
+                  {nav.signOut}
                 </button>
               </div>
             ) : username === null ? (
               <div style={{ marginTop: '8px', display: 'flex', gap: '10px' }}>
                 <Link href="/login" style={{ flex: 1, textAlign: 'center', padding: '10px', fontSize: '14px', color: '#8a8278', border: '1px solid #2e2e2e', borderRadius: '4px' }}>
-                  Sign in
+                  {nav.signIn}
                 </Link>
                 <Link href="/signup" style={{ flex: 1, textAlign: 'center', padding: '10px', fontSize: '14px', fontWeight: 600, background: '#c8782a', color: '#fff', borderRadius: '4px' }}>
-                  Create account
+                  {nav.createAccount}
                 </Link>
               </div>
             ) : null}
@@ -335,7 +355,17 @@ function Avatar({ url, name, size }: { url: string | null; name: string; size: n
   )
 }
 
-function DropdownLinks({ username, onClose, onSignOut }: { username: string; onClose: () => void; onSignOut: () => void }) {
+function DropdownLinks({
+  username,
+  labels,
+  onClose,
+  onSignOut,
+}: {
+  username: string
+  labels: { viewProfile: string; myTickets: string; settings: string; signOut: string }
+  onClose: () => void
+  onSignOut: () => void
+}) {
   const itemStyle: React.CSSProperties = {
     display: 'block',
     padding: '10px 16px',
@@ -346,15 +376,15 @@ function DropdownLinks({ username, onClose, onSignOut }: { username: string; onC
   }
   return (
     <>
-      <Link href={`/members/${username}`} onClick={onClose} style={itemStyle}>View profile</Link>
-      <Link href="/tickets" onClick={onClose} style={itemStyle}>My tickets</Link>
-      <Link href="/settings" onClick={onClose} style={itemStyle}>Settings</Link>
+      <Link href={`/members/${username}`} onClick={onClose} style={itemStyle}>{labels.viewProfile}</Link>
+      <Link href="/tickets" onClick={onClose} style={itemStyle}>{labels.myTickets}</Link>
+      <Link href="/settings" onClick={onClose} style={itemStyle}>{labels.settings}</Link>
       <button onClick={onSignOut} style={{
         display: 'block', width: '100%', textAlign: 'left',
         padding: '10px 16px', fontSize: '13px', color: '#d06858',
         background: 'none', border: 'none', cursor: 'pointer',
       }}>
-        Sign out
+        {labels.signOut}
       </button>
     </>
   )

@@ -4,6 +4,8 @@ import type { Metadata } from 'next'
 import { timeAgo } from '@/lib/format'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { hasLocale, defaultLocale } from '@/lib/i18n/config'
+import { localizedAlternates } from '@/lib/i18n/metadata'
 import FollowButton from '@/components/FollowButton'
 import ShareButton from '@/components/ShareButton'
 import { computeBadges, computeStreak, BadgeLog } from '@/lib/badges'
@@ -137,9 +139,10 @@ const getMemberProfile = cache(async (username: string) => {
 })
 
 export async function generateMetadata(
-  { params }: { params: Promise<{ username: string }> }
+  { params }: { params: Promise<{ username: string; locale: string }> }
 ): Promise<Metadata> {
-  const { username } = await params
+  const { username, locale: rawLocale } = await params
+  const locale = hasLocale(rawLocale) ? rawLocale : defaultLocale
   const profile = await getMemberProfile(username)
   if (!profile) return {}
 
@@ -153,7 +156,7 @@ export async function generateMetadata(
   return {
     title,
     description,
-    alternates: { canonical: `/members/${profile.user.username}` },
+    alternates: localizedAlternates(`/members/${profile.user.username}`, locale),
     openGraph: { title, description, type: 'profile', url: `/members/${profile.user.username}` },
     twitter: { card: 'summary', title, description },
   }

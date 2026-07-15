@@ -46,6 +46,9 @@ export default async function sitemap(props: {
       entries.push(
         ...data.map(m => ({
           url: `${base}/match/${m.id}`,
+          alternates: {
+            languages: { en: `${base}/match/${m.id}`, tr: `${base}/tr/match/${m.id}` },
+          },
           lastModified: m.kickoff_at ? new Date(m.kickoff_at) : undefined,
           changeFrequency:
             m.status === 'scheduled' || m.status === 'live'

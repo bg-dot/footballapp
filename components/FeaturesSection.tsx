@@ -1,66 +1,38 @@
-import Link from 'next/link'
+import LocaleLink from './LocaleLink'
 
-// Every card links to the real feature it describes.
-const features = [
-  {
-    title: "Log every match you watch",
-    description: "Rate matches out of five stars, mark them as watched and build a diary of your football life. Your profile becomes your football identity.",
-    icon: "📊",
-    href: "/matches",
-    cta: "Browse matches",
-  },
-  {
-    title: "Beat the Model",
-    description: "Call the exact score before kickoff and earn points for every correct pick. Rankings reset weekly, and our AI predictor plays in the same table. Most people can't beat it. Can you?",
-    icon: "🎯",
-    href: "/game",
-    cta: "Make your picks",
-  },
-  {
-    title: "AI match predictions",
-    description: "A model trained on thousands of results gives win probabilities and the most likely score for upcoming fixtures. It learns again every week as new results come in.",
-    icon: "🤖",
-    href: "/matches?status=scheduled",
-    cta: "See predictions",
-  },
-  {
-    title: "Follow fans, not just teams",
-    description: "Your activity feed shows what the people you follow are watching, rating and saying. The Discover tab surfaces the best reviews from the rest of the community.",
-    icon: "👥",
-    href: "/feed",
-    cta: "Open your feed",
-  },
-  {
-    title: "Write reviews, spark debates",
-    description: "Drop your take on any match. Like the sharpest comments, reply to the wrong ones. Every great game deserves an argument.",
-    icon: "✍️",
-    href: "/feed?tab=discover",
-    cta: "Read popular reviews",
-  },
-  {
-    title: "Build lists for everything",
-    description: "Greatest finals, most dramatic comebacks, matches that broke your heart. Curate lists around any theme and share them with the world.",
-    icon: "📝",
-    href: "/lists",
-    cta: "Explore lists",
-  },
+export type FeaturesMessages = {
+  heading: string
+  sub: string
+  cards: { title: string; description: string }[]
+}
+
+// Icons/links are fixed; titles/descriptions come from the dictionary,
+// zipped by index (the `satisfies Dictionary` check keeps both locales at
+// six cards).
+const CARD_META = [
+  { icon: '📊', href: '/matches' },
+  { icon: '🎯', href: '/game' },
+  { icon: '🤖', href: '/matches?status=scheduled' },
+  { icon: '👥', href: '/feed' },
+  { icon: '✍️', href: '/feed?tab=discover' },
+  { icon: '📝', href: '/lists' },
 ]
 
-export default function FeaturesSection() {
+export default function FeaturesSection({ t }: { t: FeaturesMessages }) {
   return (
     <section id="features" className="w-full section-gap" style={{ background: '#161616' }}>
       <div className="page-content">
         <h2 className="text-xl font-bold text-center" style={{ fontFamily: 'Georgia, serif', marginBottom: '16px', color: '#eee8dc' }}>
-          Everything a football fan needs
+          {t.heading}
         </h2>
         <p className="text-center" style={{ maxWidth: '700px', margin: '0 auto 4rem', color: '#8a8278' }}>
-          90X is where football fans rate, review, predict and argue about the matches that matter to them.
+          {t.sub}
         </p>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-          {features.map((feature) => (
-            <Link
-              key={feature.title}
-              href={feature.href}
+          {t.cards.map((card, i) => (
+            <LocaleLink
+              key={card.title}
+              href={CARD_META[i]?.href ?? '/'}
               style={{
                 display: 'flex',
                 alignItems: 'flex-start',
@@ -73,16 +45,16 @@ export default function FeaturesSection() {
                 transition: 'border-color 0.15s',
               }}
             >
-              <div className="text-xl" style={{ flexShrink: 0, lineHeight: 1, marginTop: '2px' }}>{feature.icon}</div>
+              <div className="text-xl" style={{ flexShrink: 0, lineHeight: 1, marginTop: '2px' }}>{CARD_META[i]?.icon}</div>
               <div style={{ minWidth: 0 }}>
                 <h3 className="text-sm font-semibold" style={{ color: '#eee8dc', marginBottom: '3px' }}>
-                  {feature.title}
+                  {card.title}
                 </h3>
                 <p style={{ fontSize: '12px', lineHeight: 1.5, color: '#8a8278' }}>
-                  {feature.description}
+                  {card.description}
                 </p>
               </div>
-            </Link>
+            </LocaleLink>
           ))}
         </div>
       </div>

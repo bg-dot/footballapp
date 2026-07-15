@@ -36,7 +36,18 @@ function StatItem({ value, label }: { value: number; label: string }) {
   )
 }
 
-export default async function HeroSection() {
+export type HeroMessages = {
+  kicker: string
+  titleLine1: string
+  titleLine2: string
+  description: string
+  statMatches: string
+  statClubs: string
+  statCompetitions: string
+  statCountries: string
+}
+
+export default async function HeroSection({ t }: { t: HeroMessages }) {
   const stats = await getPlatformStats()
 
   return (
@@ -98,7 +109,7 @@ export default async function HeroSection() {
             letterSpacing: '0.22em',
             marginBottom: '14px',
           }}>
-            The Football Social Media
+            {t.kicker}
           </div>
           <h2 style={{
             fontFamily: 'Georgia, serif',
@@ -108,21 +119,19 @@ export default async function HeroSection() {
             lineHeight: 1.2,
             marginBottom: '16px',
           }}>
-            Track Football.<br />Share Football.
+            {t.titleLine1}<br />{t.titleLine2}
           </h2>
           <p style={{ fontSize: '15px', color: '#9ab', lineHeight: 1.7, marginBottom: '24px' }}>
-            90X is your football match diary. Log every match you watch, rate it out of five,
-            write your take, build lists, predict scores against our AI and follow fans
-            who watch the game like you do.
+            {t.description}
           </p>
           <HeroCta />
 
           {(stats.matches > 0 || stats.teams > 0) && (
             <div style={{ display: 'flex', gap: '32px', marginTop: '36px', flexWrap: 'wrap', justifyContent: 'center' }}>
-              <StatItem value={stats.matches} label="matches" />
-              <StatItem value={stats.teams} label="clubs" />
-              <StatItem value={stats.competitions} label="competitions" />
-              <StatItem value={stats.countries} label="countries" />
+              <StatItem value={stats.matches} label={t.statMatches} />
+              <StatItem value={stats.teams} label={t.statClubs} />
+              <StatItem value={stats.competitions} label={t.statCompetitions} />
+              <StatItem value={stats.countries} label={t.statCountries} />
             </div>
           )}
         </div>
