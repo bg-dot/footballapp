@@ -33,7 +33,7 @@ const CHANNELS = [
   { handle: 'UCL-uefachampionsleague', competitionSlugs: ['champions-league', 'europa-league', 'conference-league'] }, // youtube.com/@UCL-uefachampionsleague — covers all three UEFA club competitions
   { handle: 'premierleague', competitionSlugs: ['premier-league'] }, // youtube.com/premierleague
   { handle: 'bundesliga', competitionSlugs: ['bundesliga'] }, // youtube.com/bundesliga
-  { handle: 'ligue1', competitionSlugs: ['ligue-1'] }, // youtube.com/ligue1
+  { handle: 'ligue1', competitionSlugs: ['ligue-1'] }, // youtube.com/ligue1 — UNVERIFIED: web research found multiple distinct Ligue 1-branded channels (current @Ligue1 "McDonald's", separate @Ligue1official "Uber Eats", legacy user/ligue1fr); confirm this resolves to the intended one before relying on it
   { username: 'laliga', competitionSlugs: ['la-liga'] }, // youtube.com/user/laliga — legacy username, not a @handle
 ];
 
@@ -48,8 +48,10 @@ async function apiFetch(endpoint, params = {}) {
 
 // 1 quota unit — resolves a channel handle/username to its uploads playlist id.
 async function resolveUploadsPlaylist(channel) {
+  // The Data API's forHandle param expects a leading @ (e.g. "@google");
+  // normalize regardless of how the handle is written in CHANNELS above.
   const params = channel.handle
-    ? { part: 'contentDetails', forHandle: channel.handle }
+    ? { part: 'contentDetails', forHandle: `@${channel.handle.replace(/^@/, '')}` }
     : { part: 'contentDetails', forUsername: channel.username };
   const json = await apiFetch('channels', params);
   const item = json.items?.[0];
@@ -97,10 +99,15 @@ function findMatch(uploads, homeTeam, awayTeam, kickoffAt) {
 }
 
 async function syncHighlights(daysBack) {
+  if (!YOUTUBE_API_KEY) {
+    console.warn('[highlights] YOUTUBE_API_KEY not set — skipping (add the repo secret to enable this job)');
+    return;
+  }
+
   const since = new Date();
   since.setDate(since.getDate() - daysBack);
 
-  const { data: matches } = await supabase
+  const { data: matches, error: matchesError } = await supabase
     .from('matches')
     .select(`
       id, kickoff_at,
@@ -111,6 +118,11 @@ async function syncHighlights(daysBack) {
     .eq('status', 'finished')
     .is('youtube_video_id', null)
     .gte('kickoff_at', since.toISOString());
+
+  if (matchesError) {
+    console.error('[highlights] failed to fetch candidate matches:', matchesError.message);
+    return;
+  }
 
   if (!matches || matches.length === 0) {
     console.log('[highlights] no recent finished matches missing a video');
@@ -132,25 +144,31 @@ async function syncHighlights(daysBack) {
     const slugsWithMatches = channel.competitionSlugs.filter(s => bySlug.has(s));
     if (slugsWithMatches.length === 0) continue;
 
-    const uploadsPlaylist = await resolveUploadsPlaylist(channel);
-    if (!uploadsPlaylist) continue;
-    const uploads = await fetchRecentUploads(uploadsPlaylist);
+    // One channel's failure (bad key, quota, network blip) shouldn't abort
+    // every other channel's lookups for this run.
+    try {
+      const uploadsPlaylist = await resolveUploadsPlaylist(channel);
+      if (!uploadsPlaylist) continue;
+      const uploads = await fetchRecentUploads(uploadsPlaylist);
 
-    for (const slug of slugsWithMatches) {
-      for (const match of bySlug.get(slug)) {
-        const found = findMatch(uploads, match.home_team?.name ?? '', match.away_team?.name ?? '', match.kickoff_at);
-        if (!found) continue;
-        const { error } = await supabase
-          .from('matches')
-          .update({ youtube_video_id: found.videoId })
-          .eq('id', match.id);
-        if (!error) {
-          attached++;
-          console.log(`[highlights] ${match.home_team?.name} vs ${match.away_team?.name} -> ${found.videoId}`);
-        } else {
-          console.warn(`[highlights] failed to save for match ${match.id}:`, error.message);
+      for (const slug of slugsWithMatches) {
+        for (const match of bySlug.get(slug)) {
+          const found = findMatch(uploads, match.home_team?.name ?? '', match.away_team?.name ?? '', match.kickoff_at);
+          if (!found) continue;
+          const { error } = await supabase
+            .from('matches')
+            .update({ youtube_video_id: found.videoId })
+            .eq('id', match.id);
+          if (!error) {
+            attached++;
+            console.log(`[highlights] ${match.home_team?.name} vs ${match.away_team?.name} -> ${found.videoId}`);
+          } else {
+            console.warn(`[highlights] failed to save for match ${match.id}:`, error.message);
+          }
         }
       }
+    } catch (err) {
+      console.warn(`[highlights] channel ${channel.handle ?? channel.username} failed — skipping:`, err.message);
     }
     await new Promise(r => setTimeout(r, 300));
   }

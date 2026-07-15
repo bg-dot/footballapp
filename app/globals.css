@@ -274,6 +274,20 @@ a:hover .featured-card {
   .game-grid {
     grid-template-columns: 1fr !important;
   }
+
+  /* Search match rows: narrower meta/score columns leave room for team
+     names, which truncate instead of wrapping/colliding at ~360px. Only
+     affects rows without their own inline grid-template-columns (the
+     players/competitions/members rows on /search set their own). */
+  .search-row {
+    grid-template-columns: 84px 1fr 34px 1fr;
+    gap: 6px;
+  }
+  .search-team-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
 
 /* Homepage section skeletons (components/SectionSkeleton.tsx) */
