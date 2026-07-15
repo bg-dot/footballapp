@@ -1,8 +1,28 @@
 'use client'
 import { useState } from 'react'
-import Link from 'next/link'
+import Link from '@/components/LocaleLink'
 import { track } from '@/lib/analytics'
 import { buildShareText } from '@/lib/daily-share'
+import { t } from '@/lib/i18n/interpolate'
+import { localeHref, type Locale } from '@/lib/i18n/config'
+
+export type DailyMessages = {
+  perfect: string
+  close: string
+  miss: string
+  couldNotSubmit: string
+  checking: string
+  lockIn: string
+  shareResult: string
+  copied: string
+  yourGuess: string
+  point: string
+  points: string
+  dayStreak: string
+  seeFullMatch: string
+  signIn: string
+  signInSuffix: string
+}
 
 export type DailyClientMatch = {
   id: string
@@ -39,20 +59,24 @@ function Crest({ url, name }: { url: string | null; name: string }) {
   )
 }
 
-function resultLine(points: number): string {
-  if (points === 2) return 'Perfect! You nailed the exact score.'
-  if (points === 1) return 'Close! Right result, wrong score.'
-  return 'Not this time. Tomorrow is a new match.'
+function resultLine(points: number, m: DailyMessages): string {
+  if (points === 2) return m.perfect
+  if (points === 1) return m.close
+  return m.miss
 }
 
 export default function DailyGame({
   match,
   played,
   isLoggedIn,
+  locale,
+  messages: m,
 }: {
   match: DailyClientMatch
   played: DailyPlayed | null
   isLoggedIn: boolean
+  locale: Locale
+  messages: DailyMessages
 }) {
   const [home, setHome] = useState('')
   const [away, setAway] = useState('')
@@ -64,7 +88,7 @@ export default function DailyGame({
   async function share() {
     if (!result) return
     const day = new Date().toISOString().slice(0, 10)
-    const text = buildShareText(day, result.points, result.streak, `${location.origin}/daily`)
+    const text = buildShareText(day, result.points, result.streak, `${location.origin}${localeHref(locale, '/daily')}`)
     track('share_clicked', { surface: 'daily' })
     // navigator.share on devices that have it (mobile), clipboard elsewhere
     try {
@@ -93,7 +117,7 @@ export default function DailyGame({
     })
     const json = await res.json()
     if (!res.ok) {
-      setError(json.error ?? 'Could not submit')
+      setError(json.error ?? m.couldNotSubmit)
     } else {
       track('daily_played', { points: json.points, streak: json.streak })
       setResult({
@@ -119,7 +143,7 @@ export default function DailyGame({
         {match.competition ?? 'Football'}{match.seasonYear ? ` · ${match.seasonYear}` : ''}
       </div>
       <div style={{ fontSize: '12px', color: '#525050', marginBottom: '22px' }}>
-        {kickoff.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}
+        {kickoff.toLocaleDateString(locale === 'tr' ? 'tr-TR' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}
         {match.venue ? ` · ${match.venue}` : ''}
       </div>
 
@@ -177,15 +201,15 @@ export default function DailyGame({
             background: result.points === 2 ? 'rgba(45,100,43,0.25)' : result.points === 1 ? 'rgba(200,160,64,0.18)' : 'rgba(168,52,40,0.18)',
             color: result.points === 2 ? '#6dc86b' : result.points === 1 ? '#c8a040' : '#d06858',
           }}>
-            {resultLine(result.points)}
+            {resultLine(result.points, m)}
           </div>
           <div style={{ marginTop: '12px', fontSize: '13px', color: '#8a8278' }}>
-            Your guess: {result.homeGuess} – {result.awayGuess}
-            {result.points > 0 && <span> · +{result.points} {result.points === 1 ? 'point' : 'points'}</span>}
+            {m.yourGuess} {result.homeGuess} – {result.awayGuess}
+            {result.points > 0 && <span> · +{result.points} {result.points === 1 ? m.point : m.points}</span>}
           </div>
           {result.streak > 0 && (
             <div style={{ marginTop: '10px', fontSize: '14px', color: '#d98c3a', fontWeight: 700 }}>
-              🔥 {result.streak} day streak
+              🔥 {t(m.dayStreak, { n: result.streak })}
             </div>
           )}
           <button
@@ -196,11 +220,11 @@ export default function DailyGame({
               fontSize: '14px', fontWeight: 700, cursor: 'pointer',
             }}
           >
-            {shared ? 'Copied!' : 'Share your result'}
+            {shared ? m.copied : m.shareResult}
           </button>
           <div style={{ marginTop: '16px', fontSize: '13px' }}>
             <Link href={`/match/${match.id}`} style={{ color: '#c8782a', fontWeight: 600 }}>
-              See the full match →
+              {m.seeFullMatch}
             </Link>
           </div>
         </div>
@@ -216,14 +240,14 @@ export default function DailyGame({
               opacity: home !== '' && away !== '' && !submitting ? 1 : 0.4,
             }}
           >
-            {submitting ? 'Checking…' : 'Lock it in'}
+            {submitting ? m.checking : m.lockIn}
           </button>
           {error && <div style={{ marginTop: '10px', fontSize: '13px', color: '#d06858' }}>{error}</div>}
         </>
       ) : (
         <div style={{ fontSize: '13px', color: '#8a8278' }}>
-          <Link href="/login?next=/daily" style={{ color: '#c8782a', fontWeight: 600 }}>Sign in</Link>
-          {' '}to play and build your streak.
+          <Link href="/login?next=/daily" style={{ color: '#c8782a', fontWeight: 600 }}>{m.signIn}</Link>
+          {m.signInSuffix}
         </div>
       )}
     </div>

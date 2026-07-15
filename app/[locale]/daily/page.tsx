@@ -1,10 +1,20 @@
 import { createSupabaseServerClient } from '@/lib/supabase-server'
 import { getDailyMatch, todayUTC, computeDailyStreak } from '@/lib/daily'
+import { hasLocale, defaultLocale } from '@/lib/i18n/config'
+import { getDictionary } from '@/lib/i18n/dictionaries'
+import { t } from '@/lib/i18n/interpolate'
 import DailyGame, { DailyPlayed } from './DailyGame'
 
 export const dynamic = 'force-dynamic'
 
-export default async function DailyPage() {
+export default async function DailyPage({
+  params,
+}: {
+  params: Promise<{ locale: string }>
+}) {
+  const { locale: rawLocale } = await params
+  const locale = hasLocale(rawLocale) ? rawLocale : defaultLocale
+  const dict = await getDictionary(locale)
   const day = todayUTC()
   const match = await getDailyMatch(day)
 
@@ -48,11 +58,10 @@ export default async function DailyPage() {
   return (
     <div className="container" style={{ padding: '48px 20px', maxWidth: '640px' }}>
       <h1 style={{ fontFamily: 'Georgia, serif', fontSize: '28px', fontWeight: 700, color: '#eee8dc', marginBottom: '8px' }}>
-        Daily score
+        {dict.daily.title}
       </h1>
       <p style={{ fontSize: '14px', color: '#8a8278', marginBottom: '28px' }}>
-        One match from the archive, every day, same for everyone.
-        How did it finish? Exact score is 2 points, right result is 1. Keep the streak alive.
+        {dict.daily.intro}
       </p>
 
       {streakAtRisk > 0 && (
@@ -61,7 +70,7 @@ export default async function DailyPage() {
           borderRadius: '6px', padding: '10px 16px', marginBottom: '20px',
           fontSize: '13px', fontWeight: 700, color: '#d98c3a',
         }}>
-          🔥 {streakAtRisk}-day streak — play today to keep it alive
+          {t(dict.daily.streakBanner, { n: streakAtRisk })}
         </div>
       )}
 
@@ -80,13 +89,15 @@ export default async function DailyPage() {
           }}
           played={played}
           isLoggedIn={!!user}
+          locale={locale}
+          messages={dict.daily}
         />
       ) : (
         <div style={{
           background: '#1e1e1e', border: '1px solid #2e2e2e', borderRadius: '6px',
           padding: '24px', textAlign: 'center', color: '#8a8278', fontSize: '14px',
         }}>
-          No archive matches available yet. Check back soon.
+          {dict.daily.noMatch}
         </div>
       )}
     </div>

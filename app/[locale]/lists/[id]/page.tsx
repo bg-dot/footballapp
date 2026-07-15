@@ -3,6 +3,8 @@ import { cache } from 'react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { hasLocale, defaultLocale } from '@/lib/i18n/config'
+import { localizedAlternates } from '@/lib/i18n/metadata'
 import ListMatchManager from '@/components/ListMatchManager'
 import RemoveFromListButton from '@/components/RemoveFromListButton'
 import LikeListButton from '@/components/LikeListButton'
@@ -41,9 +43,10 @@ const getList = cache(async (id: string) => {
 })
 
 export async function generateMetadata(
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string; locale: string }> }
 ): Promise<Metadata> {
-  const { id } = await params
+  const { id, locale: rawLocale } = await params
+  const locale = hasLocale(rawLocale) ? rawLocale : defaultLocale
   const result = await getList(id)
   if (!result) return {}
 
@@ -58,7 +61,7 @@ export async function generateMetadata(
   return {
     title,
     description,
-    alternates: { canonical: `/lists/${id}` },
+    alternates: localizedAlternates(`/lists/${id}`, locale),
     // Private lists stay out of search results
     robots: list.is_public ? undefined : { index: false, follow: false },
     openGraph: { title, description, type: 'website', url: `/lists/${id}` },

@@ -24,6 +24,19 @@ const STATIC_PATHS = [
   '/privacy',
 ]
 
+// hreflang alternates: en stays the primary (unprefixed) URL, tr is listed
+// as an alternate only — /tr never appears as a primary sitemap URL.
+function withAlternates(base: string, path: string) {
+  return {
+    alternates: {
+      languages: {
+        en: `${base}${path}`,
+        tr: `${base}/tr${path === '/' ? '' : path}`,
+      },
+    },
+  }
+}
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = siteUrl()
   const now = new Date()
@@ -33,6 +46,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     lastModified: now,
     changeFrequency: path === '' || path === '/matches' ? 'hourly' : 'daily',
     priority: path === '' ? 1 : 0.8,
+    ...withAlternates(base, path || '/'),
   }))
 
   // Each block is independent: if one table read fails the rest of the
@@ -44,6 +58,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         url: `${base}/leagues/${l.slug}`,
         changeFrequency: 'daily' as const,
         priority: 0.9,
+        ...withAlternates(base, `/leagues/${l.slug}`),
       }))
     )
   } catch { /* skip on failure */ }
@@ -55,6 +70,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         url: `${base}/players/${p.slug}`,
         changeFrequency: 'weekly' as const,
         priority: 0.6,
+        ...withAlternates(base, `/players/${p.slug}`),
       }))
     )
   } catch { /* skip on failure */ }
@@ -68,6 +84,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
           url: `${base}/members/${u.username}`,
           changeFrequency: 'weekly' as const,
           priority: 0.4,
+          ...withAlternates(base, `/members/${u.username}`),
         }))
     )
   } catch { /* skip on failure */ }
@@ -82,6 +99,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         url: `${base}/lists/${l.id}`,
         changeFrequency: 'weekly' as const,
         priority: 0.5,
+        ...withAlternates(base, `/lists/${l.id}`),
       }))
     )
   } catch { /* skip on failure */ }
