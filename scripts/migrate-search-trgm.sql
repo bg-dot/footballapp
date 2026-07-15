@@ -60,7 +60,7 @@ $$;
 -- the way PostgREST's `.select()` can — the route reassembles the nested shape.
 CREATE OR REPLACE FUNCTION search_players(q text, slug_q text, max_rows int DEFAULT 4)
 RETURNS TABLE (
-  id uuid, name text, slug text, position text, appearances int, goals int,
+  id uuid, name text, slug text, "position" text, appearances int, goals int,
   team_name text, team_logo_url text
 )
 LANGUAGE sql STABLE SECURITY INVOKER AS $$
