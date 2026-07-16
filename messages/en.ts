@@ -33,6 +33,17 @@ const en = {
     createAccount: 'Create account',
     menu: 'Menu',
   },
+  search: {
+    placeholder: 'Search teams, players…',
+    noResults: 'No results for “{query}”',
+    teams: 'Teams',
+    players: 'Players',
+    competitions: 'Competitions',
+    matches: 'Matches',
+    members: 'Members',
+    seeAll: 'See all results for “{query}”',
+    versus: 'vs',
+  },
   footer: {
     about: 'About',
     contact: 'Contact',
