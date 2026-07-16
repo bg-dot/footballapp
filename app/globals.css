@@ -274,6 +274,57 @@ a:hover .featured-card {
   .game-grid {
     grid-template-columns: 1fr !important;
   }
+
+  /* Search match rows: narrower meta/score columns leave room for team
+     names, which truncate instead of wrapping/colliding at ~360px. Only
+     affects rows without their own inline grid-template-columns (the
+     players/competitions/members rows on /search set their own). */
+  .search-row {
+    grid-template-columns: 84px 1fr 34px 1fr;
+    gap: 6px;
+  }
+  .search-team-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+/* ── Poster engagement overlay (components/MatchPosterCard.tsx) ──
+   Letterboxd-style: watch/like/rating counts over the poster photo.
+   Hidden until hover on pointer devices; always visible on touch
+   (hover doesn't exist there, and the counts are the whole point). */
+.poster-stats {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: rgba(12, 12, 12, 0.72);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  pointer-events: none;
+}
+.featured-card:hover .poster-stats { opacity: 1; }
+.poster-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #eee8dc;
+}
+@media (hover: none) {
+  .poster-stats {
+    opacity: 1;
+    background: none;
+    inset: auto 0 0 0;
+    justify-content: flex-start;
+    padding: 0 10px 6px;
+    gap: 10px;
+  }
+  .poster-stat { font-size: 11px; }
 }
 
 /* Homepage section skeletons (components/SectionSkeleton.tsx) */

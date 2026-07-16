@@ -1,0 +1,229 @@
+'use client'
+import { useEffect, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
+
+const MAX_LENGTH = 280
+
+export type ComposerMessages = {
+  placeholder: string
+  post: string
+  tagMatch: string
+  removeTag: string
+}
+
+type MatchHit = {
+  id: string
+  home_team: { name: string } | null
+  away_team: { name: string } | null
+  home_score: number | null
+  away_score: number | null
+}
+
+function hitLabel(m: MatchHit): string {
+  const home = m.home_team?.name ?? '—'
+  const away = m.away_team?.name ?? '—'
+  return m.home_score !== null && m.away_score !== null
+    ? `${home} ${m.home_score}–${m.away_score} ${away}`
+    : `${home} vs ${away}`
+}
+
+// X-style composer at the top of the feed: 280-char take, optional match
+// tag resolved through the existing /api/search-matches endpoint. Refreshes
+// the (force-dynamic) feed on success so the new take appears immediately.
+export default function PostComposer({ t }: { t: ComposerMessages }) {
+  const router = useRouter()
+  const [body, setBody] = useState('')
+  const [tagged, setTagged] = useState<{ id: string; label: string } | null>(null)
+  const [tagQuery, setTagQuery] = useState('')
+  const [tagOpen, setTagOpen] = useState(false)
+  const [hits, setHits] = useState<MatchHit[]>([])
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const boxRef = useRef<HTMLDivElement>(null)
+  const abortRef = useRef<AbortController | null>(null)
+
+  useEffect(() => {
+    const q = tagQuery.trim()
+    if (q.length < 2) {
+      setHits([])
+      return
+    }
+    const timer = setTimeout(async () => {
+      abortRef.current?.abort()
+      const controller = new AbortController()
+      abortRef.current = controller
+      try {
+        const res = await fetch(`/api/search-matches?q=${encodeURIComponent(q)}`, { signal: controller.signal })
+        if (!res.ok) return
+        const data = await res.json()
+        setHits((data.matches ?? []).slice(0, 5))
+      } catch {
+        // aborted or network error — keep current state
+      }
+    }, 250)
+    return () => clearTimeout(timer)
+  }, [tagQuery])
+
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (boxRef.current && !boxRef.current.contains(e.target as Node)) setTagOpen(false)
+    }
+    if (tagOpen) document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [tagOpen])
+
+  async function submit() {
+    const text = body.trim()
+    if (!text || busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      const res = await fetch('/api/post', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ body: text, match_id: tagged?.id ?? null }),
+      })
+      if (res.status === 401) {
+        router.push('/login')
+        return
+      }
+      if (!res.ok) {
+        const data = await res.json().catch(() => null)
+        setError(data?.error ?? 'Something went wrong')
+        return
+      }
+      setBody('')
+      setTagged(null)
+      setTagQuery('')
+      setTagOpen(false)
+      router.refresh()
+    } catch {
+      setError('Something went wrong')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const remaining = MAX_LENGTH - body.length
+  const overLimit = remaining < 0
+
+  return (
+    <div ref={boxRef} style={{
+      background: '#1e1e1e',
+      border: '1px solid #2e2e2e',
+      borderRadius: '8px',
+      padding: '14px 16px',
+      marginBottom: '24px',
+    }}>
+      <textarea
+        value={body}
+        onChange={e => setBody(e.target.value)}
+        placeholder={t.placeholder}
+        rows={2}
+        maxLength={MAX_LENGTH * 2}
+        style={{
+          width: '100%',
+          background: 'transparent',
+          border: 'none',
+          outline: 'none',
+          resize: 'vertical',
+          fontSize: '14px',
+          lineHeight: 1.6,
+          color: '#ddd8cc',
+          fontFamily: 'inherit',
+          minHeight: '48px',
+        }}
+      />
+
+      {tagged ? (
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', marginTop: '8px' }}>
+          <span style={{
+            fontSize: '12px', fontWeight: 600, color: '#4fbfbf',
+            background: 'rgba(79,191,191,0.1)', border: '1px solid rgba(79,191,191,0.3)',
+            borderRadius: '4px', padding: '3px 8px',
+          }}>
+            ⚽ {tagged.label}
+          </span>
+          <button
+            type="button"
+            onClick={() => setTagged(null)}
+            style={{ background: 'none', border: 'none', color: '#6a665c', fontSize: '12px', cursor: 'pointer', padding: 0 }}
+          >
+            {t.removeTag}
+          </button>
+        </div>
+      ) : tagOpen ? (
+        <div style={{ position: 'relative', marginTop: '8px' }}>
+          <input
+            type="text"
+            value={tagQuery}
+            onChange={e => setTagQuery(e.target.value)}
+            placeholder={t.tagMatch}
+            autoFocus
+            style={{
+              width: '100%', maxWidth: '340px',
+              background: '#161616', border: '1px solid #3a3a3a', borderRadius: '4px',
+              padding: '6px 10px', fontSize: '13px', color: '#ddd8cc', outline: 'none',
+            }}
+          />
+          {hits.length > 0 && (
+            <div style={{
+              position: 'absolute', top: 'calc(100% + 4px)', left: 0,
+              width: '100%', maxWidth: '340px',
+              background: '#1e1e1e', border: '1px solid #3a3a3a', borderRadius: '4px',
+              zIndex: 30, boxShadow: '0 8px 24px rgba(0,0,0,0.5)',
+            }}>
+              {hits.map(m => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => { setTagged({ id: m.id, label: hitLabel(m) }); setTagOpen(false) }}
+                  style={{
+                    display: 'block', width: '100%', textAlign: 'left',
+                    background: 'none', border: 'none', borderBottom: '1px solid #282828',
+                    padding: '8px 10px', fontSize: '13px', color: '#ddd8cc', cursor: 'pointer',
+                  }}
+                >
+                  {hitLabel(m)}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : null}
+
+      <div style={{ display: 'flex', alignItems: 'center', gap: '14px', marginTop: '10px' }}>
+        {!tagged && !tagOpen && (
+          <button
+            type="button"
+            onClick={() => setTagOpen(true)}
+            style={{ background: 'none', border: 'none', color: '#4fbfbf', fontSize: '12px', fontWeight: 600, cursor: 'pointer', padding: 0 }}
+          >
+            ⚽ {t.tagMatch}
+          </button>
+        )}
+        <span style={{ marginLeft: 'auto', fontSize: '12px', color: overLimit ? '#e8112d' : remaining <= 30 ? '#c8a040' : '#525050' }}>
+          {remaining}
+        </span>
+        <button
+          type="button"
+          onClick={submit}
+          disabled={busy || !body.trim() || overLimit}
+          style={{
+            background: busy || !body.trim() || overLimit ? '#3a3a3a' : '#c8782a',
+            color: busy || !body.trim() || overLimit ? '#6a665c' : '#1a1a1a',
+            border: 'none', borderRadius: '4px',
+            padding: '7px 18px', fontSize: '13px', fontWeight: 700,
+            cursor: busy || !body.trim() || overLimit ? 'default' : 'pointer',
+          }}
+        >
+          {t.post}
+        </button>
+      </div>
+
+      {error && (
+        <div style={{ marginTop: '8px', fontSize: '12px', color: '#e8112d' }}>{error}</div>
+      )}
+    </div>
+  )
+}

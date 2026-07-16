@@ -6,7 +6,7 @@ import { createSupabaseBrowserClient } from '@/lib/supabase-browser'
 
 type Notification = {
   id: string
-  type: 'follow' | 'reply' | 'comment_like'
+  type: 'follow' | 'reply' | 'comment_like' | 'post_like' | 'post_reply'
   match_id: string | null
   read: boolean
   created_at: string
@@ -19,6 +19,8 @@ function label(n: Notification): string {
     case 'follow': return 'started following you'
     case 'reply': return 'replied to your comment'
     case 'comment_like': return 'liked your comment'
+    case 'post_like': return 'liked your take'
+    case 'post_reply': return 'replied to your take'
   }
 }
 
@@ -141,7 +143,9 @@ export default function NotificationsBell({ userId }: { userId: string }) {
             items.map(n => {
               const href = n.type === 'follow'
                 ? `/members/${n.actor?.username ?? ''}`
-                : n.match_id ? `/match/${n.match_id}` : '#'
+                : n.type === 'post_like' || n.type === 'post_reply'
+                  ? '/feed'
+                  : n.match_id ? `/match/${n.match_id}` : '#'
               return (
                 <Link
                   key={n.id}

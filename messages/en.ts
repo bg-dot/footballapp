@@ -168,6 +168,10 @@ const en = {
       signInSuffix: ' to follow people and see their activity.',
       emptyDiscover: 'No reviews yet — be the first to write one.',
       peopleToFollow: 'People to follow',
+      composerPlaceholder: "What's happening in football?",
+      composerPost: 'Post',
+      composerTagMatch: 'Tag a match',
+      composerRemoveTag: 'Remove',
     },
     game: {
       title: 'Beat the Model',

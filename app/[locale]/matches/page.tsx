@@ -13,6 +13,7 @@ import RoundSchedule from '@/components/RoundSchedule'
 import MatchRow from '@/components/MatchRow'
 import MatchPosterCard from '@/components/MatchPosterCard'
 import MatchViewToggle from '@/components/MatchViewToggle'
+import { getMatchStats } from '@/lib/match-stats'
 import { cookies } from 'next/headers'
 
 const PAGE_SIZE = 30
@@ -188,7 +189,12 @@ export default async function MatchesPage(props: {
     getCompetitions(),
     getMatches(page, status, competition),
   ])
-  const { isLoggedIn, ratings } = await getUserRatings(matches.map(m => m.id))
+  const [{ isLoggedIn, ratings }, matchStats] = await Promise.all([
+    getUserRatings(matches.map(m => m.id)),
+    view === 'grid'
+      ? getMatchStats(matches.map(m => m.id))
+      : Promise.resolve({} as Awaited<ReturnType<typeof getMatchStats>>),
+  ])
 
   const totalPages = Math.ceil(total / PAGE_SIZE)
   const pages = getPagination(page, totalPages)
@@ -244,6 +250,7 @@ export default async function MatchesPage(props: {
                   key={match.id}
                   match={match}
                   rating={{ isLoggedIn, value: ratings[match.id] ?? null }}
+                  stats={matchStats[match.id]}
                 />
               ))}
             </div>

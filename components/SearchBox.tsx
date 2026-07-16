@@ -168,7 +168,7 @@ export default function SearchBox({ mobile = false, onNavigate }: { mobile?: boo
       </form>
 
       {open && loaded && (
-        <div style={{
+        <div role="listbox" style={{
           position: 'absolute',
           top: 'calc(100% + 6px)',
           left: 0,
@@ -194,7 +194,7 @@ export default function SearchBox({ mobile = false, onNavigate }: { mobile?: boo
               {results.teams.map((t, i) => {
                 const index = teamsStart + i
                 return (
-                  <button key={t.id} id={`search-item-${index}`} onClick={() => activate(index)} style={rowStyle(index)}
+                  <button key={t.id} id={`search-item-${index}`} role="option" aria-selected={index === highlighted} onClick={() => activate(index)} style={rowStyle(index)}
                     onMouseEnter={() => setHighlighted(index)} onMouseLeave={() => setHighlighted(-1)}>
                     {t.logo_url
                       ? <img src={t.logo_url} alt="" style={{ width: 18, height: 18, objectFit: 'contain', flexShrink: 0 }} />
@@ -212,7 +212,7 @@ export default function SearchBox({ mobile = false, onNavigate }: { mobile?: boo
               {results.players.map((p, i) => {
                 const index = playersStart + i
                 return (
-                  <button key={p.slug} id={`search-item-${index}`} onClick={() => activate(index)} style={rowStyle(index)}
+                  <button key={p.slug} id={`search-item-${index}`} role="option" aria-selected={index === highlighted} onClick={() => activate(index)} style={rowStyle(index)}
                     onMouseEnter={() => setHighlighted(index)} onMouseLeave={() => setHighlighted(-1)}>
                     {p.current_team?.logo_url
                       ? <img src={p.current_team.logo_url} alt="" style={{ width: 18, height: 18, objectFit: 'contain', flexShrink: 0 }} />
@@ -233,7 +233,7 @@ export default function SearchBox({ mobile = false, onNavigate }: { mobile?: boo
               {results.competitions.map((c, i) => {
                 const index = compsStart + i
                 return (
-                  <button key={c.slug} id={`search-item-${index}`} onClick={() => activate(index)} style={rowStyle(index)}
+                  <button key={c.slug} id={`search-item-${index}`} role="option" aria-selected={index === highlighted} onClick={() => activate(index)} style={rowStyle(index)}
                     onMouseEnter={() => setHighlighted(index)} onMouseLeave={() => setHighlighted(-1)}>
                     {c.logo_url
                       ? <img src={c.logo_url} alt="" style={{ width: 18, height: 18, objectFit: 'contain', flexShrink: 0 }} />
@@ -252,7 +252,7 @@ export default function SearchBox({ mobile = false, onNavigate }: { mobile?: boo
                 const index = matchesStart + i
                 const played = m.status === 'finished' || m.status === 'live' || m.status === 'halftime'
                 return (
-                  <button key={m.id} id={`search-item-${index}`} onClick={() => activate(index)} style={{ ...rowStyle(index), display: 'block' }}
+                  <button key={m.id} id={`search-item-${index}`} role="option" aria-selected={index === highlighted} onClick={() => activate(index)} style={{ ...rowStyle(index), display: 'block' }}
                     onMouseEnter={() => setHighlighted(index)} onMouseLeave={() => setHighlighted(-1)}>
                     <div style={{ fontWeight: 500 }}>
                       {m.home_team?.name}
@@ -278,7 +278,7 @@ export default function SearchBox({ mobile = false, onNavigate }: { mobile?: boo
               {results.users.map((u, i) => {
                 const index = usersStart + i
                 return (
-                  <button key={u.username} id={`search-item-${index}`} onClick={() => activate(index)} style={rowStyle(index)}
+                  <button key={u.username} id={`search-item-${index}`} role="option" aria-selected={index === highlighted} onClick={() => activate(index)} style={rowStyle(index)}
                     onMouseEnter={() => setHighlighted(index)} onMouseLeave={() => setHighlighted(-1)}>
                     {u.avatar_url
                       ? <img src={u.avatar_url} alt="" style={{ width: 18, height: 18, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} />
@@ -294,7 +294,7 @@ export default function SearchBox({ mobile = false, onNavigate }: { mobile?: boo
             </div>
           )}
 
-          <button id={`search-item-${seeAllIndex}`} onClick={() => activate(seeAllIndex)} style={{
+          <button id={`search-item-${seeAllIndex}`} role="option" aria-selected={seeAllIndex === highlighted} onClick={() => activate(seeAllIndex)} style={{
             ...rowStyle(seeAllIndex),
             borderTop: '1px solid #2a2a2a',
             color: '#c8782a',

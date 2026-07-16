@@ -25,7 +25,7 @@ export default function FeaturesSection({ t }: { t: FeaturesMessages }) {
         <h2 className="text-xl font-bold text-center" style={{ fontFamily: 'Georgia, serif', marginBottom: '16px', color: '#eee8dc' }}>
           {t.heading}
         </h2>
-        <p className="text-center" style={{ maxWidth: '700px', margin: '0 auto 4rem', color: '#8a8278' }}>
+        <p className="text-center" style={{ maxWidth: '700px', margin: '0 auto 1.5rem', color: '#8a8278' }}>
           {t.sub}
         </p>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">

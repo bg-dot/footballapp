@@ -1,11 +1,15 @@
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
 import { slugifyPlayerName } from '@/lib/slugify'
 import { parseVsQuery, getTeamIds } from '@/lib/search'
+import { rateLimit } from '@/lib/rate-limit'
+import { headers } from 'next/headers'
 import Image from 'next/image'
 import Link from 'next/link'
 import { hasLocale, defaultLocale } from '@/lib/i18n/config'
 import { localizedAlternates } from '@/lib/i18n/metadata'
 import type { Metadata } from 'next'
+
+const MAX_QUERY_LENGTH = 60
 
 // Search-result pages are ?q=-driven, near-infinite in variety and mostly
 // thin/duplicate of content indexed elsewhere — the standard SEO pattern is
@@ -97,7 +101,8 @@ type MemberResult = { username: string; avatar_url: string | null }
 // results are consistent between the two search surfaces.
 async function searchPlayers(q: string): Promise<PlayerResult[]> {
   const supabase = createSupabaseAdminClient()
-  const { data } = await supabase.rpc('search_players', { q, slug_q: slugifyPlayerName(q), max_rows: 8 })
+  const { data, error } = await supabase.rpc('search_players', { q, slug_q: slugifyPlayerName(q), max_rows: 8 })
+  if (error) console.error('[search] search_players RPC failed:', error.message)
   return (data ?? []).map((p: {
     id: string; name: string; slug: string; position: string | null
     appearances: number; goals: number; team_name: string | null; team_logo_url: string | null
@@ -114,14 +119,22 @@ async function searchPlayers(q: string): Promise<PlayerResult[]> {
 
 async function searchCompetitions(q: string): Promise<CompetitionResult[]> {
   const supabase = createSupabaseAdminClient()
-  const { data } = await supabase.rpc('search_competitions', { q, max_rows: 5 })
+  const { data, error } = await supabase.rpc('search_competitions', { q, max_rows: 5 })
+  if (error) console.error('[search] search_competitions RPC failed:', error.message)
   return data ?? []
 }
 
 async function searchMembers(q: string): Promise<MemberResult[]> {
   const supabase = createSupabaseAdminClient()
-  const { data } = await supabase.rpc('search_users', { q, max_rows: 5 })
+  const { data, error } = await supabase.rpc('search_users', { q, max_rows: 5 })
+  if (error) console.error('[search] search_users RPC failed:', error.message)
   return data ?? []
+}
+
+/** Best-effort client IP from Vercel's forwarded header — Server Components don't get a Request object. */
+async function clientIpFromHeaders(): Promise<string> {
+  const h = await headers()
+  return h.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown'
 }
 
 function formatDate(dateStr: string) {
@@ -134,10 +147,17 @@ export default async function SearchPage({
   searchParams: Promise<{ q?: string }>
 }) {
   const { q } = await searchParams
-  const query = q?.trim() ?? ''
+  const query = (q?.trim() ?? '').slice(0, MAX_QUERY_LENGTH)
+
+  // Unauthenticated, crawlable page hitting the service-role client directly
+  // — same per-IP limit as the sibling API routes (search-suggest,
+  // search-matches) so it can't be used to farm DB/RPC calls.
+  const rateLimited = query.length >= 2
+    ? !(await rateLimit(`search-page:${await clientIpFromHeaders()}`, 30, 60_000))
+    : false
 
   const isVsQuery = !!parseVsQuery(query)
-  const [{ matches, vsMode, teamA, teamB }, players, competitions, members] = query.length >= 2
+  const [{ matches, vsMode, teamA, teamB }, players, competitions, members] = query.length >= 2 && !rateLimited
     ? await Promise.all([
         searchMatches(query),
         isVsQuery ? Promise.resolve([]) : searchPlayers(query),
@@ -173,7 +193,13 @@ export default async function SearchPage({
 
       {!query && (
         <div style={{ fontSize: '14px', color: '#525050', fontStyle: 'italic' }}>
-          Search by team name, or use <span style={{ color: '#8a8278' }}>Team A vs Team B</span> for head-to-head history.
+          Search for a team, player, competition or member, or use <span style={{ color: '#8a8278' }}>Team A vs Team B</span> for head-to-head history.
+        </div>
+      )}
+
+      {rateLimited && (
+        <div style={{ fontSize: '14px', color: '#525050', fontStyle: 'italic' }}>
+          Too many searches — please try again in a moment.
         </div>
       )}
 
@@ -261,7 +287,7 @@ export default async function SearchPage({
                   ) : (
                     <div style={{ width: 24, height: 24, borderRadius: '50%', background: '#242424' }} />
                   )}
-                  <div style={{ fontSize: '14px', color: '#ddd8cc', fontWeight: 500 }}>@{m.username}</div>
+                  <div style={{ fontSize: '14px', color: '#c8946a', fontWeight: 500 }}>@{m.username}</div>
                 </div>
               </Link>
             ))}
@@ -301,7 +327,7 @@ export default async function SearchPage({
                     <div>{m.season?.competition?.name}</div>
                     <div>{formatDate(m.kickoff_at)}</div>
                   </div>
-                  <div style={{ fontSize: '14px', color: '#ddd8cc', fontWeight: 500, textAlign: 'right' }}>
+                  <div className="search-team-name" style={{ fontSize: '14px', color: '#ddd8cc', fontWeight: 500, textAlign: 'right' }}>
                     {m.home_team?.name}
                   </div>
                   <div style={{ textAlign: 'center' }}>
@@ -318,7 +344,7 @@ export default async function SearchPage({
                       <span style={{ fontSize: '12px', color: '#525050' }}>vs</span>
                     )}
                   </div>
-                  <div style={{ fontSize: '14px', color: '#ddd8cc', fontWeight: 500 }}>
+                  <div className="search-team-name" style={{ fontSize: '14px', color: '#ddd8cc', fontWeight: 500 }}>
                     {m.away_team?.name}
                   </div>
                 </div>

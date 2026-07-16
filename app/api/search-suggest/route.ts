@@ -34,6 +34,16 @@ export async function GET(request: Request) {
     supabase.rpc('search_players', { q, slug_q: slugQ, max_rows: 4 }),
   ])
 
+  // These RPCs only exist after scripts/migrate-search-trgm.sql runs — log
+  // so a missing migration shows up in server logs instead of silently
+  // returning empty results forever.
+  for (const [name, res] of [
+    ['search_teams', teamsRes], ['search_competitions', compsRes],
+    ['search_users', usersRes], ['search_players', playersRes],
+  ] as const) {
+    if (res.error) console.error(`[search-suggest] ${name} RPC failed:`, res.error.message)
+  }
+
   const teams = teamsRes.data ?? []
   const players = (playersRes.data ?? []).map((p: { name: string; slug: string; team_name: string | null; team_logo_url: string | null }) => ({
     name: p.name,
