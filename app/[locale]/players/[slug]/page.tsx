@@ -194,6 +194,18 @@ const ATTRIBUTE_LABELS: Record<string, string> = {
   defending: 'Defending', creativity: 'Creativity',
 }
 
+// BSD sometimes returns untranslated placeholder keys ("trait_4",
+// "weakness_2") mixed in with real labels ("Playmaking"). Drop the
+// placeholders and prettify any snake_case stragglers instead of rendering
+// raw keys as chips.
+function cleanTraits(values: string[] | null | undefined): string[] {
+  return (values ?? [])
+    .filter(v => !/^[a-z]+_\d+$/i.test(v.trim()))
+    .map(v => v.includes('_')
+      ? v.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
+      : v)
+}
+
 function AttributeBar({ label, value }: { label: string; value: number }) {
   return (
     <div style={{ marginBottom: '8px' }}>
@@ -319,13 +331,13 @@ export default async function PlayerPage({ params, searchParams }: {
             </div>
             {(player.strengths?.length > 0 || player.weaknesses?.length > 0) && (
               <div style={{ marginTop: '12px', display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                {(player.strengths ?? []).map((s: string) => (
+                {cleanTraits(player.strengths).map((s: string) => (
                   <span key={s} style={{
                     fontSize: '11px', padding: '3px 8px', borderRadius: '4px',
                     background: 'rgba(80,160,80,0.12)', border: '1px solid rgba(80,160,80,0.3)', color: '#7fc56f',
                   }}>{s}</span>
                 ))}
-                {(player.weaknesses ?? []).map((w: string) => (
+                {cleanTraits(player.weaknesses).map((w: string) => (
                   <span key={w} style={{
                     fontSize: '11px', padding: '3px 8px', borderRadius: '4px',
                     background: 'rgba(208,104,88,0.12)', border: '1px solid rgba(208,104,88,0.3)', color: '#d06858',

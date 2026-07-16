@@ -72,6 +72,14 @@ const norm = (s) => (s ?? '')
   .normalize('NFD').replace(/\p{Diacritic}/gu, '')
   .toLowerCase().trim();
 
+// BSD sometimes ships untranslated placeholder keys ("trait_4",
+// "weakness_2") in strengths/weaknesses — drop them so raw keys never
+// reach the DB (the player page also filters at render for legacy rows).
+const cleanTraitList = (values) => {
+  const cleaned = (values ?? []).filter(v => !/^[a-z]+_\d+$/i.test(String(v).trim()));
+  return cleaned.length > 0 ? cleaned : null;
+};
+
 function profileUpdate(p) {
   return {
     bsd_player_id: p.id,
@@ -90,8 +98,8 @@ function profileUpdate(p) {
     injury_risk: p.injury_risk || null,
     wage_eur_annual: p.wage_eur_annual || null,
     attributes: p.attributes ?? null,
-    strengths: p.strengths ?? null,
-    weaknesses: p.weaknesses ?? null,
+    strengths: cleanTraitList(p.strengths),
+    weaknesses: cleanTraitList(p.weaknesses),
   };
 }
 
