@@ -119,8 +119,11 @@ async function fetchRows() {
   for (let from = 0; ; from += pageSize) {
     const { data, error } = await withRetry(() => supabase
       .from('bsd_match_data')
-      .select('match_id, lineups, incidents, matches(home_team_id, away_team_id, kickoff_at, status)')
+      // finished matches only — pre-published lineups for scheduled/postponed
+      // fixtures must not create appearances or steer current_team_id
+      .select('match_id, lineups, incidents, matches!inner(home_team_id, away_team_id, kickoff_at, status)')
       .not('lineups', 'is', null)
+      .eq('matches.status', 'finished')
       .range(from, from + pageSize - 1));
     if (error) throw error;
     if (!data || data.length === 0) break;
