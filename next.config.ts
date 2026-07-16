@@ -24,6 +24,29 @@ const securityHeaders = [
   },
 ];
 
+const publicPageCacheHeaders = [
+  { key: "Cache-Control", value: "public, max-age=0, must-revalidate" },
+  {
+    key: "Vercel-CDN-Cache-Control",
+    value: "public, max-age=300, stale-while-revalidate=3600",
+  },
+];
+
+const PUBLIC_CACHE_PATHS = [
+  "/",
+  "/tr",
+  "/about",
+  "/tr/about",
+  "/leagues",
+  "/tr/leagues",
+  "/privacy",
+  "/tr/privacy",
+  "/terms",
+  "/tr/terms",
+  "/world-cup",
+  "/tr/world-cup",
+];
+
 const nextConfig: NextConfig = {
   // Don't advertise the framework/version in the X-Powered-By header.
   poweredByHeader: false,
@@ -47,6 +70,10 @@ const nextConfig: NextConfig = {
         source: "/:path*",
         headers: securityHeaders,
       },
+      ...PUBLIC_CACHE_PATHS.map((source) => ({
+        source,
+        headers: publicPageCacheHeaders,
+      })),
     ];
   },
 };
