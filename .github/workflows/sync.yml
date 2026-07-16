@@ -37,6 +37,10 @@ concurrency:
   group: sync-match-data
   cancel-in-progress: false
 
+permissions:
+  contents: read
+  issues: write
+
 jobs:
   sync:
     runs-on: ubuntu-latest
@@ -73,7 +77,6 @@ jobs:
       # ── Hourly: football-data results + recomputed standings ──
       - name: Hourly results sync (football-data.org)
         if: github.event_name == 'schedule' && github.event.schedule == '5 * * * *'
-        continue-on-error: true
         run: |
           node scripts/sync-fd.js --days=2
           node scripts/compute-standings.js
@@ -81,7 +84,6 @@ jobs:
       # ── Daily: API-Football fixtures refresh ──
       - name: Daily fixtures sync (API-Football)
         if: github.event_name == 'schedule' && github.event.schedule == '0 5 * * *'
-        continue-on-error: true
         run: node scripts/sync.js --mode=fixtures
 
       # ── Live windows: score updates for in-play matches ──
@@ -90,11 +92,77 @@ jobs:
           github.event_name == 'schedule' &&
           (github.event.schedule == '*/15 17-22 * * 1-5' ||
            github.event.schedule == '*/15 11-22 * * 0,6')
-        continue-on-error: true
         run: node scripts/sync.js --mode=live
 
       # ── Daily: highlight video lookup for the day's finished matches ──
       - name: Highlight video lookup (YouTube)
         if: github.event_name == 'schedule' && github.event.schedule == '30 23 * * *'
-        continue-on-error: true
         run: node scripts/sync-highlights.js --days=3
+
+      - name: Open or update sync failure alert
+        if: failure()
+        uses: actions/github-script@v7
+        env:
+          SYNC_KEY: ${{ github.event.schedule || inputs.mode || 'unknown' }}
+        with:
+          script: |
+            const title = `[sync-health] ${process.env.SYNC_KEY}`
+            const { data: issues } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              per_page: 100,
+            })
+            const existing = issues.find(issue => issue.title === title)
+            const body = [
+              'Scheduled match-data synchronization failed.',
+              '',
+              `Run: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
+              `Commit: ${context.sha}`,
+            ].join('\n')
+            if (existing) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: existing.number,
+                body,
+              })
+            } else {
+              await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title,
+                body,
+              })
+            }
+
+      - name: Resolve recovered sync alert
+        if: success()
+        uses: actions/github-script@v7
+        env:
+          SYNC_KEY: ${{ github.event.schedule || inputs.mode || 'unknown' }}
+        with:
+          script: |
+            const title = `[sync-health] ${process.env.SYNC_KEY}`
+            const { data: issues } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              per_page: 100,
+            })
+            const existing = issues.find(issue => issue.title === title)
+            if (existing) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: existing.number,
+                body: 'The corresponding synchronization schedule recovered successfully.',
+              })
+              await github.rest.issues.update({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: existing.number,
+                state: 'closed',
+                state_reason: 'completed',
+              })
+            }
