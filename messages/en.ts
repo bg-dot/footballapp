@@ -157,6 +157,20 @@ const en = {
       '{home} vs {away} — match details, lineups, stats and fan ratings on 90X.',
   },
   pages: {
+    searchResults: {
+      title: 'Search',
+      resultsFor: 'Results for “{query}”',
+      match: 'match',
+      matches: 'matches',
+      found: 'found',
+      headToHead: 'head-to-head, all competitions',
+      intro: 'Search for a team, player, competition or member, or use Team A vs Team B for head-to-head history.',
+      rateLimited: 'Too many searches — please try again in a moment.',
+      appearances: 'apps',
+      goals: 'goals',
+      noResults: 'No results found for “{query}”.',
+      checkTeamNames: 'Make sure both team names are spelled correctly.',
+    },
     matches: {
       title: 'All Fixtures',
       noMatches: 'No matches found.',

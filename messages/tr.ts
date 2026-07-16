@@ -164,6 +164,20 @@ const tr = {
       '{home} - {away}: maç detayları, kadrolar, istatistikler ve taraftar puanları 90X’te.',
   },
   pages: {
+    searchResults: {
+      title: 'Ara',
+      resultsFor: '“{query}” için sonuçlar',
+      match: 'maç',
+      matches: 'maç',
+      found: 'bulundu',
+      headToHead: 'ikili rekabet, tüm turnuvalar',
+      intro: 'Takım, oyuncu, turnuva veya üye ara; ikili rekabet geçmişi için Takım A - Takım B yaz.',
+      rateLimited: 'Çok fazla arama yaptın — lütfen birazdan tekrar dene.',
+      appearances: 'maç',
+      goals: 'gol',
+      noResults: '“{query}” için sonuç bulunamadı.',
+      checkTeamNames: 'İki takımın adını da doğru yazdığından emin ol.',
+    },
     matches: {
       title: 'Tüm Fikstür',
       noMatches: 'Maç bulunamadı.',
