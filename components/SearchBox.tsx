@@ -1,6 +1,8 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { useLocale, useMessages } from '@/lib/i18n/client'
+import { localeHref } from '@/lib/i18n/config'
 
 type Suggestions = {
   teams: { id: string; name: string; logo_url: string | null }[]
@@ -23,6 +25,8 @@ const EMPTY: Suggestions = { teams: [], competitions: [], users: [], players: []
 
 export default function SearchBox({ mobile = false, onNavigate }: { mobile?: boolean; onNavigate?: () => void }) {
   const router = useRouter()
+  const locale = useLocale()
+  const { search } = useMessages()
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<Suggestions>(EMPTY)
   const [open, setOpen] = useState(false)
@@ -70,7 +74,7 @@ export default function SearchBox({ mobile = false, onNavigate }: { mobile?: boo
     setOpen(false)
     setQuery('')
     onNavigate?.()
-    router.push(href)
+    router.push(localeHref(locale, href))
   }
 
   function handleSubmit(e: React.FormEvent) {
@@ -151,8 +155,10 @@ export default function SearchBox({ mobile = false, onNavigate }: { mobile?: boo
           onKeyDown={handleKeyDown}
           role="combobox"
           aria-expanded={open}
+          aria-autocomplete="list"
+          aria-controls={open ? 'global-search-results' : undefined}
           aria-activedescendant={highlighted >= 0 ? `search-item-${highlighted}` : undefined}
-          placeholder="Search teams, players…"
+          placeholder={search.placeholder}
           style={{
             width: '100%',
             background: '#1e1e1e',
@@ -168,7 +174,7 @@ export default function SearchBox({ mobile = false, onNavigate }: { mobile?: boo
       </form>
 
       {open && loaded && (
-        <div role="listbox" style={{
+        <div id="global-search-results" role="listbox" style={{
           position: 'absolute',
           top: 'calc(100% + 6px)',
           left: 0,
@@ -184,13 +190,13 @@ export default function SearchBox({ mobile = false, onNavigate }: { mobile?: boo
         }}>
           {!hasResults && (
             <div style={{ padding: '14px 12px', fontSize: '13px', color: '#6a645c', fontStyle: 'italic' }}>
-              No results for &ldquo;{query.trim()}&rdquo;
+              {search.noResults.replace('{query}', query.trim())}
             </div>
           )}
 
           {results.teams.length > 0 && (
             <div>
-              <div style={headingStyle}>Teams</div>
+              <div style={headingStyle}>{search.teams}</div>
               {results.teams.map((t, i) => {
                 const index = teamsStart + i
                 return (
@@ -208,7 +214,7 @@ export default function SearchBox({ mobile = false, onNavigate }: { mobile?: boo
 
           {results.players.length > 0 && (
             <div style={{ borderTop: results.teams.length > 0 ? '1px solid #2a2a2a' : undefined }}>
-              <div style={headingStyle}>Players</div>
+              <div style={headingStyle}>{search.players}</div>
               {results.players.map((p, i) => {
                 const index = playersStart + i
                 return (
@@ -229,7 +235,7 @@ export default function SearchBox({ mobile = false, onNavigate }: { mobile?: boo
 
           {results.competitions.length > 0 && (
             <div style={{ borderTop: '1px solid #2a2a2a' }}>
-              <div style={headingStyle}>Competitions</div>
+              <div style={headingStyle}>{search.competitions}</div>
               {results.competitions.map((c, i) => {
                 const index = compsStart + i
                 return (
@@ -247,7 +253,7 @@ export default function SearchBox({ mobile = false, onNavigate }: { mobile?: boo
 
           {results.matches.length > 0 && (
             <div style={{ borderTop: '1px solid #2a2a2a' }}>
-              <div style={headingStyle}>Matches</div>
+              <div style={headingStyle}>{search.matches}</div>
               {results.matches.map((m, i) => {
                 const index = matchesStart + i
                 const played = m.status === 'finished' || m.status === 'live' || m.status === 'halftime'
@@ -257,14 +263,14 @@ export default function SearchBox({ mobile = false, onNavigate }: { mobile?: boo
                     <div style={{ fontWeight: 500 }}>
                       {m.home_team?.name}
                       <span style={{ color: played ? '#eee8dc' : '#6a645c', fontWeight: played ? 700 : 400, padding: '0 6px' }}>
-                        {played ? `${m.home_score} – ${m.away_score}` : 'vs'}
+                        {played ? `${m.home_score} – ${m.away_score}` : search.versus}
                       </span>
                       {m.away_team?.name}
                     </div>
                     <div style={{ fontSize: '11px', color: '#6a645c', marginTop: '2px' }}>
                       {m.season?.competition?.name}
                       {' · '}
-                      {new Date(m.kickoff_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+                      {new Date(m.kickoff_at).toLocaleDateString(locale === 'tr' ? 'tr-TR' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
                     </div>
                   </button>
                 )
@@ -274,7 +280,7 @@ export default function SearchBox({ mobile = false, onNavigate }: { mobile?: boo
 
           {results.users.length > 0 && (
             <div style={{ borderTop: '1px solid #2a2a2a' }}>
-              <div style={headingStyle}>Members</div>
+              <div style={headingStyle}>{search.members}</div>
               {results.users.map((u, i) => {
                 const index = usersStart + i
                 return (
@@ -302,7 +308,7 @@ export default function SearchBox({ mobile = false, onNavigate }: { mobile?: boo
             fontWeight: 600,
           }}
             onMouseEnter={() => setHighlighted(seeAllIndex)} onMouseLeave={() => setHighlighted(-1)}>
-            See all results for “{query.trim()}”
+            {search.seeAll.replace('{query}', query.trim())}
           </button>
         </div>
       )}

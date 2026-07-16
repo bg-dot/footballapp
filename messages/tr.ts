@@ -40,6 +40,17 @@ const tr = {
     createAccount: 'Hesap oluştur',
     menu: 'Menü',
   },
+  search: {
+    placeholder: 'Takım, oyuncu ara…',
+    noResults: '“{query}” için sonuç bulunamadı',
+    teams: 'Takımlar',
+    players: 'Oyuncular',
+    competitions: 'Turnuvalar',
+    matches: 'Maçlar',
+    members: 'Üyeler',
+    seeAll: '“{query}” için tüm sonuçları gör',
+    versus: '-',
+  },
   footer: {
     about: 'Hakkında',
     contact: 'İletişim',
