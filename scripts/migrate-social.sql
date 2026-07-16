@@ -36,7 +36,7 @@ CREATE INDEX IF NOT EXISTS idx_comment_likes_comment ON comment_likes (comment_i
 -- SECURITY DEFINER so the counter update bypasses the column privilege
 -- REVOKE that protects likes_count from direct client writes
 CREATE OR REPLACE FUNCTION refresh_comment_likes_count()
-RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER AS $$
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $$
 DECLARE
   target_comment_id uuid;
 BEGIN
@@ -48,6 +48,8 @@ BEGIN
 END;
 $$;
 
+REVOKE EXECUTE ON FUNCTION refresh_comment_likes_count() FROM PUBLIC, anon, authenticated;
+
 DROP TRIGGER IF EXISTS trg_comment_likes_count ON comment_likes;
 CREATE TRIGGER trg_comment_likes_count
 AFTER INSERT OR DELETE ON comment_likes
@@ -55,21 +57,30 @@ FOR EACH ROW EXECUTE FUNCTION refresh_comment_likes_count();
 
 
 -- ═══ 2. Avatar uploads from clients (mobile) ═════════════════════════════════
--- Users may write only inside their own folder of the public avatars bucket.
--- The web API route keeps working (service role bypasses RLS).
+-- Users may use the Storage API only inside their own folder of the public
+-- avatars bucket. Public object URLs remain readable without a SELECT policy.
 
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'storage' AND tablename = 'objects' AND policyname = 'avatars: public read') THEN
-    CREATE POLICY "avatars: public read" ON storage.objects
-      FOR SELECT USING (bucket_id = 'avatars');
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'storage' AND tablename = 'objects' AND policyname = 'avatars: own folder select') THEN
+    CREATE POLICY "avatars: own folder select" ON storage.objects
+      FOR SELECT TO authenticated
+      USING (bucket_id = 'avatars' AND (storage.foldername(name))[1] = (SELECT auth.uid())::text);
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'storage' AND tablename = 'objects' AND policyname = 'avatars: own folder insert') THEN
     CREATE POLICY "avatars: own folder insert" ON storage.objects
-      FOR INSERT WITH CHECK (bucket_id = 'avatars' AND (storage.foldername(name))[1] = auth.uid()::text);
+      FOR INSERT TO authenticated
+      WITH CHECK (bucket_id = 'avatars' AND (storage.foldername(name))[1] = (SELECT auth.uid())::text);
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'storage' AND tablename = 'objects' AND policyname = 'avatars: own folder update') THEN
     CREATE POLICY "avatars: own folder update" ON storage.objects
-      FOR UPDATE USING (bucket_id = 'avatars' AND (storage.foldername(name))[1] = auth.uid()::text);
+      FOR UPDATE TO authenticated
+      USING (bucket_id = 'avatars' AND (storage.foldername(name))[1] = (SELECT auth.uid())::text)
+      WITH CHECK (bucket_id = 'avatars' AND (storage.foldername(name))[1] = (SELECT auth.uid())::text);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'storage' AND tablename = 'objects' AND policyname = 'avatars: own folder delete') THEN
+    CREATE POLICY "avatars: own folder delete" ON storage.objects
+      FOR DELETE TO authenticated
+      USING (bucket_id = 'avatars' AND (storage.foldername(name))[1] = (SELECT auth.uid())::text);
   END IF;
 END $$;
 
