@@ -2,6 +2,8 @@ import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/sup
 import { timeAgo } from '@/lib/format'
 import { accentFor } from '@/lib/palette'
 import LikeCommentButton from '@/components/LikeCommentButton'
+import LikePostButton from '@/components/LikePostButton'
+import PostComposer from '@/components/PostComposer'
 import FollowSuggestions, { getFollowSuggestions, type SuggestedUser } from '@/components/FollowSuggestions'
 import { hasLocale, defaultLocale } from '@/lib/i18n/config'
 import { getDictionary } from '@/lib/i18n/dictionaries'
@@ -11,7 +13,7 @@ export const dynamic = 'force-dynamic'
 
 type FeedItem = {
   key: string
-  type: 'logged' | 'rated' | 'commented'
+  type: 'logged' | 'rated' | 'commented' | 'posted'
   at: string
   user: { username: string; avatar_url: string | null }
   match: {
@@ -26,6 +28,7 @@ type FeedItem = {
   body?: string
   likes?: number
   comment_id?: string
+  post_id?: string
 }
 
 const MATCH_SELECT = `
@@ -51,7 +54,7 @@ async function getFollowingFeed(followedIds: string[]): Promise<FeedItem[]> {
   if (followedIds.length === 0) return []
   const supabase = createSupabaseAdminClient()
 
-  const [logs, ratings, comments] = await Promise.all([
+  const [logs, ratings, comments, posts] = await Promise.all([
     supabase
       .from('user_match_logs')
       .select(`watched_at, user:users(username, avatar_url), match:matches(${MATCH_SELECT})`)
@@ -66,6 +69,13 @@ async function getFollowingFeed(followedIds: string[]): Promise<FeedItem[]> {
       .limit(20),
     supabase
       .from('comments')
+      .select(`id, body, created_at, likes_count, user:users(username, avatar_url), match:matches(${MATCH_SELECT})`)
+      .in('user_id', followedIds)
+      .is('parent_id', null)
+      .order('created_at', { ascending: false })
+      .limit(20),
+    supabase
+      .from('posts')
       .select(`id, body, created_at, likes_count, user:users(username, avatar_url), match:matches(${MATCH_SELECT})`)
       .in('user_id', followedIds)
       .is('parent_id', null)
@@ -97,6 +107,17 @@ async function getFollowingFeed(followedIds: string[]): Promise<FeedItem[]> {
       body: r.body, likes: r.likes_count, comment_id: r.id,
     })
   }
+  // posts only exists after migrate-posts.sql runs; a missing table just
+  // means zero rows here, but log so it's diagnosable (search-RPC lesson)
+  if (posts.error) console.error('[feed] posts query failed:', posts.error.message)
+  for (const r of (posts.data ?? []) as any[]) {
+    if (!r.user) continue
+    items.push({
+      key: `post-${r.id}`,
+      type: 'posted', at: r.created_at, user: r.user, match: toFeedMatch(r.match),
+      body: r.body, likes: r.likes_count, post_id: r.id,
+    })
+  }
 
   return items.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 30)
 }
@@ -104,24 +125,44 @@ async function getFollowingFeed(followedIds: string[]): Promise<FeedItem[]> {
 async function getDiscoverFeed(excludeIds: string[]): Promise<FeedItem[]> {
   const supabase = createSupabaseAdminClient()
 
-  // Recent window, then surface the most-liked voices you don't follow yet
-  const { data } = await supabase
-    .from('comments')
-    .select(`id, body, created_at, likes_count, user_id, user:users(username, avatar_url), match:matches(${MATCH_SELECT})`)
-    .is('parent_id', null)
-    .order('created_at', { ascending: false })
-    .limit(60)
+  // Recent window, then surface the most-liked voices you don't follow yet —
+  // reviews and takes compete in the same ranking
+  const [comments, posts] = await Promise.all([
+    supabase
+      .from('comments')
+      .select(`id, body, created_at, likes_count, user_id, user:users(username, avatar_url), match:matches(${MATCH_SELECT})`)
+      .is('parent_id', null)
+      .order('created_at', { ascending: false })
+      .limit(60),
+    supabase
+      .from('posts')
+      .select(`id, body, created_at, likes_count, user_id, user:users(username, avatar_url), match:matches(${MATCH_SELECT})`)
+      .is('parent_id', null)
+      .order('created_at', { ascending: false })
+      .limit(60),
+  ])
+  if (posts.error) console.error('[feed] posts query failed:', posts.error.message)
 
   const exclude = new Set(excludeIds)
-  return ((data ?? []) as any[])
+  const rows = [
+    ...((comments.data ?? []) as any[]).map(r => ({ ...r, _kind: 'comment' as const })),
+    ...((posts.data ?? []) as any[]).map(r => ({ ...r, _kind: 'post' as const })),
+  ]
+  return rows
     .filter(r => r.user && !exclude.has(r.user_id))
     .sort((a, b) => (b.likes_count - a.likes_count) || b.created_at.localeCompare(a.created_at))
     .slice(0, 30)
-    .map(r => ({
-      key: `comment-${r.id}`,
-      type: 'commented' as const, at: r.created_at, user: r.user,
-      match: toFeedMatch(r.match), body: r.body, likes: r.likes_count, comment_id: r.id,
-    }))
+    .map(r => r._kind === 'comment'
+      ? {
+          key: `comment-${r.id}`,
+          type: 'commented' as const, at: r.created_at, user: r.user,
+          match: toFeedMatch(r.match), body: r.body, likes: r.likes_count, comment_id: r.id,
+        }
+      : {
+          key: `post-${r.id}`,
+          type: 'posted' as const, at: r.created_at, user: r.user,
+          match: toFeedMatch(r.match), body: r.body, likes: r.likes_count, post_id: r.id,
+        })
 }
 
 
@@ -136,7 +177,8 @@ function matchLabel(match: FeedItem['match']): string {
 function FeedCard({ item, likedByMe }: { item: FeedItem; likedByMe: boolean }) {
   const verb =
     item.type === 'logged' ? 'watched' :
-    item.type === 'rated' ? 'rated' : 'reviewed'
+    item.type === 'rated' ? 'rated' :
+    item.type === 'posted' ? (item.match ? 'on' : 'shared a take') : 'reviewed'
   const accent = accentFor(item.user.username)
 
   return (
@@ -174,7 +216,9 @@ function FeedCard({ item, likedByMe }: { item: FeedItem; likedByMe: boolean }) {
               <Link href={`/match/${item.match.id}`} style={{ color: '#ddd8cc', fontWeight: 600 }}>
                 {matchLabel(item.match)}
               </Link>
-            ) : <span style={{ color: '#8a8278' }}>a match</span>}
+            ) : item.type !== 'posted' ? (
+              <span style={{ color: '#8a8278' }}>a match</span>
+            ) : null}
           </div>
           <div style={{ fontSize: '11px', color: '#525050', marginTop: '1px' }}>
             {timeAgo(item.at)}
@@ -208,6 +252,15 @@ function FeedCard({ item, likedByMe }: { item: FeedItem; likedByMe: boolean }) {
               💬 Join the discussion
             </Link>
           )}
+        </div>
+      )}
+      {item.type === 'posted' && item.post_id && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: '18px', margin: '10px 0 0 47px' }}>
+          <LikePostButton
+            postId={item.post_id}
+            initialCount={item.likes ?? 0}
+            initialLiked={likedByMe}
+          />
         </div>
       )}
     </div>
@@ -262,17 +315,23 @@ export default async function FeedPage({
     suggestions = await getFollowSuggestions(user.id, me?.favorite_team_id ?? null, 4, locale)
   }
 
-  // Which of these reviews has the signed-in user already liked?
+  // Which of these reviews/takes has the signed-in user already liked?
   let likedIds = new Set<string>()
+  let likedPostIds = new Set<string>()
   const commentIds = items.map(i => i.comment_id).filter((id): id is string => !!id)
-  if (user && commentIds.length > 0) {
+  const postIds = items.map(i => i.post_id).filter((id): id is string => !!id)
+  if (user && (commentIds.length > 0 || postIds.length > 0)) {
     const supabase = createSupabaseAdminClient()
-    const { data: likes } = await supabase
-      .from('comment_likes')
-      .select('comment_id')
-      .eq('user_id', user.id)
-      .in('comment_id', commentIds)
-    likedIds = new Set((likes ?? []).map(l => l.comment_id))
+    const [commentLikes, postLikes] = await Promise.all([
+      commentIds.length > 0
+        ? supabase.from('comment_likes').select('comment_id').eq('user_id', user.id).in('comment_id', commentIds)
+        : Promise.resolve({ data: [] as { comment_id: string }[] }),
+      postIds.length > 0
+        ? supabase.from('post_likes').select('post_id').eq('user_id', user.id).in('post_id', postIds)
+        : Promise.resolve({ data: [] as { post_id: string }[] }),
+    ])
+    likedIds = new Set((commentLikes.data ?? []).map(l => l.comment_id))
+    likedPostIds = new Set((postLikes.data ?? []).map(l => l.post_id))
   }
 
   const tabStyle = (active: boolean) => ({
@@ -299,6 +358,15 @@ export default async function FeedPage({
         <Link href="/feed" style={tabStyle(tab === 'following')}>{f.following}</Link>
         <Link href="/feed?tab=discover" style={tabStyle(tab === 'discover')}>{f.discover}</Link>
       </div>
+
+      {user && (
+        <PostComposer t={{
+          placeholder: f.composerPlaceholder,
+          post: f.composerPost,
+          tagMatch: f.composerTagMatch,
+          removeTag: f.composerRemoveTag,
+        }} />
+      )}
 
       {suggestions.length > 0 && (
         <div style={{ marginBottom: '28px' }}>
@@ -333,7 +401,11 @@ export default async function FeedPage({
           <FeedCard
             key={item.key}
             item={item}
-            likedByMe={!!item.comment_id && likedIds.has(item.comment_id)}
+            likedByMe={
+              item.type === 'posted'
+                ? !!item.post_id && likedPostIds.has(item.post_id)
+                : !!item.comment_id && likedIds.has(item.comment_id)
+            }
           />
         ))
       )}

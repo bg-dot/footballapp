@@ -175,6 +175,10 @@ const tr = {
       signInSuffix: ', insanları takip et ve aktivitelerini gör.',
       emptyDiscover: 'Henüz yorum yok — ilk yorumu sen yaz.',
       peopleToFollow: 'Takip edilecek kişiler',
+      composerPlaceholder: 'Futbolda neler oluyor?',
+      composerPost: 'Paylaş',
+      composerTagMatch: 'Maç etiketle',
+      composerRemoveTag: 'Kaldır',
     },
     game: {
       title: 'Modeli Yen',

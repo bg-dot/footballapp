@@ -40,7 +40,7 @@ const getMemberProfile = cache(async (username: string, locale: 'en' | 'tr' = 'e
     logCountResult, reviewCountResult,
     ratingsResult, watchlistResult, likedResult,
     followerCountResult, followingCountResult,
-    badgeLogsResult,
+    badgeLogsResult, postsResult,
   ] = await Promise.all([
     supabase.from('user_match_logs')
       .select(`${matchSelect}, watched_at`)
@@ -72,6 +72,13 @@ const getMemberProfile = cache(async (username: string, locale: 'en' | 'tr' = 'e
     supabase.from('user_match_logs')
       .select('watched_at, match:matches(kickoff_at, season:seasons(competition:competitions(slug)))')
       .eq('user_id', user.id).order('watched_at', { ascending: false }).limit(1000),
+    supabase.from('posts')
+      .select(`id, body, created_at, likes_count,
+        match:matches(id, home_score, away_score, status,
+          home_team:teams!matches_home_team_id_fkey(name),
+          away_team:teams!matches_away_team_id_fkey(name))`)
+      .eq('user_id', user.id).is('parent_id', null)
+      .order('created_at', { ascending: false }).limit(10),
   ])
 
   // Collect all unique match IDs for batch stat queries
@@ -124,6 +131,7 @@ const getMemberProfile = cache(async (username: string, locale: 'en' | 'tr' = 'e
     streak: computeStreak(badgeLogs),
     logs: (logsResult.data ?? []) as any[],
     reviews: (reviewsResult.data ?? []) as any[],
+    posts: (postsResult.data ?? []) as any[],
     lists: (listsResult.data ?? []) as any[],
     watchlist: (watchlistResult.data ?? []) as any[],
     liked: (likedResult.data ?? []) as any[],
@@ -360,12 +368,12 @@ export default async function MemberProfilePage({
     isFollowing = !!followRow
   }
 
-  const { user, logs, reviews, lists, watchlist, liked, logCount, reviewCount,
+  const { user, logs, reviews, posts, lists, watchlist, liked, logCount, reviewCount,
           followerCount, followingCount, ratingDist, ratingTotal, avgRating, statsMap, badges, streak } = profile
 
   const joinedDate = new Date(user.created_at).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
   const isEmpty = logs.length === 0 && reviews.length === 0 && lists.length === 0
-    && watchlist.length === 0 && liked.length === 0
+    && watchlist.length === 0 && liked.length === 0 && posts.length === 0
 
   return (
     <div>
@@ -548,6 +556,42 @@ export default async function MemberProfilePage({
                         </div>
                         <p style={{ fontSize: '14px', color: '#b8b4aa', lineHeight: 1.65, margin: 0 }}>
                           {review.body}
+                        </p>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Takes (short posts) */}
+            {posts.length > 0 && (
+              <div style={{ marginBottom: '48px' }}>
+                <div className="section-header" style={{ marginBottom: '16px' }}>
+                  <span style={{ fontFamily: 'Georgia, serif', fontSize: '16px', fontWeight: 700, color: '#eee8dc' }}>
+                    Takes
+                  </span>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column' }}>
+                  {posts.map((post: any) => {
+                    const m = post.match
+                    return (
+                      <div key={post.id} style={{ padding: '16px 0', borderBottom: '1px solid #222' }}>
+                        <div style={{ marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                          {m && (
+                            <Link href={`/match/${m.id}`} style={{ fontSize: '13px', fontWeight: 600, color: '#4fbfbf' }}>
+                              ⚽ {m.home_team?.name} {m.status === 'finished' ? `${m.home_score} – ${m.away_score}` : 'vs'} {m.away_team?.name}
+                            </Link>
+                          )}
+                          <span style={{ fontSize: '11px', color: '#525050' }}>
+                            {timeAgo(post.created_at)}
+                          </span>
+                          {post.likes_count > 0 && (
+                            <span style={{ fontSize: '11px', color: '#6a665c' }}>♥ {post.likes_count}</span>
+                          )}
+                        </div>
+                        <p style={{ fontSize: '14px', color: '#b8b4aa', lineHeight: 1.65, margin: 0 }}>
+                          {post.body}
                         </p>
                       </div>
                     )
