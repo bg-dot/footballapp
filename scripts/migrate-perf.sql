@@ -55,8 +55,15 @@ CREATE INDEX IF NOT EXISTS idx_daily_match           ON user_daily_plays (match_
 -- the correct INSERT VALUES ((SELECT …)) shape, which always yields a row —
 -- align the other two with it.
 
+-- SECURITY DEFINER is load-bearing here: the emergency RLS migration
+-- (supabase/migrations/20260716143630) revokes writes on the summary tables
+-- from anon/authenticated. These AFTER triggers fire on user-client inserts
+-- into user_match_logs/user_match_ratings — as INVOKER they'd run as
+-- `authenticated`, hit "permission denied" on the summary write, and roll
+-- back the user's rating/log entirely. search_path pinned per the same
+-- migration's function-hardening convention.
 CREATE OR REPLACE FUNCTION refresh_match_watch_summary()
-RETURNS TRIGGER LANGUAGE plpgsql AS $$
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE
   target_match_id uuid;
 BEGIN
@@ -75,7 +82,7 @@ END;
 $$;
 
 CREATE OR REPLACE FUNCTION refresh_match_rating_summary()
-RETURNS TRIGGER LANGUAGE plpgsql AS $$
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE
   target_match_id uuid;
 BEGIN

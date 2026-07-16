@@ -1,3 +1,16 @@
+-- DEPENDENCY NOTE: this migration is NOT standalone. It ALTERs functions and
+-- tables created by the hand-applied scripts/migrate-*.sql chain (posts,
+-- players, search RPCs, summary tables) and errors on a database where those
+-- haven't run first. scripts/ remains the actual schema source of truth;
+-- this directory currently holds only this hardening pass.
+--
+-- COMPANION FIX: the summary-table lockdown below (revoke writes on
+-- match_watch_summary / match_rating_summary) requires their refresh
+-- triggers to be SECURITY DEFINER — as INVOKER they run as `authenticated`,
+-- fail the summary write, and roll back every user rating/log insert. The
+-- corrected definitions live in scripts/migrate-perf.sql (and are mirrored
+-- in scripts/migrate.sql); run migrate-perf.sql when applying this.
+
 begin;
 
 -- Fail quickly instead of waiting behind a long-running lock in production.

@@ -21,3 +21,7 @@ for (const file of files) {
 }
 
 console.log(`Validated ${files.length} canonical Supabase migration(s)`)
+console.warn(
+  'note: the bulk of the schema lives in hand-applied scripts/migrate-*.sql files ' +
+  'that this check does NOT validate — a green result here covers supabase/migrations/ only.'
+)
