@@ -35,6 +35,7 @@ const CHANNELS = [
   { handle: 'bundesliga', competitionSlugs: ['bundesliga'] }, // youtube.com/bundesliga
   { handle: 'ligue1', competitionSlugs: ['ligue-1'] }, // youtube.com/ligue1 — UNVERIFIED: web research found multiple distinct Ligue 1-branded channels (current @Ligue1 "McDonald's", separate @Ligue1official "Uber Eats", legacy user/ligue1fr); confirm this resolves to the intended one before relying on it
   { username: 'laliga', competitionSlugs: ['la-liga'] }, // youtube.com/user/laliga — legacy username, not a @handle
+  { handle: 'ssport', competitionSlugs: ['serie-a', 'la-liga', 'bundesliga'] }, // youtube.com/ssport — S Sport Türkiye, official Turkish rights-holder posting "maç özeti" summaries. Net-new Serie A coverage (no other channel serves it) + backup for la-liga/bundesliga (harmless: the loop fills only matches still missing a video). Turkish titles, but standard club-name substring match is language-agnostic. NOTE: Turkish broadcast rights shift by season — if a league leaves SSPORT it silently stops matching (never a wrong video), so recheck periodically.
 ];
 
 async function apiFetch(endpoint, params = {}) {
