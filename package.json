@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test tests/unit/*.test.ts",
     "pilot:bsd": "node scripts/bsd-pilot.js",
-    "sync:bsd": "node scripts/bsd-sync.js"
+    "sync:bsd": "node scripts/bsd-sync.js",
+    "check:migrations": "node scripts/check-migrations.mjs"
   },
   "dependencies": {
     "@formatjs/intl-localematcher": "^0.8.12",
