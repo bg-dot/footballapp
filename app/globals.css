@@ -251,6 +251,53 @@ a:hover .featured-card {
 }
 .league-card:hover { background: #222; border-color: #444; }
 
+.empty-state {
+  grid-column: 1 / -1;
+  max-width: 560px;
+  margin: 12px auto;
+  padding: 36px 28px;
+  text-align: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.empty-state-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin: 0 auto 14px;
+  color: var(--orange2);
+  background: rgba(200, 120, 42, 0.1);
+  border-radius: 50%;
+}
+.empty-state h2 {
+  margin-bottom: 6px;
+  color: var(--text);
+  font-family: Georgia, serif;
+  font-size: 20px;
+}
+.empty-state p {
+  max-width: 440px;
+  margin: 0 auto 18px;
+  color: var(--text2);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.empty-state-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 10px 16px;
+  color: #fff;
+  background: var(--orange);
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  font-weight: 700;
+}
+.empty-state-action:hover { color: #fff; background: var(--orange2); }
+
 /* Compact secondary navigation: the core log/rate/review/follow loop stays
    visible while reference and seasonal areas remain one click away. */
 .nav-more {
