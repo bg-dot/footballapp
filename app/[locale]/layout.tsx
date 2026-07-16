@@ -67,7 +67,7 @@ export default async function RootLayout({
       <body className="bg-[#14181c]" style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
         <I18nProvider
           locale={locale as Locale}
-          messages={{ nav: dict.nav, footer: dict.footer, common: dict.common }}
+          messages={{ nav: dict.nav, footer: dict.footer, common: dict.common, search: dict.search }}
         >
           <Navbar />
           <main style={{ flex: 1, paddingTop: '52px' }}>
