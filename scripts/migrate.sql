@@ -66,17 +66,23 @@ CREATE POLICY "list_matches: owner write"  ON user_list_matches FOR ALL    USING
 );
 
 -- ─── Triggers: keep match_rating_summary up to date ──────────────────────────
+-- KEPT IN SYNC WITH scripts/migrate-perf.sql (the canonical definition).
+-- SECURITY DEFINER is required: the emergency RLS migration revokes summary-
+-- table writes from client roles, and these triggers fire on user-client
+-- inserts. The INSERT VALUES shape (not INSERT…SELECT…GROUP BY) is required
+-- so deleting the last row still writes a zero instead of going stale.
 CREATE OR REPLACE FUNCTION refresh_match_rating_summary()
-RETURNS TRIGGER LANGUAGE plpgsql AS $$
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE
   target_match_id uuid;
 BEGIN
   target_match_id := COALESCE(NEW.match_id, OLD.match_id);
   INSERT INTO match_rating_summary (match_id, avg_rating, total_ratings)
-  SELECT match_id, AVG(rating)::float, COUNT(*)
-  FROM user_match_ratings
-  WHERE match_id = target_match_id
-  GROUP BY match_id
+  VALUES (
+    target_match_id,
+    COALESCE((SELECT AVG(rating)::float FROM user_match_ratings WHERE match_id = target_match_id), 0),
+    (SELECT COUNT(*) FROM user_match_ratings WHERE match_id = target_match_id)
+  )
   ON CONFLICT (match_id) DO UPDATE
     SET avg_rating    = EXCLUDED.avg_rating,
         total_ratings = EXCLUDED.total_ratings;
@@ -90,17 +96,19 @@ AFTER INSERT OR UPDATE OR DELETE ON user_match_ratings
 FOR EACH ROW EXECUTE FUNCTION refresh_match_rating_summary();
 
 -- ─── Triggers: keep match_watch_summary up to date ───────────────────────────
+-- KEPT IN SYNC WITH scripts/migrate-perf.sql — see the rating trigger above
+-- for why SECURITY DEFINER and the VALUES shape are both required.
 CREATE OR REPLACE FUNCTION refresh_match_watch_summary()
-RETURNS TRIGGER LANGUAGE plpgsql AS $$
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE
   target_match_id uuid;
 BEGIN
   target_match_id := COALESCE(NEW.match_id, OLD.match_id);
   INSERT INTO match_watch_summary (match_id, total_watchers)
-  SELECT match_id, COUNT(*)
-  FROM user_match_logs
-  WHERE match_id = target_match_id
-  GROUP BY match_id
+  VALUES (
+    target_match_id,
+    (SELECT COUNT(*) FROM user_match_logs WHERE match_id = target_match_id)
+  )
   ON CONFLICT (match_id) DO UPDATE
     SET total_watchers = EXCLUDED.total_watchers;
   RETURN NEW;
