@@ -4,9 +4,10 @@ import { parseVsQuery, getTeamIds } from '@/lib/search'
 import { rateLimit } from '@/lib/rate-limit'
 import { headers } from 'next/headers'
 import Image from 'next/image'
-import Link from 'next/link'
+import Link from '@/components/LocaleLink'
 import { hasLocale, defaultLocale } from '@/lib/i18n/config'
 import { localizedAlternates } from '@/lib/i18n/metadata'
+import { getDictionary } from '@/lib/i18n/dictionaries'
 import type { Metadata } from 'next'
 
 const MAX_QUERY_LENGTH = 60
@@ -137,15 +138,26 @@ async function clientIpFromHeaders(): Promise<string> {
   return h.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown'
 }
 
-function formatDate(dateStr: string) {
-  return new Date(dateStr).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+function formatDate(dateStr: string, locale: 'en' | 'tr') {
+  return new Date(dateStr).toLocaleDateString(locale === 'tr' ? 'tr-TR' : 'en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  })
 }
 
 export default async function SearchPage({
+  params,
   searchParams,
 }: {
+  params: Promise<{ locale: string }>
   searchParams: Promise<{ q?: string }>
 }) {
+  const { locale: rawLocale } = await params
+  const locale = hasLocale(rawLocale) ? rawLocale : defaultLocale
+  const dict = await getDictionary(locale)
+  const t = dict.pages.searchResults
+  const s = dict.search
   const { q } = await searchParams
   const query = (q?.trim() ?? '').slice(0, MAX_QUERY_LENGTH)
 
@@ -178,28 +190,28 @@ export default async function SearchPage({
           marginBottom: '6px',
         }}>
           {vsMode
-            ? `${teamA} vs ${teamB}`
+            ? `${teamA} ${s.versus} ${teamB}`
             : query
-              ? `Results for "${query}"`
-              : 'Search'}
+              ? t.resultsFor.replace('{query}', query)
+              : t.title}
         </h1>
         {query && (
           <p style={{ fontSize: '13px', color: '#525050' }}>
-            {matches.length} {matches.length === 1 ? 'match' : 'matches'} found
-            {vsMode && ' · head-to-head, all competitions'}
+            {matches.length} {matches.length === 1 ? t.match : t.matches} {t.found}
+            {vsMode && ` · ${t.headToHead}`}
           </p>
         )}
       </div>
 
       {!query && (
         <div style={{ fontSize: '14px', color: '#525050', fontStyle: 'italic' }}>
-          Search for a team, player, competition or member, or use <span style={{ color: '#8a8278' }}>Team A vs Team B</span> for head-to-head history.
+          {t.intro}
         </div>
       )}
 
       {rateLimited && (
         <div style={{ fontSize: '14px', color: '#525050', fontStyle: 'italic' }}>
-          Too many searches — please try again in a moment.
+          {t.rateLimited}
         </div>
       )}
 
@@ -213,7 +225,7 @@ export default async function SearchPage({
             color: '#8a8278',
             marginBottom: '8px',
           }}>
-            Players
+            {s.players}
           </h2>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
             {players.map((p) => (
@@ -236,7 +248,7 @@ export default async function SearchPage({
                     </div>
                   </div>
                   <div style={{ fontSize: '12px', color: '#8a8278' }}>
-                    {p.appearances} apps · {p.goals} goals
+                    {p.appearances} {t.appearances} · {p.goals} {t.goals}
                   </div>
                 </div>
               </Link>
@@ -251,7 +263,7 @@ export default async function SearchPage({
             fontSize: '12px', fontWeight: 700, textTransform: 'uppercase',
             letterSpacing: '0.06em', color: '#8a8278', marginBottom: '8px',
           }}>
-            Competitions
+            {s.competitions}
           </h2>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
             {competitions.map((c) => (
@@ -276,7 +288,7 @@ export default async function SearchPage({
             fontSize: '12px', fontWeight: 700, textTransform: 'uppercase',
             letterSpacing: '0.06em', color: '#8a8278', marginBottom: '8px',
           }}>
-            Members
+            {s.members}
           </h2>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
             {members.map((m) => (
@@ -297,8 +309,8 @@ export default async function SearchPage({
 
       {query && matches.length === 0 && players.length === 0 && competitions.length === 0 && members.length === 0 && (
         <div style={{ fontSize: '14px', color: '#525050', fontStyle: 'italic' }}>
-          No results found for &ldquo;{query}&rdquo;.
-          {vsMode && ' Make sure both team names are spelled correctly.'}
+          {t.noResults.replace('{query}', query)}
+          {vsMode && ` ${t.checkTeamNames}`}
         </div>
       )}
 
@@ -311,7 +323,7 @@ export default async function SearchPage({
           color: '#8a8278',
           marginBottom: '8px',
         }}>
-          Matches
+          {s.matches}
         </h2>
       )}
 
@@ -325,7 +337,7 @@ export default async function SearchPage({
                 <div className="search-row">
                   <div style={{ fontSize: '11px', color: '#525050', lineHeight: 1.4 }}>
                     <div>{m.season?.competition?.name}</div>
-                    <div>{formatDate(m.kickoff_at)}</div>
+                    <div>{formatDate(m.kickoff_at, locale)}</div>
                   </div>
                   <div className="search-team-name" style={{ fontSize: '14px', color: '#ddd8cc', fontWeight: 500, textAlign: 'right' }}>
                     {m.home_team?.name}
@@ -341,7 +353,7 @@ export default async function SearchPage({
                         {m.home_score} – {m.away_score}
                       </span>
                     ) : (
-                      <span style={{ fontSize: '12px', color: '#525050' }}>vs</span>
+                      <span style={{ fontSize: '12px', color: '#525050' }}>{s.versus}</span>
                     )}
                   </div>
                   <div className="search-team-name" style={{ fontSize: '14px', color: '#ddd8cc', fontWeight: 500 }}>
