@@ -26,7 +26,10 @@ export async function POST(request: Request) {
     const { error } = await supabase
       .from('post_likes')
       .insert({ user_id: session.user.id, post_id })
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    if (error) {
+      console.error('post like failed:', error.message)
+      return NextResponse.json({ error: 'Could not like the post. Please try again.' }, { status: 500 })
+    }
     return NextResponse.json({ liked: true })
   }
 }

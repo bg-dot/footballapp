@@ -39,13 +39,30 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'host not allowed' }, { status: 400 })
   }
 
+  // Follow redirects manually so every hop is re-validated against the
+  // protocol + host allowlist — with `redirect: 'follow'` an allowed CDN
+  // could 3xx to an internal address and bypass the check entirely.
   let upstream: Response
   try {
-    upstream = await fetch(parsed.toString(), {
-      headers: { 'User-Agent': '90x-image-proxy' },
-      // images are stable; let the platform cache them
-      next: { revalidate: 86400 },
-    })
+    let current = parsed
+    let hops = 0
+    for (;;) {
+      upstream = await fetch(current.toString(), {
+        headers: { 'User-Agent': '90x-image-proxy' },
+        redirect: 'manual',
+        // images are stable; let the platform cache them
+        next: { revalidate: 86400 },
+      })
+      if (upstream.status < 300 || upstream.status >= 400) break
+      const location = upstream.headers.get('location')
+      if (!location || ++hops > 2) {
+        return NextResponse.json({ error: 'too many redirects' }, { status: 400 })
+      }
+      current = new URL(location, current)
+      if (current.protocol !== 'https:' || !isAllowedHost(current.hostname)) {
+        return NextResponse.json({ error: 'redirect target not allowed' }, { status: 400 })
+      }
+    }
   } catch {
     return NextResponse.json({ error: 'fetch failed' }, { status: 502 })
   }

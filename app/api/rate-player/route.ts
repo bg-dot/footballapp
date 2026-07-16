@@ -19,7 +19,10 @@ export async function POST(request: Request) {
       { onConflict: 'user_id,player_id' }
     )
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) {
+    console.error('rate-player failed:', error.message)
+    return NextResponse.json({ error: 'Could not update your rating. Please try again.' }, { status: 500 })
+  }
   return NextResponse.json({ ok: true })
 }
 
@@ -36,6 +39,9 @@ export async function DELETE(request: Request) {
     .eq('user_id', session.user.id)
     .eq('player_id', player_id)
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) {
+    console.error('rate-player failed:', error.message)
+    return NextResponse.json({ error: 'Could not update your rating. Please try again.' }, { status: 500 })
+  }
   return NextResponse.json({ ok: true })
 }

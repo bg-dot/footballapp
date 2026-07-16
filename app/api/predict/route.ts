@@ -23,8 +23,9 @@ export async function POST(request: Request) {
 
   if (error) {
     const locked = error.message.includes('locked')
+    if (!locked) console.error('prediction upsert failed:', error.message)
     return NextResponse.json(
-      { error: locked ? 'This match has already kicked off.' : error.message },
+      { error: locked ? 'This match has already kicked off.' : 'Could not save your prediction. Please try again.' },
       { status: locked ? 409 : 500 }
     )
   }

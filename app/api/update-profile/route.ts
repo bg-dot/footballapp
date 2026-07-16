@@ -4,7 +4,7 @@ import { requireUser } from '@/lib/api-auth'
 const TWENTY_FOUR_HOURS = 24 * 60 * 60 * 1000
 
 export async function PATCH(request: Request) {
-  const auth = await requireUser()
+  const auth = await requireUser('profile', 20, 60_000)
   if ('error' in auth) return auth.error
   const { supabase, session } = auth
 

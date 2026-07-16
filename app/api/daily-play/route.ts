@@ -35,8 +35,9 @@ export async function POST(request: Request) {
 
   if (error) {
     const dup = error.message.includes('duplicate') || error.code === '23505'
+    if (!dup) console.error('daily play insert failed:', error.message)
     return NextResponse.json(
-      { error: dup ? 'You already played today. Come back tomorrow!' : error.message },
+      { error: dup ? 'You already played today. Come back tomorrow!' : 'Could not save your guess. Please try again.' },
       { status: dup ? 409 : 500 }
     )
   }

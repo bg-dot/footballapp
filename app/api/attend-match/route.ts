@@ -27,14 +27,20 @@ export async function POST(request: Request) {
       // un-attending also clears the companion
       .update(attended ? { attended } : { attended, attended_with: null, attended_with_user_id: null })
       .eq('id', existing.id)
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    if (error) {
+      console.error('attend toggle failed:', error.message)
+      return NextResponse.json({ error: 'Could not update attendance. Please try again.' }, { status: 500 })
+    }
     return NextResponse.json({ attended, logged: true })
   }
 
   const { error } = await supabase
     .from('user_match_logs')
     .insert({ user_id: session.user.id, match_id, attended: true })
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) {
+    console.error('attend insert failed:', error.message)
+    return NextResponse.json({ error: 'Could not update attendance. Please try again.' }, { status: 500 })
+  }
   return NextResponse.json({ attended: true, logged: true })
 }
 

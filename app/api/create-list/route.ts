@@ -29,6 +29,9 @@ export async function POST(request: Request) {
     .select('id')
     .single()
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) {
+    console.error('list create failed:', error.message)
+    return NextResponse.json({ error: 'Could not create the list. Please try again.' }, { status: 500 })
+  }
   return NextResponse.json({ id: data.id })
 }

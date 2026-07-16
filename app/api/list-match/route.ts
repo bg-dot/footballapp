@@ -3,7 +3,7 @@ import { requireUser } from '@/lib/api-auth'
 
 // Add a match to a list
 export async function POST(request: Request) {
-  const auth = await requireUser()
+  const auth = await requireUser('toggle')
   if ('error' in auth) return auth.error
   const { supabase, session } = auth
 
@@ -31,13 +31,16 @@ export async function POST(request: Request) {
     .from('user_list_matches')
     .upsert({ list_id, match_id, note: note || null }, { onConflict: 'list_id,match_id' })
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) {
+    console.error('list-match upsert failed:', error.message)
+    return NextResponse.json({ error: 'Could not update the list. Please try again.' }, { status: 500 })
+  }
   return NextResponse.json({ ok: true })
 }
 
 // Remove a match from a list
 export async function DELETE(request: Request) {
-  const auth = await requireUser()
+  const auth = await requireUser('toggle')
   if ('error' in auth) return auth.error
   const { supabase, session } = auth
 
