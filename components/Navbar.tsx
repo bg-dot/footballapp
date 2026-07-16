@@ -81,16 +81,23 @@ export default function Navbar() {
     router.refresh()
   }
 
-  const links = [
-    { href: '/feed', label: nav.feed },
+  // Keep the core retention loop visible. Reference and seasonal destinations
+  // stay available under Explore instead of competing with every primary task.
+  const primaryLinks = [
     { href: '/matches', label: nav.matches },
-    { href: '/players', label: nav.players },
-    { href: '/game', label: nav.game },
-    { href: '/leagues', label: nav.leagues },
+    { href: '/feed', label: nav.feed },
     { href: '/members', label: nav.members },
     { href: '/lists', label: nav.lists },
+  ]
+  const exploreLinks = [
+    { href: '/players', label: nav.players },
+    { href: '/leagues', label: nav.leagues },
+    { href: '/game', label: nav.game },
     { href: '/world-cup', label: nav.wc26 },
   ]
+  const mobileLinks = [...primaryLinks, ...exploreLinks]
+  const isActive = (href: string) => purePath === href || purePath.startsWith(`${href}/`)
+  const exploreActive = exploreLinks.some(({ href }) => isActive(href))
 
   return (
     <>
@@ -112,7 +119,7 @@ export default function Navbar() {
         }}>
 
           {/* Logo */}
-          <Link href="/" style={{
+          <Link href="/" aria-label="90X home" style={{
             fontFamily: 'Georgia, serif',
             fontSize: '17px',
             fontWeight: 700,
@@ -125,24 +132,34 @@ export default function Navbar() {
           </Link>
 
           {/* Desktop nav links */}
-          <nav className="nav-desktop" style={{ gap: '4px' }}>
-            {links.map(({ href, label }) => (
-              <Link key={href} href={href} style={{
+          <nav className="nav-desktop" aria-label={nav.mainLabel} style={{ gap: '4px', alignItems: 'center' }}>
+            {primaryLinks.map(({ href, label }) => (
+              <Link key={href} href={href} aria-current={isActive(href) ? 'page' : undefined} style={{
                 fontSize: '12px',
                 fontWeight: 700,
                 textTransform: 'uppercase',
                 letterSpacing: '0.06em',
-                color: href === '/world-cup' ? '#c8a040' : purePath === href ? '#ffffff' : '#cbc4ba',
+                color: href === '/world-cup' ? '#c8a040' : isActive(href) ? '#ffffff' : '#cbc4ba',
                 whiteSpace: 'nowrap',
                 padding: '4px 10px',
                 borderRadius: '3px',
-                background: purePath === href ? '#2a2a2a' : 'transparent',
+                background: isActive(href) ? '#2a2a2a' : 'transparent',
                 textShadow: scrolled ? 'none' : '0 1px 3px rgba(0,0,0,0.7)',
                 transition: 'color 0.1s',
               }}>
                 {label}
               </Link>
             ))}
+            <details className="nav-more">
+              <summary aria-current={exploreActive ? 'page' : undefined}>{nav.more}</summary>
+              <div className="nav-more-menu" role="group" aria-label={nav.exploreLabel}>
+                {exploreLinks.map(({ href, label }) => (
+                  <Link key={href} href={href} aria-current={isActive(href) ? 'page' : undefined}>
+                    {label}
+                  </Link>
+                ))}
+              </div>
+            </details>
           </nav>
 
           {/* Desktop search */}
@@ -161,6 +178,8 @@ export default function Navbar() {
               <div ref={menuRef} style={{ position: 'relative' }}>
                 <button
                   onClick={() => setMenuOpen(o => !o)}
+                  aria-expanded={menuOpen}
+                  aria-controls="profile-menu"
                   style={{
                     display: 'flex',
                     alignItems: 'center',
@@ -183,7 +202,7 @@ export default function Navbar() {
                 </button>
 
                 {menuOpen && (
-                  <div style={{
+                  <div id="profile-menu" style={{
                     position: 'absolute',
                     top: 'calc(100% + 6px)',
                     right: 0,
@@ -249,6 +268,8 @@ export default function Navbar() {
                 alignItems: 'center',
               }}
               aria-label={nav.menu}
+              aria-expanded={mobileOpen}
+              aria-controls="mobile-navigation"
             >
               {mobileOpen ? (
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
@@ -267,7 +288,7 @@ export default function Navbar() {
 
       {/* Mobile dropdown menu */}
       {mobileOpen && (
-        <div className="nav-mobile-menu" style={{
+        <div id="mobile-navigation" className="nav-mobile-menu" role="navigation" aria-label={nav.mainLabel} style={{
           position: 'fixed',
           top: '52px',
           left: 0,
@@ -285,14 +306,14 @@ export default function Navbar() {
             </div>
 
             {/* Nav links */}
-            {links.map(({ href, label }) => (
-              <Link key={href} href={href} style={{
+            {mobileLinks.map(({ href, label }) => (
+              <Link key={href} href={href} aria-current={isActive(href) ? 'page' : undefined} style={{
                 display: 'block',
                 padding: '10px 4px',
                 fontSize: '15px',
-                color: purePath === href ? '#e8e0d8' : '#8a8278',
+                color: isActive(href) ? '#e8e0d8' : '#8a8278',
                 borderBottom: '1px solid #1e1e1e',
-                fontWeight: purePath === href ? 600 : 400,
+                fontWeight: isActive(href) ? 600 : 400,
               }}>
                 {label}
               </Link>

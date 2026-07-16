@@ -8,8 +8,14 @@
   --border:  #2e2e2e;
   --border2: #3a3a3a;
   --text:    #ddd8cc;
-  --text2:   #8a8278;
-  --text3:   #525050;
+  --text2:   #aaa198;
+  --text3:   #77716b;
+  --surface: #1e1e1e;
+  --surface-raised: #252525;
+  --focus:   #f0a85e;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --shadow-raised: 0 8px 24px rgba(0,0,0,0.45);
   --orange:  #c8782a;
   --orange2: #d98c3a;
   --green:   #2d5a2b;
@@ -57,7 +63,13 @@ html {
 }
 
 body { min-height: 100vh; background: var(--bg); }
+button, input, textarea, select { font: inherit; }
 a { color: inherit; text-decoration: none; }
+:where(a, button, input, textarea, select, summary):focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+  border-radius: var(--radius-sm);
+}
 a:hover { color: var(--orange2); }
 .container { max-width: 1100px; margin: 0 auto; padding: 0 20px; }
 ::-webkit-scrollbar { width: 4px; }
@@ -239,6 +251,96 @@ a:hover .featured-card {
 }
 .league-card:hover { background: #222; border-color: #444; }
 
+.empty-state {
+  grid-column: 1 / -1;
+  max-width: 560px;
+  margin: 12px auto;
+  padding: 36px 28px;
+  text-align: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.empty-state-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin: 0 auto 14px;
+  color: var(--orange2);
+  background: rgba(200, 120, 42, 0.1);
+  border-radius: 50%;
+}
+.empty-state h2 {
+  margin-bottom: 6px;
+  color: var(--text);
+  font-family: Georgia, serif;
+  font-size: 20px;
+}
+.empty-state p {
+  max-width: 440px;
+  margin: 0 auto 18px;
+  color: var(--text2);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.empty-state-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 10px 16px;
+  color: #fff;
+  background: var(--orange);
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  font-weight: 700;
+}
+.empty-state-action:hover { color: #fff; background: var(--orange2); }
+
+/* Compact secondary navigation: the core log/rate/review/follow loop stays
+   visible while reference and seasonal areas remain one click away. */
+.nav-more {
+  position: relative;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.nav-more > summary {
+  list-style: none;
+  cursor: pointer;
+  color: var(--text2);
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+}
+.nav-more > summary::-webkit-details-marker { display: none; }
+.nav-more > summary::after { content: ' ▾'; color: var(--text3); }
+.nav-more > summary[aria-current='page'],
+.nav-more[open] > summary { color: #fff; background: var(--bg3); }
+.nav-more-menu {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 0;
+  min-width: 160px;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border2);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-raised);
+}
+.nav-more-menu a {
+  display: block;
+  padding: 8px 10px;
+  color: var(--text2);
+  border-radius: var(--radius-sm);
+}
+.nav-more-menu a:hover,
+.nav-more-menu a[aria-current='page'] {
+  color: #fff;
+  background: var(--bg3);
+}
+
 /* ── Mobile nav helpers ── */
 .nav-desktop { display: flex; }
 .nav-mobile-btn { display: none; }
@@ -338,8 +440,14 @@ a:hover .featured-card {
   animation: skeleton-shimmer 1.6s ease-in-out infinite;
 }
 @media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
   .skeleton-shimmer {
     animation: none;
-    background: #1e1e1e;
+    background: var(--surface);
   }
 }
