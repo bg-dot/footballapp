@@ -1,9 +1,10 @@
-import Link from 'next/link'
-import { cookies, headers } from 'next/headers'
-import { LOCALE_COOKIE } from '@/lib/i18n/config'
+'use client'
 
-// not-found receives no params, so the locale comes from the cookie (set by
-// the switcher/detect redirect) with Accept-Language as fallback.
+import Link from 'next/link'
+import { usePathname } from 'next/navigation'
+
+// Keep the locale decision in the browser. Calling cookies()/headers() in this
+// segment-level boundary makes every localized page dynamic and disables ISR.
 const copy = {
   en: {
     title: 'Page not found',
@@ -19,11 +20,9 @@ const copy = {
   },
 }
 
-export default async function NotFound() {
-  const [cookieStore, headerStore] = await Promise.all([cookies(), headers()])
-  const cookieLocale = cookieStore.get(LOCALE_COOKIE)?.value
-  const acceptsTr = (headerStore.get('accept-language') ?? '').toLowerCase().startsWith('tr')
-  const t = copy[cookieLocale === 'tr' || (!cookieLocale && acceptsTr) ? 'tr' : 'en']
+export default function NotFound() {
+  const pathname = usePathname()
+  const t = copy[pathname === '/tr' || pathname.startsWith('/tr/') ? 'tr' : 'en']
 
   return (
     <div className="container" style={{ padding: '96px 20px', textAlign: 'center' }}>
