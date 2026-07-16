@@ -1,4 +1,6 @@
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
+import { getMatchStats } from '@/lib/match-stats'
+import PosterStatsOverlay from './PosterStatsOverlay'
 import Image from 'next/image'
 import Link from 'next/link'
 
@@ -118,6 +120,7 @@ export default async function FeaturedMatches() {
   const supabase = createSupabaseAdminClient()
 
   const ids = await Promise.all(FEATURED.map(f => findMatchId(supabase, f)))
+  const stats = await getMatchStats(ids.filter((id): id is string => !!id))
 
   return (
     <div style={{ marginBottom: '40px' }}>
@@ -131,6 +134,7 @@ export default async function FeaturedMatches() {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '14px' }}>
         {FEATURED.map((f, i) => {
           const dbId = ids[i]
+          const cardStats = dbId ? stats[dbId] : undefined
           const card = (
             <div className="featured-card">
               <div style={{ position: 'relative', height: '220px', overflow: 'hidden' }}>
@@ -145,6 +149,9 @@ export default async function FeaturedMatches() {
                   position: 'absolute', inset: 0,
                   background: 'linear-gradient(to bottom, rgba(0,0,0,0.1) 40%, #181c1c 100%)',
                 }} />
+                {cardStats && (cardStats.watchers > 0 || cardStats.likes > 0) && (
+                  <PosterStatsOverlay stats={cardStats} />
+                )}
               </div>
               <div style={{ padding: '14px 16px 18px' }}>
                 <div style={{

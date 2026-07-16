@@ -7,6 +7,7 @@ import FeaturedMatches from '@/components/FeaturedMatches'
 import YourTeamSection from '@/components/YourTeamSection'
 import WorldCupBanner from '@/components/WorldCupBanner'
 import RecentReviewsSection from '@/components/RecentReviewsSection'
+import PopularThisWeek from '@/components/PopularThisWeek'
 import SectionSkeleton from '@/components/SectionSkeleton'
 import SectionErrorBoundary from '@/components/SectionErrorBoundary'
 import { hasLocale, defaultLocale } from '@/lib/i18n/config'
@@ -14,7 +15,10 @@ import { getDictionary } from '@/lib/i18n/dictionaries'
 
 export const revalidate = 300
 
-// Order: value proposition first, iconic/recent matches after it
+// Order: live activity first (Letterboxd's lesson — the landing page should
+// feel alive, not like a brochure), feature-explainer marketing demoted to
+// the bottom as the outro for people still scrolling. Uniform for all
+// visitors: forking on auth would break ISR (revalidate=300) for no gain.
 export default async function HomePage({
   params,
 }: {
@@ -32,14 +36,17 @@ export default async function HomePage({
         </Suspense>
       </SectionErrorBoundary>
       <YourTeamSection />
-      <FeaturesSection t={dict.home.features} />
-      <LeaguesSection />
+      <SectionErrorBoundary>
+        <Suspense fallback={<SectionSkeleton height={200} />}>
+          <PopularThisWeek />
+        </Suspense>
+      </SectionErrorBoundary>
       <SectionErrorBoundary>
         <Suspense fallback={<SectionSkeleton height={180} />}>
           <RecentMatchesSection />
         </Suspense>
       </SectionErrorBoundary>
-      <section style={{ background: '#1a1a1a', padding: '48px 0' }}>
+      <section style={{ background: '#1a1a1a', padding: '28px 0' }}>
         <div className="container">
           <SectionErrorBoundary>
             <Suspense fallback={<SectionSkeleton height={220} padding="0" />}>
@@ -53,6 +60,8 @@ export default async function HomePage({
           <RecentReviewsSection />
         </Suspense>
       </SectionErrorBoundary>
+      <LeaguesSection />
+      <FeaturesSection t={dict.home.features} />
     </>
   )
 }

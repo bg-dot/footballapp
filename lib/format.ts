@@ -16,6 +16,13 @@ const AGO: Record<FmtLocale, { d: string; h: string; m: string; now: string }> =
   tr: { d: '{n} gün önce', h: '{n} sa önce', m: '{n} dk önce', now: 'şimdi' },
 }
 
+/** 41213 -> "41.2k", 1900000 -> "1.9m" — poster-overlay style compact counts. */
+export function formatCompact(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}m`
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1).replace(/\.0$/, '')}k`
+  return String(n)
+}
+
 export function timeAgo(dateStr: string, locale: FmtLocale = 'en'): string {
   const diff = Date.now() - new Date(dateStr).getTime()
   const d = Math.floor(diff / 86400000)

@@ -2,20 +2,29 @@ import Image from 'next/image'
 import Link from '@/components/LocaleLink'
 import { getHeroPhoto } from '@/lib/hero-photo'
 import PosterRating from './PosterRating'
+import PosterStatsOverlay from './PosterStatsOverlay'
 import type { MatchRowData } from './MatchRow'
+import type { MatchStats } from '@/lib/match-stats'
 
 // Grid-mode counterpart to MatchRow — a photo-forward "poster" card, the
 // literal Letterboxd-grid translation. Reuses the same stadium-photo lookup
 // as the match page hero (lib/hero-photo.ts) so no extra data is needed.
+// When `stats` is passed, a Letterboxd-style engagement overlay (eye/watch
+// count, heart/like count, star avg) appears over the photo on hover —
+// social proof before the click. Zero-activity matches show no overlay
+// (an empty "0 · 0" scrim reads as dead, worse than nothing).
 export default function MatchPosterCard({
   match,
   rating,
+  stats,
 }: {
   match: MatchRowData
   rating?: { isLoggedIn: boolean; value: number | null }
+  stats?: MatchStats
 }) {
   const photo = getHeroPhoto(match)
   const played = match.status === 'finished' || match.status === 'live'
+  const hasActivity = !!stats && (stats.watchers > 0 || stats.likes > 0)
 
   return (
     <Link href={`/match/${match.id}`} style={{ textDecoration: 'none', color: 'inherit', display: 'block' }}>
@@ -38,6 +47,7 @@ export default function MatchPosterCard({
               LIVE
             </span>
           )}
+          {hasActivity && <PosterStatsOverlay stats={stats} />}
         </div>
         <div style={{ padding: '12px 14px 14px' }}>
           <div style={{

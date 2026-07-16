@@ -68,7 +68,7 @@ async function getRecentReviews(): Promise<Review[]> {
     (ratings ?? []).map(r => [`${r.user_id}|${r.match_id}`, Math.round(r.rating / 2)])
   )
 
-  return rows.slice(0, 4).map(c => ({
+  return rows.slice(0, 8).map(c => ({
     id: c.id,
     body: c.body,
     created_at: c.created_at,
@@ -101,7 +101,7 @@ export default async function RecentReviewsSection() {
   if (reviews.length === 0) return null
 
   return (
-    <section className="w-full bg-[#14181c]" style={{ padding: '40px 0' }}>
+    <section className="w-full bg-[#14181c]" style={{ padding: '28px 0' }}>
       <div className="page-content">
         <div className="section-header" style={{ borderBottom: 'none', marginBottom: '18px', paddingBottom: 0 }}>
           <h2 style={{
