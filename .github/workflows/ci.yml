@@ -30,6 +30,8 @@ jobs:
         run: npm run typecheck
       - name: Unit tests
         run: npm test
+      - name: Migration manifest
+        run: npm run check:migrations
       - name: Production build
         run: npm run build
 
