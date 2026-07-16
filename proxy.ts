@@ -91,6 +91,23 @@ export async function proxy(request: NextRequest) {
 
   let response = makeResponse()
 
+  // Locale-only traffic must stay CPU-only and cacheable. Calling
+  // auth.getUser() here used to add a Tokyo network round-trip to every public
+  // page and caused otherwise-static/ISR responses to carry auth state.
+  const { path: purePath } = splitLocale(request.nextUrl.pathname)
+  const needsAuth = PROTECTED_PREFIXES.some(p => purePath.startsWith(p))
+
+  if (!needsAuth) {
+    if (decision.kind === 'redirect' && decision.setCookie) {
+      response.cookies.set(LOCALE_COOKIE, decision.setCookie, {
+        path: '/',
+        maxAge: 31_536_000,
+        sameSite: 'lax',
+      })
+    }
+    return response
+  }
+
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
@@ -112,12 +129,8 @@ export async function proxy(request: NextRequest) {
     }
   )
 
-  // Refresh the session
+  // Only protected routes pay for server-side token verification/session refresh.
   const { data: { user } } = await supabase.auth.getUser()
-
-  // Auth guard on the locale-stripped path so /tr/lists/create is covered too
-  const { path: purePath } = splitLocale(request.nextUrl.pathname)
-  const needsAuth = PROTECTED_PREFIXES.some(p => purePath.startsWith(p))
   if (needsAuth && !user) {
     const loginUrl = new URL(localeHref(decision.locale, '/login'), request.url)
     // Full (possibly /tr-prefixed) path so post-login lands back correctly
