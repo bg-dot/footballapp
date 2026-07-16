@@ -111,7 +111,6 @@ jobs:
               owner: context.repo.owner,
               repo: context.repo.repo,
               state: 'open',
-              labels: 'sync-health',
               per_page: 100,
             })
             const existing = issues.find(issue => issue.title === title)
@@ -134,7 +133,6 @@ jobs:
                 repo: context.repo.repo,
                 title,
                 body,
-                labels: ['sync-health'],
               })
             }
 
@@ -150,7 +148,6 @@ jobs:
               owner: context.repo.owner,
               repo: context.repo.repo,
               state: 'open',
-              labels: 'sync-health',
               per_page: 100,
             })
             const existing = issues.find(issue => issue.title === title)
