@@ -1,10 +1,30 @@
 import { createSupabaseServerClient, createSupabaseAdminClient } from '@/lib/supabase-server'
 import { NextResponse } from 'next/server'
 
+const REDIRECT_BASE = 'https://footballapp.invalid'
+
+function getSafeRedirectPath(value: string | null) {
+  if (!value || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) {
+    return '/'
+  }
+
+  try {
+    const redirectUrl = new URL(value, REDIRECT_BASE)
+
+    if (redirectUrl.origin !== REDIRECT_BASE) {
+      return '/'
+    }
+
+    return `${redirectUrl.pathname}${redirectUrl.search}${redirectUrl.hash}`
+  } catch {
+    return '/'
+  }
+}
+
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url)
   const code = searchParams.get('code')
-  const next = searchParams.get('next') ?? '/'
+  const next = getSafeRedirectPath(searchParams.get('next'))
 
   if (!code) {
     return NextResponse.redirect(`${origin}/login?error=auth_failed`)
@@ -49,5 +69,5 @@ export async function GET(request: Request) {
     return NextResponse.redirect(`${origin}/setup-profile`)
   }
 
-  return NextResponse.redirect(`${origin}${next}`)
+  return NextResponse.redirect(new URL(next, origin))
 }
