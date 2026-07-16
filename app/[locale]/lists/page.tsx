@@ -1,7 +1,7 @@
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
 import { hasLocale, defaultLocale } from '@/lib/i18n/config'
 import { getDictionary } from '@/lib/i18n/dictionaries'
-import Link from 'next/link'
+import Link from '@/components/LocaleLink'
 import { accent } from '@/lib/palette'
 import EmptyState from '@/components/EmptyState'
 
