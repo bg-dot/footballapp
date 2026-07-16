@@ -3,6 +3,7 @@ import { hasLocale, defaultLocale } from '@/lib/i18n/config'
 import { getDictionary } from '@/lib/i18n/dictionaries'
 import Link from 'next/link'
 import { accent } from '@/lib/palette'
+import EmptyState from '@/components/EmptyState'
 
 async function getPublicLists(page: number) {
   const supabase = createSupabaseAdminClient()
@@ -51,8 +52,12 @@ async function getPublicLists(page: number) {
   }
 }
 
-function formatDate(dateStr: string) {
-  return new Date(dateStr).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+function formatDate(dateStr: string, locale: 'en' | 'tr') {
+  return new Date(dateStr).toLocaleDateString(locale === 'tr' ? 'tr-TR' : 'en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  })
 }
 
 export default async function ListsPage({
@@ -63,7 +68,9 @@ export default async function ListsPage({
   searchParams: Promise<{ page?: string }>
 }) {
   const { locale: rawLocale } = await params
-  const dict = await getDictionary(hasLocale(rawLocale) ? rawLocale : defaultLocale)
+  const locale = hasLocale(rawLocale) ? rawLocale : defaultLocale
+  const dict = await getDictionary(locale)
+  const t = dict.pages.lists
   const { page: pageParam } = await searchParams
   const page = Math.max(1, parseInt(pageParam ?? '1'))
   const { lists, total } = await getPublicLists(page)
@@ -95,7 +102,7 @@ export default async function ListsPage({
           fontWeight: 600,
           textDecoration: 'none',
         }}>
-          + New list
+          + {t.newList}
         </Link>
       </div>
 
@@ -106,8 +113,7 @@ export default async function ListsPage({
         marginBottom: '36px',
       }}>
         {lists.map((list: any, i: number) => (
-          <Link key={list.id} href={`/lists/${list.id}`} style={{ textDecoration: 'none' }}>
-            <div style={{
+          <article key={list.id} style={{
               background: '#1e1e1e',
               border: '1px solid #2e2e2e',
               borderTop: `3px solid ${accent(i)}`,
@@ -119,14 +125,14 @@ export default async function ListsPage({
               flexDirection: 'column',
               gap: '8px',
             }}>
-              <div style={{
+              <Link href={`/lists/${list.id}`} style={{
                 fontFamily: 'Georgia, serif',
                 fontSize: '15px',
                 fontWeight: 700,
                 color: '#eee8dc',
               }}>
                 {list.name}
-              </div>
+              </Link>
               {list.description && (
                 <div style={{
                   fontSize: '13px',
@@ -149,18 +155,19 @@ export default async function ListsPage({
                   {list.user?.username}
                 </Link>
                 <span style={{ fontSize: '12px', color: '#525050' }}>
-                  {list.match_count} {list.match_count === 1 ? 'match' : 'matches'} · {formatDate(list.created_at)}
+                  {list.match_count} {list.match_count === 1 ? t.match : t.matches} · {formatDate(list.created_at, locale)}
                 </span>
               </div>
-            </div>
-          </Link>
+          </article>
         ))}
 
         {lists.length === 0 && (
-          <div style={{ color: '#525050', fontSize: '14px', fontStyle: 'italic', gridColumn: '1 / -1', textAlign: 'center', padding: '40px 0' }}>
-            No lists yet.{' '}
-            <Link href="/lists/create" style={{ color: '#c8782a' }}>Create the first one →</Link>
-          </div>
+          <EmptyState
+            title={t.emptyTitle}
+            body={t.emptyBody}
+            actionHref="/lists/create"
+            actionLabel={t.createFirst}
+          />
         )}
       </div>
 
@@ -172,18 +179,18 @@ export default async function ListsPage({
               padding: '6px 14px', fontSize: '13px', color: '#8a8278',
               border: '1px solid #2e2e2e', borderRadius: '4px',
             }}>
-              ← Prev
+              ← {t.previous}
             </Link>
           )}
           <span style={{ padding: '6px 14px', fontSize: '13px', color: '#525050' }}>
-            {page} / {totalPages}
+            {t.pageOf.replace('{page}', String(page)).replace('{total}', String(totalPages))}
           </span>
           {page < totalPages && (
             <Link href={`/lists?page=${page + 1}`} style={{
               padding: '6px 14px', fontSize: '13px', color: '#8a8278',
               border: '1px solid #2e2e2e', borderRadius: '4px',
             }}>
-              Next →
+              {t.next} →
             </Link>
           )}
         </div>
