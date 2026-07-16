@@ -12,6 +12,7 @@ export type ClientMessages = {
   nav: Record<string, string>
   footer: Record<string, string>
   common: Record<string, string>
+  search: Record<string, string>
 }
 
 const I18nContext = createContext<{ locale: Locale; messages: ClientMessages } | null>(null)
