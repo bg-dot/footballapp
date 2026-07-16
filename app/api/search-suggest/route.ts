@@ -10,6 +10,9 @@ const MAX_QUERY_LENGTH = 60
 // best-matching team. Kept small — this fires on every keystroke
 // (debounced client-side).
 export async function GET(request: Request) {
+  const startedAt = performance.now()
+  const requestId = request.headers.get('x-vercel-id') ?? crypto.randomUUID()
+
   if (!(await rateLimit(`suggest:${clientIp(request)}`, 60, 60_000))) {
     return tooManyRequests()
   }
@@ -18,7 +21,11 @@ export async function GET(request: Request) {
   const q = searchParams.get('q')?.trim().slice(0, MAX_QUERY_LENGTH)
 
   if (!q || q.length < 2) {
-    return NextResponse.json({ teams: [], competitions: [], users: [], players: [], matches: [] })
+    return cachedJson(
+      { teams: [], competitions: [], users: [], players: [], matches: [] },
+      requestId,
+      startedAt
+    )
   }
 
   const supabase = createSupabaseAdminClient()
@@ -41,7 +48,16 @@ export async function GET(request: Request) {
     ['search_teams', teamsRes], ['search_competitions', compsRes],
     ['search_users', usersRes], ['search_players', playersRes],
   ] as const) {
-    if (res.error) console.error(`[search-suggest] ${name} RPC failed:`, res.error.message)
+    if (res.error) {
+      console.error(JSON.stringify({
+        level: 'error',
+        message: 'search RPC failed',
+        route: '/api/search-suggest',
+        requestId,
+        rpc: name,
+        error: res.error.message,
+      }))
+    }
   }
 
   const teams = teamsRes.data ?? []
@@ -68,11 +84,35 @@ export async function GET(request: Request) {
     matches = data ?? []
   }
 
-  return NextResponse.json({
+  return cachedJson({
     teams,
     competitions: compsRes.data ?? [],
     users: usersRes.data ?? [],
     players,
     matches,
+  }, requestId, startedAt)
+}
+
+function cachedJson(body: unknown, requestId: string, startedAt: number) {
+  const durationMs = Math.round(performance.now() - startedAt)
+
+  if (durationMs >= 500) {
+    console.warn(JSON.stringify({
+      level: 'warn',
+      message: 'slow request',
+      route: '/api/search-suggest',
+      requestId,
+      durationMs,
+    }))
+  }
+
+  return NextResponse.json(body, {
+    headers: {
+      // Browser revalidates; Vercel serves repeated anonymous queries from its
+      // CDN and may serve stale data briefly while refreshing in background.
+      'Cache-Control': 'public, max-age=0, must-revalidate',
+      'Vercel-CDN-Cache-Control': 'public, max-age=30, stale-while-revalidate=300',
+      'Server-Timing': `origin;dur=${durationMs}`,
+    },
   })
 }

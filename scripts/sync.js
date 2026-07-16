@@ -58,18 +58,19 @@ function mapStatus(apiStatus) {
 async function syncTeams(leagueApiId, season) {
   const teams = await apiFetch('teams', { league: leagueApiId, season });
 
-  for (const item of teams) {
-    const t = item.team;
-    await supabase.from('teams').upsert({
-      name:            t.name,
-      short_name:      t.code,
-      logo_url:        t.logo,
-      country:         t.country,
-      api_football_id: t.id,
-    }, { onConflict: 'api_football_id' });
-  }
+  const rows = teams.map(({ team: t }) => ({
+    name:            t.name,
+    short_name:      t.code,
+    logo_url:        t.logo,
+    country:         t.country,
+    api_football_id: t.id,
+  }));
+  const { error } = await supabase
+    .from('teams')
+    .upsert(rows, { onConflict: 'api_football_id' });
+  if (error) throw new Error(`teams bulk upsert failed: ${error.message}`);
 
-  console.log(`[sync] teams for league ${leagueApiId} season ${season}: ${teams.length} upserted`);
+  console.log(`[sync] teams for league ${leagueApiId} season ${season}: ${rows.length} bulk-upserted`);
 }
 
 // ── Sync: Fixtures (daily) ─────────────────────────────────
@@ -97,31 +98,46 @@ async function syncFixtures(competitionSlug, leagueApiId, season) {
 
   const fixtures = await apiFetch('fixtures', { league: leagueApiId, season });
 
+  // One team upsert + one ID lookup + one match upsert replaces five database
+  // round-trips per fixture. A 380-match league drops from ~1,900 calls to 3.
+  const teamsByApiId = new Map();
   for (const f of fixtures) {
-    // Upsert home team
-    await supabase.from('teams').upsert({
-      name: f.teams.home.name, logo_url: f.teams.home.logo,
-      api_football_id: f.teams.home.id,
-    }, { onConflict: 'api_football_id' });
+    for (const team of [f.teams.home, f.teams.away]) {
+      teamsByApiId.set(team.id, {
+        name: team.name,
+        logo_url: team.logo,
+        api_football_id: team.id,
+      });
+    }
+  }
 
-    // Upsert away team
-    await supabase.from('teams').upsert({
-      name: f.teams.away.name, logo_url: f.teams.away.logo,
-      api_football_id: f.teams.away.id,
-    }, { onConflict: 'api_football_id' });
+  const teamRows = [...teamsByApiId.values()];
+  if (teamRows.length > 0) {
+    const { error } = await supabase
+      .from('teams')
+      .upsert(teamRows, { onConflict: 'api_football_id' });
+    if (error) throw new Error(`fixture team bulk upsert failed: ${error.message}`);
+  }
 
-    // Resolve team UUIDs
-    const { data: homeTeam } = await supabase
-      .from('teams').select('id').eq('api_football_id', f.teams.home.id).single();
-    const { data: awayTeam } = await supabase
-      .from('teams').select('id').eq('api_football_id', f.teams.away.id).single();
+  const teamApiIds = [...teamsByApiId.keys()];
+  const { data: resolvedTeams, error: teamLookupError } = teamApiIds.length > 0
+    ? await supabase
+        .from('teams')
+        .select('id, api_football_id')
+        .in('api_football_id', teamApiIds)
+    : { data: [], error: null };
+  if (teamLookupError) throw new Error(`fixture team lookup failed: ${teamLookupError.message}`);
 
-    if (!homeTeam || !awayTeam) continue;
+  const teamIdByApiId = new Map((resolvedTeams ?? []).map(team => [team.api_football_id, team.id]));
+  const matchRows = fixtures.flatMap(f => {
+    const homeTeamId = teamIdByApiId.get(f.teams.home.id);
+    const awayTeamId = teamIdByApiId.get(f.teams.away.id);
+    if (!homeTeamId || !awayTeamId) return [];
 
-    await supabase.from('matches').upsert({
+    return [{
       season_id:       seasonRow.id,
-      home_team_id:    homeTeam.id,
-      away_team_id:    awayTeam.id,
+      home_team_id:    homeTeamId,
+      away_team_id:    awayTeamId,
       home_score:      f.goals.home,
       away_score:      f.goals.away,
       status:          mapStatus(f.fixture.status.short),
@@ -129,10 +145,17 @@ async function syncFixtures(competitionSlug, leagueApiId, season) {
       venue:           f.fixture.venue?.name,
       round:           f.league.round,
       api_football_id: f.fixture.id,
-    }, { onConflict: 'api_football_id' });
+    }];
+  });
+
+  if (matchRows.length > 0) {
+    const { error } = await supabase
+      .from('matches')
+      .upsert(matchRows, { onConflict: 'api_football_id' });
+    if (error) throw new Error(`fixture bulk upsert failed: ${error.message}`);
   }
 
-  console.log(`[sync] fixtures for ${competitionSlug} ${season}: ${fixtures.length} upserted`);
+  console.log(`[sync] fixtures for ${competitionSlug} ${season}: ${matchRows.length} bulk-upserted`);
 }
 
 // ── Sync: Live scores (every ~60s) ────────────────────────
@@ -231,38 +254,45 @@ async function syncStandings(competitionSlug, leagueApiId, season) {
   if (!data || !data[0]) { console.warn(`[standings] no data for ${competitionSlug}`); return; }
 
   const groups = data[0].league?.standings ?? [];
-  let upserted = 0;
+  const entries = groups.flat();
+  const apiIds = [...new Set(entries.map(entry => entry.team.id))];
+  const { data: teams, error: teamError } = apiIds.length > 0
+    ? await supabase.from('teams').select('id, api_football_id').in('api_football_id', apiIds)
+    : { data: [], error: null };
+  if (teamError) throw new Error(`standings team lookup failed: ${teamError.message}`);
 
-  for (const group of groups) {
-    for (const entry of group) {
-      const { data: team } = await supabase
-        .from('teams')
-        .select('id')
-        .eq('api_football_id', entry.team.id)
-        .single();
-      if (!team) continue;
+  const teamIdByApiId = new Map((teams ?? []).map(team => [team.api_football_id, team.id]));
+  const updatedAt = new Date().toISOString();
+  const rows = entries.flatMap(entry => {
+    const teamId = teamIdByApiId.get(entry.team.id);
+    if (!teamId) return [];
 
-      await supabase.from('standings').upsert({
-        season_id:       seasonRow.id,
-        team_id:         team.id,
-        group_name:      entry.group || null,
-        position:        entry.rank,
-        played:          entry.all.played,
-        won:             entry.all.win,
-        drawn:           entry.all.draw,
-        lost:            entry.all.lose,
-        goals_for:       entry.all.goals.for,
-        goals_against:   entry.all.goals.against,
-        goal_difference: entry.goalsDiff,
-        points:          entry.points,
-        form:            entry.form,
-        updated_at:      new Date().toISOString(),
-      }, { onConflict: 'season_id,team_id' });
-      upserted++;
-    }
+    return [{
+      season_id:       seasonRow.id,
+      team_id:         teamId,
+      group_name:      entry.group || null,
+      position:        entry.rank,
+      played:          entry.all.played,
+      won:             entry.all.win,
+      drawn:           entry.all.draw,
+      lost:            entry.all.lose,
+      goals_for:       entry.all.goals.for,
+      goals_against:   entry.all.goals.against,
+      goal_difference: entry.goalsDiff,
+      points:          entry.points,
+      form:            entry.form,
+      updated_at:      updatedAt,
+    }];
+  });
+
+  if (rows.length > 0) {
+    const { error } = await supabase
+      .from('standings')
+      .upsert(rows, { onConflict: 'season_id,team_id' });
+    if (error) throw new Error(`standings bulk upsert failed: ${error.message}`);
   }
 
-  console.log(`[standings] ${competitionSlug} ${season}: ${upserted} rows upserted`);
+  console.log(`[standings] ${competitionSlug} ${season}: ${rows.length} rows bulk-upserted`);
 }
 
 // ── Sync: Match statistics ────────────────────────────────
