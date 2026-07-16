@@ -152,7 +152,7 @@ export default function Navbar() {
             ))}
             <details className="nav-more">
               <summary aria-current={exploreActive ? 'page' : undefined}>{nav.more}</summary>
-              <div className="nav-more-menu" aria-label={nav.exploreLabel}>
+              <div className="nav-more-menu" role="group" aria-label={nav.exploreLabel}>
                 {exploreLinks.map(({ href, label }) => (
                   <Link key={href} href={href} aria-current={isActive(href) ? 'page' : undefined}>
                     {label}
@@ -179,7 +179,7 @@ export default function Navbar() {
                 <button
                   onClick={() => setMenuOpen(o => !o)}
                   aria-expanded={menuOpen}
-                  aria-haspopup="menu"
+                  aria-controls="profile-menu"
                   style={{
                     display: 'flex',
                     alignItems: 'center',
@@ -202,7 +202,7 @@ export default function Navbar() {
                 </button>
 
                 {menuOpen && (
-                  <div style={{
+                  <div id="profile-menu" style={{
                     position: 'absolute',
                     top: 'calc(100% + 6px)',
                     right: 0,
