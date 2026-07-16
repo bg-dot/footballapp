@@ -1,4 +1,5 @@
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
+import { unstable_cache } from 'next/cache'
 import Link from 'next/link'
 
 interface MatchRow {
@@ -58,7 +59,12 @@ function formatDayLabel(iso: string): string {
   return d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' })
 }
 
-async function getWeeklyMatches(from: string, to: string, competitionSlug?: string): Promise<MatchRow[]> {
+// Cached across requests: /matches is dynamic (per-user ratings), but the
+// week's fixture list is the same for everyone. The from/to args are
+// midnight-aligned (stable per calendar day), so they form stable cache keys.
+const getWeeklyMatches = unstable_cache(fetchWeeklyMatches, ['weekly-schedule'], { revalidate: 60 })
+
+async function fetchWeeklyMatches(from: string, to: string, competitionSlug?: string): Promise<MatchRow[]> {
   const supabase = createSupabaseAdminClient()
 
   let seasonIds: string[] | null = null

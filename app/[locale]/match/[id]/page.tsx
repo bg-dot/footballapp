@@ -1,5 +1,6 @@
 import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/supabase-server'
 import { cache } from 'react'
+import { unstable_cache } from 'next/cache'
 import type { Metadata } from 'next'
 import Image from 'next/image'
 import Link from '@/components/LocaleLink'
@@ -22,17 +23,18 @@ import { sportsEventLd, breadcrumbLd } from '@/lib/seo'
 import { toPercents } from '@/lib/percent'
 
 // cache() dedupes the query between generateMetadata and the page render —
-// one DB round-trip per request, not two.
+// one DB round-trip per request, not two. Joins select only the columns the
+// page/SEO/blurb actually read (teams(*) was pulling every provider column).
 const getMatch = cache(async (id: string) => {
   const supabase = createSupabaseAdminClient()
   const { data, error } = await supabase
     .from('matches')
     .select(`
       *,
-      home_team:teams!matches_home_team_id_fkey(*),
-      away_team:teams!matches_away_team_id_fkey(*),
-      season:seasons(year, competition:competitions(*)),
-      live_state:live_match_state(*)
+      home_team:teams!matches_home_team_id_fkey(id, name, logo_url),
+      away_team:teams!matches_away_team_id_fkey(id, name, logo_url),
+      season:seasons(year, competition:competitions(name, slug)),
+      live_state:live_match_state(home_score, away_score, minute)
     `)
     .eq('id', id)
     .single()
@@ -77,7 +79,7 @@ async function getRatingSummary(matchId: string) {
   const supabase = createSupabaseAdminClient()
   const { data } = await supabase
     .from('match_rating_summary')
-    .select('*')
+    .select('avg_rating, total_ratings')
     .eq('match_id', matchId)
     .single()
   return data as any
@@ -114,22 +116,33 @@ async function getComments(matchId: string) {
   return comments.map(c => ({ ...c, replies: byParent[c.id] ?? [] }))
 }
 
-async function getLikedCommentIds(matchId: string, userId: string | null): Promise<string[]> {
-  if (!userId) return []
-  const supabase = createSupabaseAdminClient()
-  const { data } = await supabase
-    .from('comment_likes')
-    .select('comment_id, comment:comments!inner(match_id)')
-    .eq('user_id', userId)
-    .eq('comment.match_id', matchId)
-  return (data ?? []).map((r: any) => r.comment_id)
-}
+// The whole user-independent data block, cached across requests for 60s —
+// identical for every visitor, so the archive's hottest page stops paying
+// ~7 Supabase round trips per view. Per-user state (getUserInteraction)
+// stays uncached; posted comments appear instantly regardless via
+// MatchActions' optimistic local state.
+const getMatchPublicData = unstable_cache(
+  async (matchId: string) => {
+    const [ratingData, comments, watchCount, likeCount, ratingDist, prediction, bsdData] = await Promise.all([
+      getRatingSummary(matchId),
+      getComments(matchId),
+      getWatchCount(matchId),
+      getLikeCount(matchId),
+      getRatingDistribution(matchId),
+      getPrediction(matchId),
+      getBsdMatchData(matchId),
+    ])
+    return { ratingData, comments, watchCount, likeCount, ratingDist, prediction, bsdData }
+  },
+  ['match-public-data'],
+  { revalidate: 60 }
+)
 
 async function getPrediction(matchId: string) {
   const supabase = createSupabaseAdminClient()
   const { data } = await supabase
     .from('match_predictions')
-    .select('*')
+    .select('home_win_prob, draw_prob, away_win_prob, model_accuracy, likely_home_score, likely_away_score, score_prob')
     .eq('match_id', matchId)
     .single()
   return data as {
@@ -160,12 +173,15 @@ async function getWatchCount(matchId: string) {
 }
 
 async function getLikeCount(matchId: string) {
+  // Trigger-maintained summary (migrate-likes-summary.sql) — constant cost
+  // instead of counting like rows.
   const supabase = createSupabaseAdminClient()
-  const { count } = await supabase
-    .from('user_match_likes')
-    .select('id', { count: 'exact', head: true })
+  const { data } = await supabase
+    .from('match_like_summary')
+    .select('total_likes')
     .eq('match_id', matchId)
-  return count || 0
+    .maybeSingle()
+  return data?.total_likes || 0
 }
 
 async function getRatingDistribution(matchId: string) {
@@ -199,20 +215,28 @@ async function getRatingDistribution(matchId: string) {
 }
 
 
+const NO_INTERACTION = {
+  user: null, rating: null, logged: false, watchlisted: false, liked: false,
+  attended: false, attendedWith: null, username: null, likedCommentIds: [] as string[],
+}
+
 async function getUserInteraction(matchId: string) {
   try {
     const supabase = await createSupabaseServerClient()
     const { data: { user } } = await supabase.auth.getUser()
-    if (!user) return { user: null, rating: null, logged: false, watchlisted: false, liked: false, attended: false, attendedWith: null, username: null }
+    if (!user) return NO_INTERACTION
 
-    const [ratingResult, logResult, watchlistResult, likeResult, userResult, attendedResult] = await Promise.all([
+    const [ratingResult, logResult, watchlistResult, likeResult, userResult, likedCommentsResult] = await Promise.all([
       supabase.from('user_match_ratings').select('rating').eq('user_id', user.id).eq('match_id', matchId).maybeSingle(),
-      supabase.from('user_match_logs').select('id').eq('user_id', user.id).eq('match_id', matchId).maybeSingle(),
+      // one row carries logged-state + the attendance columns (migrate-90x /
+      // migrate-attended-with are long since applied — was two queries)
+      supabase.from('user_match_logs').select('id, attended, attended_with, attended_with_user_id').eq('user_id', user.id).eq('match_id', matchId).maybeSingle(),
       supabase.from('user_match_watchlist').select('id').eq('user_id', user.id).eq('match_id', matchId).maybeSingle(),
       supabase.from('user_match_likes').select('id').eq('user_id', user.id).eq('match_id', matchId).maybeSingle(),
       supabase.from('users').select('username').eq('id', user.id).single(),
-      // separate query: these columns only exist after migrate-90x.sql / migrate-attended-with.sql
-      supabase.from('user_match_logs').select('attended, attended_with, attended_with_user_id').eq('user_id', user.id).eq('match_id', matchId).maybeSingle(),
+      // folded in here (needs only user.id + matchId) instead of a separate
+      // sequential round trip after the main Promise.all
+      supabase.from('comment_likes').select('comment_id, comment:comments!inner(match_id)').eq('user_id', user.id).eq('comment.match_id', matchId),
     ])
 
     return {
@@ -221,14 +245,15 @@ async function getUserInteraction(matchId: string) {
       logged: !!logResult.data,
       watchlisted: !!watchlistResult.data,
       liked: !!likeResult.data,
-      attended: !!attendedResult.data?.attended,
-      attendedWith: attendedResult.data?.attended_with
-        ? { name: attendedResult.data.attended_with as string, isUser: !!attendedResult.data.attended_with_user_id }
+      attended: !!logResult.data?.attended,
+      attendedWith: logResult.data?.attended_with
+        ? { name: logResult.data.attended_with as string, isUser: !!logResult.data.attended_with_user_id }
         : null,
       username: userResult.data?.username ?? null,
+      likedCommentIds: ((likedCommentsResult.data ?? []) as any[]).map(r => r.comment_id as string),
     }
   } catch {
-    return { user: null, rating: null, logged: false, watchlisted: false, liked: false, attended: false, attendedWith: null, username: null }
+    return NO_INTERACTION
   }
 }
 
@@ -261,17 +286,11 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
   const match = await getMatch(id)
   if (!match) notFound()
 
-  const [ratingData, comments, watchCount, likeCount, ratingDist, userInteraction, prediction, bsdData] = await Promise.all([
-    getRatingSummary(match.id),
-    getComments(match.id),
-    getWatchCount(match.id),
-    getLikeCount(match.id),
-    getRatingDistribution(match.id),
+  const [{ ratingData, comments, watchCount, likeCount, ratingDist, prediction, bsdData }, userInteraction] = await Promise.all([
+    getMatchPublicData(match.id),
     getUserInteraction(match.id),
-    getPrediction(match.id),
-    getBsdMatchData(match.id),
   ])
-  const likedCommentIds = await getLikedCommentIds(match.id, userInteraction.user?.id ?? null)
+  const likedCommentIds = userInteraction.likedCommentIds
 
   const isLive = match.status === 'live' || match.status === 'halftime'
   const isFinished = match.status === 'finished'
