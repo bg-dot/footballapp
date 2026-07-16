@@ -32,8 +32,11 @@ interface MatchRowData {
 
 // Competitions change ~never; match lists tolerate 60s staleness. Cache keys
 // include the function arguments, so each page/filter combo caches separately.
+// Grid engagement stats are identical for all users — cached too (the page
+// itself is unavoidably dynamic: per-user ratings + the view cookie).
 const getCompetitions = unstable_cache(fetchCompetitions, ['matches-competitions'], { revalidate: 3600 })
 const getMatches = unstable_cache(fetchMatches, ['matches-list'], { revalidate: 60 })
+const getCachedMatchStats = unstable_cache(getMatchStats, ['matches-grid-stats'], { revalidate: 60 })
 
 async function fetchCompetitions(): Promise<Competition[]> {
   const supabase = createSupabaseAdminClient()
@@ -192,7 +195,7 @@ export default async function MatchesPage(props: {
   const [{ isLoggedIn, ratings }, matchStats] = await Promise.all([
     getUserRatings(matches.map(m => m.id)),
     view === 'grid'
-      ? getMatchStats(matches.map(m => m.id))
+      ? getCachedMatchStats(matches.map(m => m.id))
       : Promise.resolve({} as Awaited<ReturnType<typeof getMatchStats>>),
   ])
 

@@ -45,6 +45,9 @@ export async function POST(request: Request) {
     .select('id, body, created_at, likes_count, parent_id')
     .single()
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) {
+    console.error('comment insert failed:', error.message)
+    return NextResponse.json({ error: 'Could not post the comment. Please try again.' }, { status: 500 })
+  }
   return NextResponse.json({ comment: data })
 }

@@ -4,11 +4,12 @@ import MatchPosterCard from './MatchPosterCard'
 import type { MatchRowData } from './MatchRow'
 
 // "Popular this week" — the matches the community actually watched, ranked
-// by match_watch_summary.total_watchers (trigger-maintained, one indexed
-// read). Social proof is the point: real activity numbers on the homepage,
-// not editorial picks. Falls back to all-time most-watched while the
-// community is small (an empty "popular" section reads worse than none —
-// if there's still nothing, renders null).
+// by match_watch_summary.total_watchers (trigger-maintained; ordered via
+// idx_watch_summary_total from scripts/migrate-perf.sql — the weekly variant
+// still filters through the matches join). Social proof is the point: real
+// activity numbers on the homepage, not editorial picks. Falls back to
+// all-time most-watched while the community is small (an empty "popular"
+// section reads worse than none — if there's still nothing, renders null).
 const STRIP_SIZE = 6
 
 type SummaryRow = {

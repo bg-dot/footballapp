@@ -33,6 +33,17 @@ export async function POST(req: NextRequest) {
   const bytes = await file.arrayBuffer()
   const buffer = Buffer.from(bytes)
 
+  // Magic-byte check — file.type is a client-controlled header; verify the
+  // bytes actually are the declared image format (defense in depth: the
+  // bucket already serves a forced image/* content type).
+  const sniffOk =
+    (file.type === 'image/jpeg' && buffer.length > 2 && buffer[0] === 0xff && buffer[1] === 0xd8) ||
+    (file.type === 'image/png' && buffer.length > 8 && buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) ||
+    (file.type === 'image/webp' && buffer.length > 12 && buffer.subarray(0, 4).toString('ascii') === 'RIFF' && buffer.subarray(8, 12).toString('ascii') === 'WEBP')
+  if (!sniffOk) {
+    return NextResponse.json({ error: 'File content does not match its image type' }, { status: 400 })
+  }
+
   const admin = createSupabaseAdminClient()
   const { error } = await admin.storage
     .from('avatars')

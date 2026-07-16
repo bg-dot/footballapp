@@ -1,5 +1,6 @@
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
 import { getMatchStats } from '@/lib/match-stats'
+import { unstable_cache } from 'next/cache'
 import PosterStatsOverlay from './PosterStatsOverlay'
 import Image from 'next/image'
 import Link from 'next/link'
@@ -116,11 +117,28 @@ async function findMatchId(
   return match?.id ?? null
 }
 
-export default async function FeaturedMatches() {
-  const supabase = createSupabaseAdminClient()
+// The FEATURED list is a hardcoded constant, so match-id resolution is
+// immutable — yet it previously ran 6 date-range scans on every render
+// (per-request on /matches, which is dynamic). Cache the ids for a day and
+// the stats for 5 minutes.
+const getFeaturedIds = unstable_cache(
+  async () => {
+    const supabase = createSupabaseAdminClient()
+    return Promise.all(FEATURED.map(f => findMatchId(supabase, f)))
+  },
+  ['featured-match-ids'],
+  { revalidate: 86400 }
+)
 
-  const ids = await Promise.all(FEATURED.map(f => findMatchId(supabase, f)))
-  const stats = await getMatchStats(ids.filter((id): id is string => !!id))
+const getFeaturedStats = unstable_cache(
+  async (ids: string[]) => getMatchStats(ids),
+  ['featured-match-stats'],
+  { revalidate: 300 }
+)
+
+export default async function FeaturedMatches() {
+  const ids = await getFeaturedIds()
+  const stats = await getFeaturedStats(ids.filter((id): id is string => !!id))
 
   return (
     <div style={{ marginBottom: '40px' }}>

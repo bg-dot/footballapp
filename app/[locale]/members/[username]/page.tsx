@@ -1,5 +1,6 @@
 import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/supabase-server'
 import { cache } from 'react'
+import { unstable_cache } from 'next/cache'
 import type { Metadata } from 'next'
 import { timeAgo } from '@/lib/format'
 import Link from 'next/link'
@@ -9,12 +10,15 @@ import { localizedAlternates } from '@/lib/i18n/metadata'
 import FollowButton from '@/components/FollowButton'
 import ShareButton from '@/components/ShareButton'
 import { computeBadges, computeStreak, BadgeLog } from '@/lib/badges'
+import { getMatchStats } from '@/lib/match-stats'
 
 type MatchStats = { watchers: number; likes: number; avgRating: number | null }
 
-// cache() shares this (expensive, multi-query) result between
-// generateMetadata and the page render — it runs once per request.
-const getMemberProfile = cache(async (username: string, locale: 'en' | 'tr' = 'en') => {
+// unstable_cache: the profile is identical for every visitor, so the ~14
+// queries behind it are shared across requests for 60s instead of re-run
+// per view. cache() around it still dedupes generateMetadata + page render
+// within one request. Per-user state (auth, follow check) stays outside.
+const getMemberProfile = cache(unstable_cache(async (username: string, locale: 'en' | 'tr' = 'en') => {
   const supabase = createSupabaseAdminClient()
 
   const { data: user } = await supabase
@@ -81,30 +85,26 @@ const getMemberProfile = cache(async (username: string, locale: 'en' | 'tr' = 'e
       .order('created_at', { ascending: false }).limit(10),
   ])
 
-  // Collect all unique match IDs for batch stat queries
+  // Batched stats from the three trigger-maintained summary tables
+  // (lib/match-stats.ts) — replaces a raw user_match_likes row scan that
+  // pulled every like row for the visible matches and counted them in JS
+  // (O(matches × likes), unbounded payload for a popular match).
   const allMatchIds = Array.from(new Set([
     ...(logsResult.data ?? []).map((r: any) => r.match_id),
     ...(watchlistResult.data ?? []).map((r: any) => r.match_id),
     ...(likedResult.data ?? []).map((r: any) => r.match_id),
   ]))
 
-  const [watchSummary, ratingSummary, likeRows] = allMatchIds.length > 0
-    ? await Promise.all([
-        supabase.from('match_watch_summary').select('match_id, total_watchers').in('match_id', allMatchIds),
-        supabase.from('match_rating_summary').select('match_id, avg_rating').in('match_id', allMatchIds),
-        supabase.from('user_match_likes').select('match_id').in('match_id', allMatchIds),
-      ])
-    : [{ data: [] }, { data: [] }, { data: [] }]
-
+  const rawStats = await getMatchStats(allMatchIds)
   const statsMap: Record<string, MatchStats> = {}
   for (const id of allMatchIds) {
-    const w = (watchSummary.data ?? []).find((r: any) => r.match_id === id)
-    const r = (ratingSummary.data ?? []).find((r: any) => r.match_id === id)
-    const likeCount = (likeRows.data ?? []).filter((r: any) => r.match_id === id).length
+    const s = rawStats[id]
     statsMap[id] = {
-      watchers: w?.total_watchers ?? 0,
-      likes: likeCount,
-      avgRating: r?.avg_rating != null ? Number(r.avg_rating) / 2 : null,
+      watchers: s?.watchers ?? 0,
+      likes: s?.likes ?? 0,
+      // lib/match-stats returns the DB's 10-point average; this page's cards
+      // render the 5-star scale
+      avgRating: s?.avgRating != null ? Number(s.avgRating) / 2 : null,
     }
   }
 
@@ -144,7 +144,7 @@ const getMemberProfile = cache(async (username: string, locale: 'en' | 'tr' = 'e
     avgRating,
     statsMap,
   }
-})
+}, ['member-profile'], { revalidate: 60 }))
 
 export async function generateMetadata(
   { params }: { params: Promise<{ username: string; locale: string }> }

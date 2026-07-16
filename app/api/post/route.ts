@@ -59,7 +59,10 @@ export async function POST(request: Request) {
     .select('id, body, match_id, parent_id, likes_count, created_at')
     .single()
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) {
+    console.error('post insert failed:', error.message)
+    return NextResponse.json({ error: 'Could not create the post. Please try again.' }, { status: 500 })
+  }
   return NextResponse.json({ post: data })
 }
 
@@ -83,7 +86,10 @@ export async function DELETE(request: Request) {
     .select('id')
     .maybeSingle()
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) {
+    console.error('post delete failed:', error.message)
+    return NextResponse.json({ error: 'Could not delete the post. Please try again.' }, { status: 500 })
+  }
   if (!data) return NextResponse.json({ error: 'Post not found' }, { status: 404 })
   return NextResponse.json({ deleted: true })
 }
