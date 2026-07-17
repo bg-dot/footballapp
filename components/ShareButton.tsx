@@ -13,12 +13,16 @@ export default function ShareButton({
   text,
   surface,
   label = 'Share',
+  copiedLabel = 'Copied!',
+  variant = 'button',
 }: {
   path: string
   title?: string
   text?: string
   surface: string
   label?: string
+  copiedLabel?: string
+  variant?: 'button' | 'text'
 }) {
   const [copied, setCopied] = useState(false)
 
@@ -43,18 +47,27 @@ export default function ShareButton({
   return (
     <button
       onClick={share}
-      title="Share"
+      title={label}
+      aria-label={label}
       style={{
-        background: 'transparent', color: '#8a8278', border: '1px solid #3a3a3a',
-        borderRadius: '6px', padding: '6px 14px', fontSize: '12px', fontWeight: 700,
-        cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px',
+        background: 'transparent',
+        color: '#8a8278',
+        border: variant === 'text' ? 'none' : '1px solid #3a3a3a',
+        borderRadius: '6px',
+        padding: variant === 'text' ? 0 : '6px 14px',
+        fontSize: variant === 'text' ? '13px' : '12px',
+        fontWeight: 700,
+        cursor: 'pointer',
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: '6px',
       }}
     >
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" />
         <line x1="8.6" y1="10.5" x2="15.4" y2="6.5" /><line x1="8.6" y1="13.5" x2="15.4" y2="17.5" />
       </svg>
-      {copied ? 'Copied!' : label}
+      {copied ? copiedLabel : label}
     </button>
   )
 }
