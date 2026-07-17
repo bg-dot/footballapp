@@ -52,7 +52,7 @@ export default async function HeroSection({ t }: { t: HeroMessages }) {
   const stats = await getPlatformStats()
 
   return (
-    <section className="w-full" style={{ position: 'relative', marginTop: '-52px', minHeight: '480px', height: '64vw', maxHeight: '696px', background: '#14181c' }}>
+    <section className="hero-section w-full" style={{ position: 'relative', marginTop: '-52px', minHeight: '480px', height: '64vw', maxHeight: '696px', background: 'var(--bg)' }}>
       <Image
         src="/hero-world-cup.jpg"
         alt=""
@@ -62,11 +62,16 @@ export default async function HeroSection({ t }: { t: HeroMessages }) {
         style={{ objectFit: 'cover', objectPosition: 'center 8%' }}
       />
 
-      {/* Dark overlay for readability — symmetric, text sits centered */}
+      {/* Letterboxd-style edge transparency: the photograph dissolves into
+          the page at both sides while the centre remains legible. */}
       <div style={{
         position: 'absolute',
         inset: 0,
-        background: 'radial-gradient(ellipse 90% 90% at 50% 50%, rgba(20,24,28,0.82) 0%, rgba(20,24,28,0.55) 60%, rgba(20,24,28,0.35) 100%)',
+        background: [
+          'linear-gradient(90deg, #0f151b 0%, rgba(15,21,27,0.92) 7%, rgba(15,21,27,0.42) 24%, transparent 40%, transparent 60%, rgba(15,21,27,0.42) 76%, rgba(15,21,27,0.92) 93%, #0f151b 100%)',
+          'radial-gradient(ellipse 76% 82% at 50% 49%, rgba(15,21,27,0.34) 0%, rgba(15,21,27,0.5) 70%, rgba(15,21,27,0.68) 100%)',
+          'linear-gradient(180deg, rgba(15,21,27,0.18) 0%, transparent 48%, rgba(15,21,27,0.34) 100%)',
+        ].join(', '),
       }} />
 
       {/* Bottom fade into page */}
@@ -76,7 +81,7 @@ export default async function HeroSection({ t }: { t: HeroMessages }) {
         left: 0,
         right: 0,
         height: '120px',
-        background: 'linear-gradient(to bottom, transparent, #14181c)',
+        background: 'linear-gradient(to bottom, transparent, var(--bg))',
       }} />
 
       {/* Text content — centered */}
