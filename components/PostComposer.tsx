@@ -108,7 +108,7 @@ export default function PostComposer({ t, autoFocus = false }: { t: ComposerMess
   const overLimit = remaining < 0
 
   return (
-    <div ref={boxRef} style={{
+    <div ref={boxRef} className="post-composer" style={{
       background: '#1e1e1e',
       border: '1px solid #2e2e2e',
       borderRadius: '8px',
@@ -116,6 +116,7 @@ export default function PostComposer({ t, autoFocus = false }: { t: ComposerMess
       marginBottom: '24px',
     }}>
       <textarea
+        className="post-composer-textarea"
         autoFocus={autoFocus}
         value={body}
         onChange={e => setBody(e.target.value)}
@@ -193,7 +194,7 @@ export default function PostComposer({ t, autoFocus = false }: { t: ComposerMess
         </div>
       ) : null}
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: '14px', marginTop: '10px' }}>
+      <div className="post-composer-actions" style={{ display: 'flex', alignItems: 'center', gap: '14px', marginTop: '10px' }}>
         {!tagged && !tagOpen && (
           <button
             type="button"
