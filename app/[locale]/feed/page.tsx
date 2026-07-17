@@ -104,6 +104,7 @@ export default async function FeedPage({
                   post: f.composerPost,
                   tagMatch: f.composerTagMatch,
                   removeTag: f.composerRemoveTag,
+                  error: f.composerError,
                 }}
               />
             </div>
@@ -141,6 +142,9 @@ export default async function FeedPage({
                 generalPost: f.generalPost,
                 matchPost: f.matchPost,
                 joinDiscussion: f.joinDiscussion,
+                reply: f.reply,
+                sharePost: f.sharePost,
+                copied: f.copied,
                 loadingMore: f.loadingMore,
                 endOfFeed: f.endOfFeed,
                 loadFailed: f.loadFailed,
