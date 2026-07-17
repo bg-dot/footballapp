@@ -1,14 +1,13 @@
 // Single source of truth for the site's absolute URL.
 //
 // Resolution order:
-//   1. NEXT_PUBLIC_SITE_URL — set this to the production domain (e.g.
-//      https://90x.app). Required for correct canonicals/OG URLs in prod.
-//   2. VERCEL_URL — preview deployments get a working absolute URL for free.
-//   3. localhost — local dev.
+//   1. NEXT_PUBLIC_SITE_URL — future custom production domain.
+//   2. The current stable public domain. Preview deployments deliberately use
+//      this too, so canonicals, sitemaps and social cards never advertise a
+//      temporary deployment hostname.
 export function siteUrl(): string {
   if (process.env.NEXT_PUBLIC_SITE_URL) return process.env.NEXT_PUBLIC_SITE_URL
-  if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`
-  return 'http://localhost:3000'
+  return 'https://ninetyplusarchive.vercel.app'
 }
 
 export const SITE_NAME = '90X'
