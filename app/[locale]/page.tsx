@@ -6,7 +6,7 @@ import FeaturesSection from '@/components/FeaturesSection'
 import FeaturedMatches from '@/components/FeaturedMatches'
 import YourTeamSection from '@/components/YourTeamSection'
 import WorldCupBanner from '@/components/WorldCupBanner'
-import RecentReviewsSection from '@/components/RecentReviewsSection'
+import CommunityEditorial from '@/components/CommunityEditorial'
 import PopularThisWeek from '@/components/PopularThisWeek'
 import SectionSkeleton from '@/components/SectionSkeleton'
 import SectionErrorBoundary from '@/components/SectionErrorBoundary'
@@ -56,8 +56,8 @@ export default async function HomePage({
         </div>
       </section>
       <SectionErrorBoundary>
-        <Suspense fallback={<SectionSkeleton height={240} />}>
-          <RecentReviewsSection />
+        <Suspense fallback={<SectionSkeleton height={560} />}>
+          <CommunityEditorial locale={hasLocale(locale) ? locale : defaultLocale} />
         </Suspense>
       </SectionErrorBoundary>
       <LeaguesSection />
