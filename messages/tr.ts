@@ -22,6 +22,7 @@ const tr = {
   },
   nav: {
     feed: 'Akış',
+    messages: 'Mesajlar',
     matches: 'Maçlar',
     players: 'Oyuncular',
     game: 'Oyun',
