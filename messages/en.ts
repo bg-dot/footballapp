@@ -15,6 +15,7 @@ const en = {
   },
   nav: {
     feed: 'Feed',
+    messages: 'Messages',
     matches: 'Matches',
     players: 'Players',
     game: 'Game',
