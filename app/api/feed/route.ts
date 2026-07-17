@@ -30,7 +30,7 @@ export async function GET(request: NextRequest) {
     const page = tab === 'following'
       ? await getFollowingFeedPage({ followedIds, cursor, userId: user?.id ?? null })
       : await getDiscoverFeedPage({
-          excludeIds: user ? [...followedIds, user.id] : [],
+          excludeIds: user ? [user.id] : [],
           cursor,
           userId: user?.id ?? null,
         })
