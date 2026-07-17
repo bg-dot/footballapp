@@ -19,6 +19,9 @@ import JsonLd from '@/components/JsonLd'
 import ShareButton from '@/components/ShareButton'
 import SplitBar from '@/components/SplitBar'
 import MatchHeroVideo from '@/components/MatchHeroVideo'
+import MatchPosterCard from '@/components/MatchPosterCard'
+import { getMatchStats } from '@/lib/match-stats'
+import { getFriendsActivity, type FriendActivity } from '@/lib/friends-activity'
 import { sportsEventLd, breadcrumbLd } from '@/lib/seo'
 import { toPercents } from '@/lib/percent'
 
@@ -113,7 +116,33 @@ async function getComments(matchId: string) {
   for (const r of replies ?? []) {
     (byParent[r.parent_id] ??= []).push(r)
   }
-  return comments.map(c => ({ ...c, replies: byParent[c.id] ?? [] }))
+
+  // Letterboxd pairs every review with its author's stars — attach each
+  // author's rating for this match (top-level AND replies, both render
+  // through the same CommentHeader). Owned here so every caller of
+  // getComments gets the complete comment shape.
+  const authorIds = [...new Set([
+    ...comments.map(c => c.user?.id),
+    ...(replies ?? []).map((r: any) => r.user?.id),
+  ].filter(Boolean))]
+  const authorRatings: Record<string, number> = {}
+  if (authorIds.length > 0) {
+    const { data: ratings } = await supabase
+      .from('user_match_ratings')
+      .select('user_id, rating')
+      .eq('match_id', matchId)
+      .in('user_id', authorIds)
+    for (const r of ratings ?? []) authorRatings[r.user_id] = r.rating
+  }
+  const withStars = (c: any) => ({
+    ...c,
+    authorRating: c.user?.id != null ? authorRatings[c.user.id] ?? null : null,
+  })
+
+  return comments.map(c => ({
+    ...withStars(c),
+    replies: (byParent[c.id] ?? []).map(withStars),
+  }))
 }
 
 // The whole user-independent data block, cached across requests for 60s —
@@ -122,8 +151,9 @@ async function getComments(matchId: string) {
 // stays uncached; posted comments appear instantly regardless via
 // MatchActions' optimistic local state.
 const getMatchPublicData = unstable_cache(
-  async (matchId: string) => {
-    const [ratingData, comments, watchCount, likeCount, ratingDist, prediction, bsdData] = await Promise.all([
+  async (matchId: string, seasonId: string | null, kickoffAt: string | null) => {
+    const supabase = createSupabaseAdminClient()
+    const [ratingData, comments, watchCount, likeCount, ratingDist, prediction, bsdData, relatedRes] = await Promise.all([
       getRatingSummary(matchId),
       getComments(matchId),
       getWatchCount(matchId),
@@ -131,8 +161,34 @@ const getMatchPublicData = unstable_cache(
       getRatingDistribution(matchId),
       getPrediction(matchId),
       getBsdMatchData(matchId),
+      // Related matches: same competition season, nearest finished fixtures —
+      // poster row replacing the old bare "More from this competition" link
+      seasonId
+        ? (() => {
+            // .lte only when the anchor kickoff is known — a wall-clock
+            // fallback inside the cached body would freeze an arbitrary
+            // "now" into the 60s cache entry
+            let q = supabase
+              .from('matches')
+              .select(`id, home_score, away_score, kickoff_at, status,
+                home_team:teams!matches_home_team_id_fkey(name),
+                away_team:teams!matches_away_team_id_fkey(name),
+                season:seasons(competition:competitions(name, slug))`)
+              .eq('season_id', seasonId)
+              .eq('status', 'finished')
+              .neq('id', matchId)
+              .order('kickoff_at', { ascending: false })
+              .limit(4)
+            if (kickoffAt) q = q.lte('kickoff_at', kickoffAt)
+            return q
+          })()
+        : Promise.resolve({ data: [] as any[] }),
     ])
-    return { ratingData, comments, watchCount, likeCount, ratingDist, prediction, bsdData }
+
+    const related = ((relatedRes.data ?? []) as any[])
+    const relatedStats = related.length > 0 ? await getMatchStats(related.map(m => m.id)) : {}
+
+    return { ratingData, comments, watchCount, likeCount, ratingDist, prediction, bsdData, related, relatedStats }
   },
   ['match-public-data'],
   { revalidate: 60 }
@@ -218,6 +274,7 @@ async function getRatingDistribution(matchId: string) {
 const NO_INTERACTION = {
   user: null, rating: null, logged: false, watchlisted: false, liked: false,
   attended: false, attendedWith: null, username: null, likedCommentIds: [] as string[],
+  friendsActivity: [] as FriendActivity[],
 }
 
 async function getUserInteraction(matchId: string) {
@@ -226,7 +283,7 @@ async function getUserInteraction(matchId: string) {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return NO_INTERACTION
 
-    const [ratingResult, logResult, watchlistResult, likeResult, userResult, likedCommentsResult] = await Promise.all([
+    const [ratingResult, logResult, watchlistResult, likeResult, userResult, likedCommentsResult, friendsActivity] = await Promise.all([
       supabase.from('user_match_ratings').select('rating').eq('user_id', user.id).eq('match_id', matchId).maybeSingle(),
       // one row carries logged-state + the attendance columns (migrate-90x /
       // migrate-attended-with are long since applied — was two queries)
@@ -237,6 +294,9 @@ async function getUserInteraction(matchId: string) {
       // folded in here (needs only user.id + matchId) instead of a separate
       // sequential round trip after the main Promise.all
       supabase.from('comment_likes').select('comment_id, comment:comments!inner(match_id)').eq('user_id', user.id).eq('comment.match_id', matchId),
+      // Letterboxd's signature social-proof block — shared merge rules live
+      // in lib/friends-activity.ts; per-user by construction, never cached
+      getFriendsActivity(supabase, matchId, user.id),
     ])
 
     return {
@@ -251,6 +311,7 @@ async function getUserInteraction(matchId: string) {
         : null,
       username: userResult.data?.username ?? null,
       likedCommentIds: ((likedCommentsResult.data ?? []) as any[]).map(r => r.comment_id as string),
+      friendsActivity,
     }
   } catch {
     return NO_INTERACTION
@@ -286,11 +347,19 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
   const match = await getMatch(id)
   if (!match) notFound()
 
-  const [{ ratingData, comments, watchCount, likeCount, ratingDist, prediction, bsdData }, userInteraction] = await Promise.all([
-    getMatchPublicData(match.id),
+  const [{ ratingData, comments, watchCount, likeCount, ratingDist, prediction, bsdData, related, relatedStats }, userInteraction] = await Promise.all([
+    getMatchPublicData(match.id, match.season_id ?? null, match.kickoff_at ?? null),
     getUserInteraction(match.id),
   ])
   const likedCommentIds = userInteraction.likedCommentIds
+
+  // Friends social-proof strip: count + average of followed users' ratings
+  // (ratings stored 1-10, displayed on the 5-star scale)
+  const friends = userInteraction.friendsActivity
+  const friendsRated = friends.filter(f => f.rating !== null)
+  const friendsAvg = friendsRated.length > 0
+    ? friendsRated.reduce((s, f) => s + (f.rating ?? 0), 0) / friendsRated.length / 2
+    : null
 
   const isLive = match.status === 'live' || match.status === 'halftime'
   const isFinished = match.status === 'finished'
@@ -556,6 +625,42 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
                 ))}
               </div>
 
+              {/* Watched by people you follow — Letterboxd's social-proof block */}
+              {friends.length > 0 && (
+                <div style={{
+                  display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap',
+                  background: '#181818', border: '1px solid #242424',
+                  borderRadius: '10px', padding: '12px 16px', marginBottom: '14px',
+                }}>
+                  <div style={{ display: 'flex' }}>
+                    {friends.slice(0, 6).map((f, i) => (
+                      <Link key={f.username} href={`/members/${f.username}`} title={f.username}
+                        style={{ marginLeft: i === 0 ? 0 : '-8px', zIndex: 6 - i, position: 'relative' }}>
+                        {f.avatar_url ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={f.avatar_url} alt={f.username} style={{
+                            width: 28, height: 28, borderRadius: '50%', objectFit: 'cover',
+                            border: '2px solid #181818', display: 'block',
+                          }} />
+                        ) : (
+                          <span style={{
+                            width: 28, height: 28, borderRadius: '50%', background: '#2e2e2e',
+                            border: '2px solid #181818', display: 'flex', alignItems: 'center',
+                            justifyContent: 'center', fontSize: '11px', fontWeight: 700, color: '#8a8278',
+                          }}>{f.username[0]?.toUpperCase()}</span>
+                        )}
+                      </Link>
+                    ))}
+                  </div>
+                  <div style={{ fontSize: '13px', color: '#ddd8cc' }}>
+                    <strong>{friends.length}</strong> {friends.length === 1 ? 'person' : 'people'} you follow {friends.length === 1 ? 'has' : 'have'} seen this
+                    {friendsAvg !== null && (
+                      <span style={{ color: '#c8a040', marginLeft: '8px' }}>★ {friendsAvg.toFixed(1)} avg</span>
+                    )}
+                  </div>
+                </div>
+              )}
+
               {/* Rating distribution + avg */}
               {ratingData ? (
                 <div style={{
@@ -809,13 +914,20 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
               )}
             </div>
 
-            {/* More from this competition */}
+            {/* More from this competition — related-match posters, not a bare link */}
             <div>
               <div className="section-header">
                 <span style={{ fontFamily: 'Georgia, serif', fontSize: '14px', fontWeight: 700, color: '#eee8dc' }}>
                   More from this competition
                 </span>
               </div>
+              {related.length > 0 && (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '10px', margin: '10px 0' }}>
+                  {related.map((m: any) => (
+                    <MatchPosterCard key={m.id} match={m} stats={relatedStats[m.id]} />
+                  ))}
+                </div>
+              )}
               <Link href={`/matches?competition=${match.season?.competition?.slug}`} style={{
                 display: 'block',
                 fontSize: '13px',

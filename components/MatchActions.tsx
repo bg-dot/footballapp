@@ -4,6 +4,7 @@ import { timeAgo } from '@/lib/format'
 import Link from 'next/link'
 import dynamic from 'next/dynamic'
 import type { TicketData } from './MatchTicket'
+import StarRow from './StarRow'
 import { track } from '@/lib/analytics'
 
 // The ticket canvas only ever renders once a user opens it (ticketOpen
@@ -18,6 +19,9 @@ type Comment = {
   likes_count: number
   user: { username: string; avatar_url: string | null } | null
   replies?: Comment[]
+  // author's 2-10 rating for this match, attached server-side — Letterboxd
+  // pairs every review with its author's stars
+  authorRating?: number | null
 }
 
 
@@ -680,11 +684,13 @@ export default function MatchActions({
 }
 
 function CommentHeader({ c }: { c: Comment }) {
+  const stars = c.authorRating != null ? Math.round(c.authorRating / 2) : null
   return (
     <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px', marginBottom: '6px' }}>
       <Link href={`/members/${c.user?.username ?? ''}`} style={{ fontSize: '13px', fontWeight: 600, color: '#c8946a' }}>
         {c.user?.username || 'anonymous'}
       </Link>
+      {stars !== null && <StarRow stars={stars} />}
       <span style={{ fontSize: '11px', color: '#525050' }}>
         {timeAgo(c.created_at)}
       </span>

@@ -186,7 +186,9 @@ export default async function MatchesPage(props: {
   const round = String(sp.round ?? '')
   const season = String(sp.season ?? '')
   const viewParam = sp.view === 'grid' || sp.view === 'list' ? sp.view : null
-  const view: 'list' | 'grid' = viewParam ?? ((await cookies()).get('matches_view')?.value === 'grid' ? 'grid' : 'list')
+  // Poster grid is the Letterboxd-native default; list stays one click away
+  // and sticks via the cookie once chosen.
+  const view: 'list' | 'grid' = viewParam ?? ((await cookies()).get('matches_view')?.value === 'list' ? 'list' : 'grid')
 
   const [competitions, { matches, total }] = await Promise.all([
     getCompetitions(),
