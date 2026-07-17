@@ -13,6 +13,9 @@ export type ComposerMessages = {
   replyPlaceholder?: string
   reply?: string
   error?: string
+  referTo?: string
+  stats?: string
+  lineups?: string
 }
 
 type MatchHit = {
@@ -46,6 +49,7 @@ export default function PostComposer({
   const router = useRouter()
   const [body, setBody] = useState('')
   const [tagged, setTagged] = useState<{ id: string; label: string } | null>(null)
+  const [matchReference, setMatchReference] = useState<'stats' | 'lineups' | null>(null)
   const [tagQuery, setTagQuery] = useState('')
   const [tagOpen, setTagOpen] = useState(false)
   const [hits, setHits] = useState<MatchHit[]>([])
@@ -93,7 +97,12 @@ export default function PostComposer({
       const res = await fetch('/api/post', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ body: text, match_id: parentId ? null : tagged?.id ?? null, parent_id: parentId ?? null }),
+        body: JSON.stringify({
+          body: text,
+          match_id: parentId ? null : tagged?.id ?? null,
+          parent_id: parentId ?? null,
+          match_reference: parentId ? null : matchReference,
+        }),
       })
       if (res.status === 401) {
         router.push('/login')
@@ -106,6 +115,7 @@ export default function PostComposer({
       }
       setBody('')
       setTagged(null)
+      setMatchReference(null)
       setTagQuery('')
       setTagOpen(false)
       track(parentId ? 'post_replied' : 'post_created', { match_tagged: Boolean(tagged) })
@@ -161,7 +171,7 @@ export default function PostComposer({
           </span>
           <button
             type="button"
-            onClick={() => setTagged(null)}
+            onClick={() => { setTagged(null); setMatchReference(null) }}
             style={{ background: 'none', border: 'none', color: '#6a665c', fontSize: '12px', cursor: 'pointer', padding: 0 }}
           >
             {t.removeTag}
@@ -192,7 +202,7 @@ export default function PostComposer({
                 <button
                   key={m.id}
                   type="button"
-                  onClick={() => { setTagged({ id: m.id, label: hitLabel(m) }); setTagOpen(false) }}
+                  onClick={() => { setTagged({ id: m.id, label: hitLabel(m) }); setMatchReference(null); setTagOpen(false) }}
                   style={{
                     display: 'block', width: '100%', textAlign: 'left',
                     background: 'none', border: 'none', borderBottom: '1px solid #282828',
@@ -206,6 +216,38 @@ export default function PostComposer({
           )}
         </div>
       ) : null}
+
+      {tagged && !parentId && (
+        <fieldset style={{ border: 0, padding: 0, margin: '12px 0 0' }}>
+          <legend style={{ fontSize: '11px', color: '#8a8278', marginBottom: '7px' }}>
+            {t.referTo ?? 'Reference a match section'}
+          </legend>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            {([
+              ['stats', t.stats ?? 'Statistics'],
+              ['lineups', t.lineups ?? 'Lineups'],
+            ] as const).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={matchReference === value}
+                onClick={() => setMatchReference(current => current === value ? null : value)}
+                style={{
+                  border: matchReference === value ? '1px solid #4fbfbf' : '1px solid #3a3a3a',
+                  background: matchReference === value ? 'rgba(79,191,191,0.12)' : '#181818',
+                  color: matchReference === value ? '#79d4d1' : '#8a8278',
+                  borderRadius: '999px',
+                  padding: '5px 10px',
+                  fontSize: '12px',
+                  cursor: 'pointer',
+                }}
+              >
+                {value === 'stats' ? '▥' : '☷'} {label}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      )}
 
       <div className="post-composer-actions" style={{ display: 'flex', alignItems: 'center', gap: '14px', marginTop: '10px' }}>
         {!parentId && !tagged && !tagOpen && (
