@@ -7,6 +7,35 @@ import SplitBar from './SplitBar'
 
 export type StatRow = { label: string; home: number | string; away: number | string }
 
+const TURKISH_LABELS: Record<string, string> = {
+  'Ball possession': 'Topa sahip olma',
+  'Expected goals': 'Beklenen gol',
+  'Xg': 'Beklenen gol',
+  'Total shots': 'Toplam şut',
+  'Shots on target': 'İsabetli şut',
+  'Shots off target': 'İsabetsiz şut',
+  'Blocked shots': 'Engellenen şut',
+  'Big chances': 'Net gol pozisyonu',
+  'Big chances scored': 'Değerlendirilen net pozisyon',
+  'Big chances missed': 'Kaçan net pozisyon',
+  'Corner kicks': 'Korner',
+  'Accurate passes': 'İsabetli pas',
+  'Pass accuracy pct': 'Pas isabeti',
+  'Fouls': 'Faul',
+  'Yellow cards': 'Sarı kart',
+  'Red cards': 'Kırmızı kart',
+  'Offsides': 'Ofsayt',
+  'Goalkeeper saves': 'Kaleci kurtarışı',
+  'Tackles': 'Top kapma',
+  'Clearances': 'Uzaklaştırma',
+  'Interceptions': 'Araya girme',
+  'Touches in opposition box': 'Rakip ceza sahasında dokunuş',
+}
+
+function translatedLabel(label: string, locale: 'en' | 'tr') {
+  return locale === 'tr' ? (TURKISH_LABELS[label] ?? label) : label
+}
+
 function toLabel(key: string) {
   return key
     .replace(/[_-]/g, ' ')
@@ -99,10 +128,11 @@ function asNumber(v: number | string): number {
   return Number.isFinite(n) ? n : 0
 }
 
-export default function MatchStats({ rows, homeName, awayName }: {
+export default function MatchStats({ rows, homeName, awayName, locale = 'en' }: {
   rows: StatRow[]
   homeName: string
   awayName: string
+  locale?: 'en' | 'tr'
 }) {
   return (
     <div>
@@ -127,7 +157,7 @@ export default function MatchStats({ rows, homeName, awayName }: {
               fontSize: '13px', marginBottom: '5px',
             }}>
               <div style={{ color: '#ddd8cc', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{row.home}</div>
-              <div style={{ color: '#6a6460', fontSize: '12px' }}>{row.label}</div>
+              <div style={{ color: '#6a6460', fontSize: '12px' }}>{translatedLabel(row.label, locale)}</div>
               <div style={{ textAlign: 'right', color: '#ddd8cc', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{row.away}</div>
             </div>
             <SplitBar segments={[
