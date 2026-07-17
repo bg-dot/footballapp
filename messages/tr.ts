@@ -296,7 +296,7 @@ const tr = {
       username: 'Kullanıcı adı',
       email: 'E-posta adresi',
       password: 'Şifre',
-      passwordHint: 'En az 6 karakter',
+      passwordHint: 'En az 10 karakter; başka yerde kullanmadığın bir parola seç',
       creating: 'Hesap oluşturuluyor…',
       create: 'Hesap oluştur',
       haveAccount: 'Zaten hesabın var mı?',

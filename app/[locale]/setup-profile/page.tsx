@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import TeamPicker, { PickedTeam } from '@/components/TeamPicker'
 import { track } from '@/lib/analytics'
+import { useLocale, useLocaleHref } from '@/lib/i18n/client'
 
 const inputStyle: React.CSSProperties = {
   width: '100%',
@@ -29,6 +30,9 @@ const labelStyle: React.CSSProperties = {
 
 export default function SetupProfilePage() {
   const router = useRouter()
+  const locale = useLocale()
+  const localeHref = useLocaleHref()
+  const tr = locale === 'tr'
   const [supabase] = useState(createSupabaseBrowserClient)
   const [username, setUsername] = useState('')
   const [bio, setBio] = useState('')
@@ -42,7 +46,7 @@ export default function SetupProfilePage() {
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
-      if (!session) { router.push('/login'); return }
+      if (!session) { router.push(localeHref('/login')); return }
       setUserId(session.user.id)
 
       supabase
@@ -55,32 +59,45 @@ export default function SetupProfilePage() {
           if (data?.avatar_url) setAvatarUrl(data.avatar_url)
         })
     })
-  }, [supabase, router])
+  }, [supabase, router, localeHref])
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     if (!file) return
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 2 * 1024 * 1024) {
+      setError(tr ? 'Fotoğraf JPG, PNG veya WebP olmalı ve 2 MB’ı geçmemeli.' : 'Photo must be JPG, PNG or WebP and no larger than 2 MB.')
+      e.target.value = ''
+      return
+    }
+    setError(null)
     setAvatarFile(file)
-    setAvatarPreview(URL.createObjectURL(file))
+    setAvatarPreview(current => {
+      if (current) URL.revokeObjectURL(current)
+      return URL.createObjectURL(file)
+    })
   }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (!userId) return
+    if (!favoriteTeam) {
+      setError(tr ? 'Akışını kişiselleştirmek için favori takımını seç.' : 'Choose your favorite team to personalize your feed.')
+      return
+    }
     setLoading(true)
     setError(null)
 
     let finalAvatarUrl = avatarUrl
 
     if (avatarFile) {
-      const ext = avatarFile.name.split('.').pop()
-      const path = `${userId}/avatar.${ext}`
+      const extension = avatarFile.type === 'image/png' ? 'png' : avatarFile.type === 'image/webp' ? 'webp' : 'jpg'
+      const path = `${userId}/avatar.${extension}`
       const { error: uploadError } = await supabase.storage
         .from('avatars')
-        .upload(path, avatarFile, { upsert: true })
+        .upload(path, avatarFile, { upsert: true, contentType: avatarFile.type })
 
       if (uploadError) {
-        setError('Photo upload failed: ' + uploadError.message)
+        setError((tr ? 'Fotoğraf yüklenemedi: ' : 'Photo upload failed: ') + uploadError.message)
         setLoading(false)
         return
       }
@@ -103,7 +120,7 @@ export default function SetupProfilePage() {
     }
 
     track('signup_completed')
-    router.push('/welcome')
+    router.push(localeHref('/welcome'))
     router.refresh()
   }
 
@@ -126,10 +143,10 @@ export default function SetupProfilePage() {
           marginBottom: '8px',
           textAlign: 'center',
         }}>
-          Set up your profile
+          {tr ? 'Profilini oluştur' : 'Set up your profile'}
         </h1>
         <p style={{ fontSize: '13px', color: '#8a8278', textAlign: 'center', marginBottom: '28px' }}>
-          Choose a username and add a photo
+          {tr ? 'Takımını seç; akışını ilk günden sana göre hazırlayalım.' : 'Pick your team so your feed feels personal from day one.'}
         </p>
 
         <div style={{
@@ -167,7 +184,7 @@ export default function SetupProfilePage() {
                 justifyContent: 'center',
               }}>
                 {displayAvatar ? (
-                  <img src={displayAvatar} alt="Avatar" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  <img src={displayAvatar} alt={tr ? 'Profil fotoğrafı' : 'Profile photo'} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                 ) : (
                   <span style={{ fontSize: '32px', color: '#525050' }}>👤</span>
                 )}
@@ -178,7 +195,7 @@ export default function SetupProfilePage() {
                 cursor: 'pointer',
                 fontWeight: 600,
               }}>
-                {displayAvatar ? 'Change photo' : 'Upload photo'}
+                {displayAvatar ? (tr ? 'Fotoğrafı değiştir' : 'Change photo') : (tr ? 'Fotoğraf yükle' : 'Upload photo')}
                 <input
                   type="file"
                   accept="image/*"
@@ -190,7 +207,7 @@ export default function SetupProfilePage() {
 
             {/* Username */}
             <div style={{ marginBottom: '24px' }}>
-              <label style={labelStyle}>Username</label>
+              <label style={labelStyle}>{tr ? 'Kullanıcı adı' : 'Username'}</label>
               <input
                 type="text"
                 value={username}
@@ -202,25 +219,25 @@ export default function SetupProfilePage() {
                 style={inputStyle}
               />
               <div style={{ fontSize: '11px', color: '#525050', marginTop: '5px' }}>
-                Letters, numbers and underscores only
+                {tr ? 'Yalnızca harf, rakam ve alt çizgi' : 'Letters, numbers and underscores only'}
               </div>
             </div>
 
             {/* Favorite team */}
             <div style={{ marginBottom: '24px' }}>
-              <label style={labelStyle}>Favorite team <span style={{ fontWeight: 400, textTransform: 'none', color: '#525050' }}>(optional)</span></label>
+              <label style={labelStyle}>{tr ? 'Favori takım' : 'Favorite team'} <span style={{ fontWeight: 400, textTransform: 'none', color: '#c8782a' }}>({tr ? 'gerekli' : 'required'})</span></label>
               <TeamPicker value={favoriteTeam} onChange={setFavoriteTeam} />
             </div>
 
             {/* Bio */}
             <div style={{ marginBottom: '24px' }}>
-              <label style={labelStyle}>Bio <span style={{ fontWeight: 400, textTransform: 'none', color: '#525050' }}>(optional)</span></label>
+              <label style={labelStyle}>{tr ? 'Hakkında' : 'Bio'} <span style={{ fontWeight: 400, textTransform: 'none', color: '#525050' }}>({tr ? 'isteğe bağlı' : 'optional'})</span></label>
               <textarea
                 value={bio}
                 onChange={e => setBio(e.target.value)}
                 maxLength={200}
                 rows={3}
-                placeholder="Tell others about yourself…"
+                placeholder={tr ? 'Kendinden ve futbol tutkundan bahset…' : 'Tell others about yourself…'}
                 style={{
                   ...inputStyle,
                   resize: 'vertical',
@@ -231,7 +248,7 @@ export default function SetupProfilePage() {
 
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || !favoriteTeam}
               style={{
                 width: '100%',
                 background: '#c8782a',
@@ -241,11 +258,11 @@ export default function SetupProfilePage() {
                 padding: '11px',
                 fontSize: '14px',
                 fontWeight: 600,
-                cursor: loading ? 'not-allowed' : 'pointer',
-                opacity: loading ? 0.7 : 1,
+                cursor: loading || !favoriteTeam ? 'not-allowed' : 'pointer',
+                opacity: loading || !favoriteTeam ? 0.7 : 1,
               }}
             >
-              {loading ? 'Saving…' : 'Continue'}
+              {loading ? (tr ? 'Kaydediliyor…' : 'Saving…') : (tr ? 'Devam et' : 'Continue')}
             </button>
           </form>
         </div>

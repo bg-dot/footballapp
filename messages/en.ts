@@ -289,7 +289,7 @@ const en = {
       username: 'Username',
       email: 'Email address',
       password: 'Password',
-      passwordHint: 'At least 6 characters',
+      passwordHint: 'At least 10 characters; use a unique passphrase',
       creating: 'Creating account…',
       create: 'Create account',
       haveAccount: 'Already have an account?',
