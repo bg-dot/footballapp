@@ -1,4 +1,5 @@
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
+import { teamJoins } from '@/lib/match-select'
 import Link from 'next/link'
 import RoundSelect from './RoundSelect'
 import SeasonSelect from './SeasonSelect'
@@ -86,8 +87,7 @@ async function getMatchesForRound(
     .from('matches')
     .select(`
       id, home_score, away_score, kickoff_at, status,
-      home_team:teams!matches_home_team_id_fkey(name),
-      away_team:teams!matches_away_team_id_fkey(name)
+      ${teamJoins()}
     `)
     .in('season_id', seasonIds)
     .eq('round', round)

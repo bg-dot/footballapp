@@ -137,6 +137,12 @@ const en = {
     seeFullMatch: 'See the full match →',
     signIn: 'Sign in',
     signInSuffix: ' to play and build your streak.',
+    howOthersDid: 'How everyone else did today',
+    distributionExact: '{n} exact',
+    distributionClose: '{n} close',
+    distributionMiss: '{n} missed',
+    noPlaysYet: 'You\'re the first to play today.',
+    beatTheModel: 'Beat the Model this week →',
   },
   leagues: {
     breadcrumbHome: 'Home',

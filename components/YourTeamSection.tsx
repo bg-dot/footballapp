@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { createSupabaseBrowserClient } from '@/lib/supabase-browser'
+import { teamJoins } from '@/lib/match-select'
 import SectionSkeleton from './SectionSkeleton'
 
 type TeamMatch = {
@@ -40,8 +41,7 @@ export default function YourTeamSection() {
 
       const select = `
         id, home_score, away_score, status, kickoff_at,
-        home_team:teams!matches_home_team_id_fkey(name),
-        away_team:teams!matches_away_team_id_fkey(name)
+        ${teamJoins()}
       `
       const [nextRes, recentRes] = await Promise.all([
         supabase.from('matches').select(select)

@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import FollowButton from '@/components/FollowButton'
+import Avatar from '@/components/Avatar'
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
 
 export type SuggestedUser = {
@@ -93,19 +94,7 @@ export default function FollowSuggestions({ users }: { users: SuggestedUser[] })
             padding: '10px 14px',
           }}
         >
-          <div style={{
-            width: '34px', height: '34px', borderRadius: '50%', background: '#2a2a2a',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            fontSize: '14px', fontWeight: 700, color: '#8a8278', flexShrink: 0,
-            overflow: 'hidden',
-          }}>
-            {u.avatar_url ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={u.avatar_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-            ) : (
-              u.username[0]?.toUpperCase()
-            )}
-          </div>
+          <Avatar url={u.avatar_url} username={u.username} size={34} />
           <div style={{ flex: 1, minWidth: 0 }}>
             <Link href={`/members/${u.username}`} style={{ fontSize: '14px', fontWeight: 700, color: '#eee8dc' }}>
               @{u.username}

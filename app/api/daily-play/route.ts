@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { requireUser } from '@/lib/api-auth'
-import { getDailyMatch, todayUTC, dailyPoints, computeDailyStreak } from '@/lib/daily'
+import { getDailyMatch, todayUTC, dailyPoints, computeDailyStreak, getDailyDistribution } from '@/lib/daily'
 
 // Submit today's daily-game guess. One play per UTC day (DB unique constraint).
 export async function POST(request: Request) {
@@ -42,12 +42,15 @@ export async function POST(request: Request) {
     )
   }
 
-  const { data: plays } = await supabase
-    .from('user_daily_plays')
-    .select('day')
-    .eq('user_id', session.user.id)
-    .order('day', { ascending: false })
-    .limit(60)
+  const [{ data: plays }, distribution] = await Promise.all([
+    supabase
+      .from('user_daily_plays')
+      .select('day')
+      .eq('user_id', session.user.id)
+      .order('day', { ascending: false })
+      .limit(60),
+    getDailyDistribution(day),
+  ])
   const streak = computeDailyStreak((plays ?? []).map(p => p.day), day)
 
   return NextResponse.json({
@@ -55,5 +58,6 @@ export async function POST(request: Request) {
     home_score: match.home_score,
     away_score: match.away_score,
     streak,
+    distribution,
   })
 }

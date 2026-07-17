@@ -6,6 +6,7 @@ import { getDictionary } from '@/lib/i18n/dictionaries'
 import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/supabase-server'
 import FollowSuggestions, { getFollowSuggestions } from '@/components/FollowSuggestions'
 import QuickLogButton from '@/components/QuickLogButton'
+import { teamJoins } from '@/lib/match-select'
 
 export const metadata: Metadata = {
   title: 'Welcome',
@@ -52,8 +53,7 @@ export default async function WelcomePage({
       .from('matches')
       .select(`
         id, home_score, away_score, kickoff_at,
-        home_team:teams!matches_home_team_id_fkey(name),
-        away_team:teams!matches_away_team_id_fkey(name)
+        ${teamJoins()}
       `)
       .or(`home_team_id.eq.${favoriteTeam.id},away_team_id.eq.${favoriteTeam.id}`)
       .eq('status', 'finished')

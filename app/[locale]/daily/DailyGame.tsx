@@ -22,7 +22,15 @@ export type DailyMessages = {
   seeFullMatch: string
   signIn: string
   signInSuffix: string
+  howOthersDid: string
+  distributionExact: string
+  distributionClose: string
+  distributionMiss: string
+  noPlaysYet: string
+  beatTheModel: string
 }
+
+export type DailyDistribution = { total: number; exact: number; close: number; miss: number }
 
 export type DailyClientMatch = {
   id: string
@@ -68,12 +76,14 @@ function resultLine(points: number, m: DailyMessages): string {
 export default function DailyGame({
   match,
   played,
+  distribution: initialDistribution,
   isLoggedIn,
   locale,
   messages: m,
 }: {
   match: DailyClientMatch
   played: DailyPlayed | null
+  distribution: DailyDistribution | null
   isLoggedIn: boolean
   locale: Locale
   messages: DailyMessages
@@ -81,6 +91,7 @@ export default function DailyGame({
   const [home, setHome] = useState('')
   const [away, setAway] = useState('')
   const [result, setResult] = useState<DailyPlayed | null>(played)
+  const [distribution, setDistribution] = useState<DailyDistribution | null>(initialDistribution)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [shared, setShared] = useState(false)
@@ -128,6 +139,7 @@ export default function DailyGame({
         points: json.points,
         streak: json.streak,
       })
+      setDistribution(json.distribution ?? null)
     }
     setSubmitting(false)
   }
@@ -227,6 +239,40 @@ export default function DailyGame({
               {m.seeFullMatch}
             </Link>
           </div>
+
+          {distribution && (
+            <div style={{ marginTop: '24px', paddingTop: '20px', borderTop: '1px solid #2e2e2e', textAlign: 'left' }}>
+              <div style={{ fontSize: '11px', fontWeight: 700, color: '#8a8278', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '10px' }}>
+                {m.howOthersDid}
+              </div>
+              {distribution.total === 0 ? (
+                <div style={{ fontSize: '13px', color: '#525050', fontStyle: 'italic' }}>{m.noPlaysYet}</div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  {[
+                    { key: 'exact', count: distribution.exact, label: t(m.distributionExact, { n: distribution.exact }), color: '#6dc86b' },
+                    { key: 'close', count: distribution.close, label: t(m.distributionClose, { n: distribution.close }), color: '#c8a040' },
+                    { key: 'miss', count: distribution.miss, label: t(m.distributionMiss, { n: distribution.miss }), color: '#8a8278' },
+                  ].map(row => (
+                    <div key={row.key} style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <div style={{ flex: 1, height: '6px', borderRadius: '3px', background: '#2a2a2a', overflow: 'hidden' }}>
+                        <div style={{
+                          width: `${Math.round((row.count / distribution.total) * 100)}%`,
+                          height: '100%', background: row.color, borderRadius: '3px',
+                        }} />
+                      </div>
+                      <span style={{ fontSize: '12px', color: '#8a8278', minWidth: '70px', textAlign: 'right' }}>{row.label}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div style={{ marginTop: '16px' }}>
+                <Link href="/game" style={{ fontSize: '13px', color: '#c8782a', fontWeight: 600 }}>
+                  {m.beatTheModel}
+                </Link>
+              </div>
+            </div>
+          )}
         </div>
       ) : isLoggedIn ? (
         <>

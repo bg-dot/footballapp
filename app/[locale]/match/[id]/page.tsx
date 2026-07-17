@@ -20,6 +20,7 @@ import ShareButton from '@/components/ShareButton'
 import SplitBar from '@/components/SplitBar'
 import MatchHeroVideo from '@/components/MatchHeroVideo'
 import MatchPosterCard from '@/components/MatchPosterCard'
+import Avatar from '@/components/Avatar'
 import { getMatchStats } from '@/lib/match-stats'
 import { getFriendsActivity, type FriendActivity } from '@/lib/friends-activity'
 import { sportsEventLd, breadcrumbLd } from '@/lib/seo'
@@ -635,20 +636,14 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
                   <div style={{ display: 'flex' }}>
                     {friends.slice(0, 6).map((f, i) => (
                       <Link key={f.username} href={`/members/${f.username}`} title={f.username}
-                        style={{ marginLeft: i === 0 ? 0 : '-8px', zIndex: 6 - i, position: 'relative' }}>
-                        {f.avatar_url ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img src={f.avatar_url} alt={f.username} style={{
-                            width: 28, height: 28, borderRadius: '50%', objectFit: 'cover',
-                            border: '2px solid #181818', display: 'block',
-                          }} />
-                        ) : (
-                          <span style={{
-                            width: 28, height: 28, borderRadius: '50%', background: '#2e2e2e',
-                            border: '2px solid #181818', display: 'flex', alignItems: 'center',
-                            justifyContent: 'center', fontSize: '11px', fontWeight: 700, color: '#8a8278',
-                          }}>{f.username[0]?.toUpperCase()}</span>
-                        )}
+                        style={{ marginLeft: i === 0 ? 0 : '-8px', zIndex: 6 - i, position: 'relative', display: 'block' }}>
+                        <Avatar
+                          url={f.avatar_url}
+                          username={f.username}
+                          size={28}
+                          background="#2e2e2e"
+                          style={{ border: '2px solid #181818' }}
+                        />
                       </Link>
                     ))}
                   </div>

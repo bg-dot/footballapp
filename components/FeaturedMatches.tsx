@@ -1,5 +1,6 @@
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
 import { getMatchStats } from '@/lib/match-stats'
+import { teamJoins } from '@/lib/match-select'
 import { unstable_cache } from 'next/cache'
 import PosterStatsOverlay from './PosterStatsOverlay'
 import Image from 'next/image'
@@ -97,8 +98,7 @@ async function findMatchId(
     .from('matches')
     .select(`
       id,
-      home_team:teams!matches_home_team_id_fkey(name),
-      away_team:teams!matches_away_team_id_fkey(name)
+      ${teamJoins()}
     `)
     .gte('kickoff_at', `${f.dateFrom}T00:00:00`)
     .lte('kickoff_at', `${f.dateTo}T23:59:59`)

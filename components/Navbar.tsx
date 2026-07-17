@@ -4,6 +4,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { createSupabaseBrowserClient } from '@/lib/supabase-browser'
 import NotificationsBell from './NotificationsBell'
+import Avatar from './Avatar'
 import SearchBox from './SearchBox'
 import LocaleSwitcher from './LocaleSwitcher'
 import { useLocale, useMessages } from '@/lib/i18n/client'
@@ -199,7 +200,7 @@ export default function Navbar() {
                     borderRadius: '4px',
                   }}
                 >
-                  <Avatar url={avatarUrl} name={username} size={24} />
+                  <Avatar url={avatarUrl} username={username} size={24} background="var(--border2)" />
                   {username}
                   <svg width="10" height="6" viewBox="0 0 10 6" fill="none" style={{ marginLeft: '2px', opacity: 0.6 }}>
                     <path d="M1 1l4 4 4-4" stroke="#8a8278" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
@@ -258,7 +259,7 @@ export default function Navbar() {
             </Link>}
             {username ? (
               <Link href={`/members/${username}`}>
-                <Avatar url={avatarUrl} name={username} size={28} />
+                <Avatar url={avatarUrl} username={username} size={28} background="var(--border2)" />
               </Link>
             ) : username === null ? (
               <Link href="/login" style={{ fontSize: '13px', color: '#c8782a', fontWeight: 600 }}>
@@ -371,21 +372,6 @@ export default function Navbar() {
         </div>
       )}
     </>
-  )
-}
-
-function Avatar({ url, name, size }: { url: string | null; name: string; size: number }) {
-  if (url) {
-    return <img src={url} alt={name} style={{ width: size, height: size, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} />
-  }
-  return (
-    <div style={{
-      width: size, height: size, borderRadius: '50%',
-      background: 'var(--border2)', display: 'flex', alignItems: 'center',
-      justifyContent: 'center', fontSize: size * 0.45, color: '#8a8278', flexShrink: 0,
-    }}>
-      {name[0].toUpperCase()}
-    </div>
   )
 }
 

@@ -1,5 +1,6 @@
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
 import Link from 'next/link'
+import Avatar from '@/components/Avatar'
 import { notFound } from 'next/navigation'
 
 export default async function FollowingPage({
@@ -57,17 +58,7 @@ function UserRow({ user }: { user: any }) {
         display: 'flex', alignItems: 'center', gap: '14px',
         padding: '12px 16px', borderRadius: '6px',
       }}>
-        <div style={{
-          width: '40px', height: '40px', borderRadius: '50%',
-          background: '#2e2e2e', flexShrink: 0, overflow: 'hidden',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          fontSize: '16px', color: '#525050',
-        }}>
-          {user.avatar_url
-            ? <img src={user.avatar_url} alt={user.username} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-            : user.username[0].toUpperCase()
-          }
-        </div>
+        <Avatar url={user.avatar_url} username={user.username} size={40} background="#2e2e2e" color="#525050" style={{ fontSize: '16px' }} />
         <div>
           <div style={{ fontSize: '14px', fontWeight: 600, color: '#ddd8cc' }}>{user.username}</div>
           {user.bio && (
