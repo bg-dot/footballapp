@@ -1,31 +1,35 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import { timeAgo } from '@/lib/format'
-import Link from 'next/link'
+import Link from '@/components/LocaleLink'
+import { useLocale } from '@/lib/i18n/client'
 import { createSupabaseBrowserClient } from '@/lib/supabase-browser'
 
 type Notification = {
   id: string
   type: 'follow' | 'reply' | 'comment_like' | 'post_like' | 'post_reply'
   match_id: string | null
+  post_id: string | null
   read: boolean
   created_at: string
   actor: { username: string; avatar_url: string | null } | null
 }
 
 
-function label(n: Notification): string {
+function label(n: Notification, locale: 'en' | 'tr'): string {
+  const tr = locale === 'tr'
   switch (n.type) {
-    case 'follow': return 'started following you'
-    case 'reply': return 'replied to your comment'
-    case 'comment_like': return 'liked your comment'
-    case 'post_like': return 'liked your take'
-    case 'post_reply': return 'replied to your take'
+    case 'follow': return tr ? 'seni takip etmeye başladı' : 'started following you'
+    case 'reply': return tr ? 'yorumuna yanıt verdi' : 'replied to your comment'
+    case 'comment_like': return tr ? 'yorumunu beğendi' : 'liked your comment'
+    case 'post_like': return tr ? 'gönderini beğendi' : 'liked your post'
+    case 'post_reply': return tr ? 'gönderine yanıt verdi' : 'replied to your post'
   }
 }
 
 export default function NotificationsBell({ userId }: { userId: string }) {
   const [supabase] = useState(createSupabaseBrowserClient)
+  const locale = useLocale()
   const [items, setItems] = useState<Notification[]>([])
   const [unread, setUnread] = useState(0)
   const [open, setOpen] = useState(false)
@@ -34,7 +38,7 @@ export default function NotificationsBell({ userId }: { userId: string }) {
   async function load() {
     const { data, error } = await supabase
       .from('notifications')
-      .select('id, type, match_id, read, created_at, actor:users!notifications_actor_id_fkey(username, avatar_url)')
+      .select('id, type, match_id, post_id, read, created_at, actor:users!notifications_actor_id_fkey(username, avatar_url)')
       .eq('user_id', userId)
       .order('created_at', { ascending: false })
       .limit(15)
@@ -81,7 +85,7 @@ export default function NotificationsBell({ userId }: { userId: string }) {
     <div ref={ref} style={{ position: 'relative' }}>
       <button
         onClick={toggleOpen}
-        aria-label="Notifications"
+        aria-label={locale === 'tr' ? 'Bildirimler' : 'Notifications'}
         style={{
           position: 'relative',
           background: 'none',
@@ -133,18 +137,18 @@ export default function NotificationsBell({ userId }: { userId: string }) {
           overflowY: 'auto',
         }}>
           <div style={{ padding: '10px 14px', fontSize: '11px', fontWeight: 700, color: '#8a8278', textTransform: 'uppercase', letterSpacing: '0.08em', borderBottom: '1px solid #2a2a2a' }}>
-            Notifications
+            {locale === 'tr' ? 'Bildirimler' : 'Notifications'}
           </div>
           {items.length === 0 ? (
             <div style={{ padding: '20px 14px', fontSize: '13px', color: '#525050', fontStyle: 'italic' }}>
-              Nothing yet. When someone follows you or replies to your comments, it shows up here.
+              {locale === 'tr' ? 'Henüz bildirim yok. Biri seni takip ettiğinde, gönderini beğendiğinde veya yanıtladığında burada görünür.' : 'Nothing yet. Follows, likes and replies will appear here.'}
             </div>
           ) : (
             items.map(n => {
               const href = n.type === 'follow'
                 ? `/members/${n.actor?.username ?? ''}`
                 : n.type === 'post_like' || n.type === 'post_reply'
-                  ? '/feed'
+                  ? (n.post_id ? `/posts/${n.post_id}` : '/feed')
                   : n.match_id ? `/match/${n.match_id}` : '#'
               return (
                 <Link
@@ -174,8 +178,8 @@ export default function NotificationsBell({ userId }: { userId: string }) {
                     </span>
                   )}
                   <span style={{ flex: 1, fontSize: '13px', color: '#b8b4aa', lineHeight: 1.4 }}>
-                    <span style={{ color: '#c8946a', fontWeight: 600 }}>{n.actor?.username ?? 'Someone'}</span>
-                    {' '}{label(n)}
+                    <span style={{ color: '#c8946a', fontWeight: 600 }}>{n.actor?.username ?? (locale === 'tr' ? 'Birisi' : 'Someone')}</span>
+                    {' '}{label(n, locale)}
                   </span>
                   <span style={{ fontSize: '11px', color: '#525050', flexShrink: 0 }}>{timeAgo(n.created_at)}</span>
                 </Link>
