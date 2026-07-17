@@ -55,7 +55,7 @@ export default async function FeedPage({
   const initialPage = tab === 'following'
     ? await getFollowingFeedPage({ followedIds, userId: user?.id ?? null })
     : await getDiscoverFeedPage({
-        excludeIds: user ? [...followedIds, user.id] : [],
+        excludeIds: user ? [user.id] : [],
         userId: user?.id ?? null,
       })
 
