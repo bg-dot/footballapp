@@ -9,8 +9,6 @@ const originalVercelUrl = process.env.VERCEL_URL
 afterEach(() => {
   if (originalSiteUrl === undefined) delete process.env.NEXT_PUBLIC_SITE_URL
   else process.env.NEXT_PUBLIC_SITE_URL = originalSiteUrl
-  if (originalVercelUrl === undefined) delete process.env.VERCEL_URL
-  else process.env.VERCEL_URL = originalVercelUrl
 })
 
 test('prefers the explicit production URL', () => {
@@ -19,14 +17,7 @@ test('prefers the explicit production URL', () => {
   assert.equal(siteUrl(), 'https://90x.example')
 })
 
-test('uses the Vercel URL for previews', () => {
+test('uses the stable public URL without an explicit custom domain', () => {
   delete process.env.NEXT_PUBLIC_SITE_URL
-  process.env.VERCEL_URL = 'preview.vercel.app'
-  assert.equal(siteUrl(), 'https://preview.vercel.app')
-})
-
-test('falls back to localhost', () => {
-  delete process.env.NEXT_PUBLIC_SITE_URL
-  delete process.env.VERCEL_URL
-  assert.equal(siteUrl(), 'http://localhost:3000')
+  assert.equal(siteUrl(), 'https://ninetyplusarchive.vercel.app')
 })
