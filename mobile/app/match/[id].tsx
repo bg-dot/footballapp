@@ -109,7 +109,9 @@ export default function MatchScreen() {
         .order('created_at', { ascending: false }).limit(20),
     ])
     setMatch((matchRes.data as unknown as MatchDetail) ?? null)
-    setAvgRating(ratingRes.data?.avg_rating ?? null)
+    // A summary row with total_ratings = 0 stores avg_rating = 0 as a
+    // placeholder — treat it as "no ratings", not a 0-star average.
+    setAvgRating((ratingRes.data?.total_ratings ?? 0) > 0 ? ratingRes.data?.avg_rating ?? null : null)
     setTotalRatings(ratingRes.data?.total_ratings ?? 0)
     setWatchers(watchRes.data?.total_watchers ?? 0)
     setLikes(likesRes.count ?? 0)

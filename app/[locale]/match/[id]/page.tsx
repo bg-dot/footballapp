@@ -556,8 +556,10 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
                 ))}
               </div>
 
-              {/* Rating distribution + avg */}
-              {ratingData ? (
+              {/* Rating distribution + avg. A summary row can exist with
+                  total_ratings = 0 (all ratings deleted) — that is "no
+                  ratings", not a 0.0 average. */}
+              {ratingData && ratingData.total_ratings > 0 ? (
                 <div style={{
                   background: '#181818', border: '1px solid #242424',
                   borderRadius: '10px', padding: '18px 20px',

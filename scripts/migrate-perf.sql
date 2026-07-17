@@ -48,59 +48,107 @@ CREATE INDEX IF NOT EXISTS idx_list_matches_match    ON user_list_matches (match
 CREATE INDEX IF NOT EXISTS idx_daily_match           ON user_daily_plays (match_id);
 
 -- ═══ 2. Summary-trigger correctness fix ══════════════════════════════════════
--- The watch/rating refresh triggers used INSERT … SELECT … GROUP BY …
--- ON CONFLICT. When the LAST row for a match is deleted, the SELECT returns
--- zero rows, nothing conflicts, and the summary keeps a stale non-zero count
--- forever. The like-summary trigger (migrate-likes-summary.sql) already uses
--- the correct INSERT VALUES ((SELECT …)) shape, which always yields a row —
--- align the other two with it.
+-- CANONICAL DEFINITION: supabase/migrations/20260717120000_summary_trigger_definer_fix.sql
+-- — the bodies below are byte-identical to it; edit both together (the
+-- migration is what production tooling applies; this copy exists so the
+-- hand-run bootstrap chain produces the same schema).
+--
+-- What these definitions fix over the original INSERT … SELECT … GROUP BY:
+--  * SECURITY DEFINER is load-bearing: the emergency RLS migration
+--    (supabase/migrations/20260716143630) revokes summary-table writes from
+--    anon/authenticated, and these AFTER triggers fire on user-client writes
+--    — as INVOKER they'd fail the summary write and roll back the user's
+--    rating/log entirely. search_path pinned to pg_catalog, public per that
+--    migration's convention.
+--  * Deleting the LAST row for a match still writes a zero (the aggregate
+--    has no GROUP BY, so it always yields exactly one row).
+--  * UPDATEs that change match_id refresh BOTH matches; cascade deletes from
+--    matches are skipped (upserting would violate the summary FK); one scan
+--    computes all aggregates; an advisory lock serializes concurrent
+--    recomputes of the same match so a stale count cannot win the conflict.
 
--- SECURITY DEFINER is load-bearing here: the emergency RLS migration
--- (supabase/migrations/20260716143630) revokes writes on the summary tables
--- from anon/authenticated. These AFTER triggers fire on user-client inserts
--- into user_match_logs/user_match_ratings — as INVOKER they'd run as
--- `authenticated`, hit "permission denied" on the summary write, and roll
--- back the user's rating/log entirely. search_path pinned per the same
--- migration's function-hardening convention.
-CREATE OR REPLACE FUNCTION refresh_match_watch_summary()
-RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+CREATE OR REPLACE FUNCTION public.refresh_match_rating_summary()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, public AS $$
 DECLARE
-  target_match_id uuid;
+  mid uuid;
 BEGIN
-  target_match_id := COALESCE(NEW.match_id, OLD.match_id);
-  INSERT INTO match_watch_summary (match_id, total_watchers, updated_at)
-  VALUES (
-    target_match_id,
-    (SELECT COUNT(*) FROM user_match_logs WHERE match_id = target_match_id),
-    now()
-  )
-  ON CONFLICT (match_id) DO UPDATE
-    SET total_watchers = EXCLUDED.total_watchers,
-        updated_at     = EXCLUDED.updated_at;
-  RETURN NEW;
+  FOREACH mid IN ARRAY (
+    CASE TG_OP
+      WHEN 'INSERT' THEN ARRAY[NEW.match_id]
+      WHEN 'DELETE' THEN ARRAY[OLD.match_id]
+      -- Deterministic order (least first) so two concurrent updates moving
+      -- rows between the same two matches cannot deadlock on the locks below.
+      ELSE CASE WHEN NEW.match_id IS DISTINCT FROM OLD.match_id
+                THEN ARRAY[least(NEW.match_id, OLD.match_id), greatest(NEW.match_id, OLD.match_id)]
+                ELSE ARRAY[NEW.match_id] END
+    END
+  ) LOOP
+    -- Serialize recomputes per match: under READ COMMITTED, two concurrent
+    -- writers would each COUNT a snapshot missing the other's row, and the
+    -- ON CONFLICT loser would persist its stale precomputed value.
+    PERFORM pg_advisory_xact_lock(hashtextextended('match_rating_summary:' || mid::text, 0));
+    -- Skip matches deleted in this transaction: ON DELETE CASCADE from
+    -- matches fires these row triggers after the match row is gone, and an
+    -- upsert here would violate the summary table's FK (the summary row is
+    -- cascade-deleted anyway, so there is nothing to refresh).
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM matches WHERE id = mid);
+    INSERT INTO match_rating_summary (match_id, avg_rating, total_ratings, updated_at)
+    SELECT mid, COALESCE(AVG(rating)::float, 0), COUNT(*), now()
+    FROM user_match_ratings
+    WHERE match_id = mid
+    ON CONFLICT (match_id) DO UPDATE
+      SET avg_rating    = EXCLUDED.avg_rating,
+          total_ratings = EXCLUDED.total_ratings,
+          updated_at    = EXCLUDED.updated_at;
+  END LOOP;
+  RETURN NULL;
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION refresh_match_rating_summary()
-RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+CREATE OR REPLACE FUNCTION public.refresh_match_watch_summary()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, public AS $$
 DECLARE
-  target_match_id uuid;
+  mid uuid;
 BEGIN
-  target_match_id := COALESCE(NEW.match_id, OLD.match_id);
-  INSERT INTO match_rating_summary (match_id, avg_rating, total_ratings, updated_at)
-  VALUES (
-    target_match_id,
-    COALESCE((SELECT AVG(rating)::float FROM user_match_ratings WHERE match_id = target_match_id), 0),
-    (SELECT COUNT(*) FROM user_match_ratings WHERE match_id = target_match_id),
-    now()
-  )
-  ON CONFLICT (match_id) DO UPDATE
-    SET avg_rating    = EXCLUDED.avg_rating,
-        total_ratings = EXCLUDED.total_ratings,
-        updated_at    = EXCLUDED.updated_at;
-  RETURN NEW;
+  FOREACH mid IN ARRAY (
+    CASE TG_OP
+      WHEN 'INSERT' THEN ARRAY[NEW.match_id]
+      WHEN 'DELETE' THEN ARRAY[OLD.match_id]
+      -- Deterministic order (least first) so two concurrent updates moving
+      -- rows between the same two matches cannot deadlock on the locks below.
+      ELSE CASE WHEN NEW.match_id IS DISTINCT FROM OLD.match_id
+                THEN ARRAY[least(NEW.match_id, OLD.match_id), greatest(NEW.match_id, OLD.match_id)]
+                ELSE ARRAY[NEW.match_id] END
+    END
+  ) LOOP
+    PERFORM pg_advisory_xact_lock(hashtextextended('match_watch_summary:' || mid::text, 0));
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM matches WHERE id = mid);
+    INSERT INTO match_watch_summary (match_id, total_watchers, updated_at)
+    SELECT mid, COUNT(*), now()
+    FROM user_match_logs
+    WHERE match_id = mid
+    ON CONFLICT (match_id) DO UPDATE
+      SET total_watchers = EXCLUDED.total_watchers,
+          updated_at     = EXCLUDED.updated_at;
+  END LOOP;
+  RETURN NULL;
 END;
 $$;
+
+-- The watch trigger previously fired only on INSERT OR DELETE, so an UPDATE
+-- changing a log's match_id refreshed neither match. Recreate both triggers
+-- with the full event list.
+DROP TRIGGER IF EXISTS trg_rating_summary ON user_match_ratings;
+CREATE TRIGGER trg_rating_summary
+AFTER INSERT OR UPDATE OR DELETE ON user_match_ratings
+FOR EACH ROW EXECUTE FUNCTION refresh_match_rating_summary();
+
+DROP TRIGGER IF EXISTS trg_watch_summary ON user_match_logs;
+CREATE TRIGGER trg_watch_summary
+AFTER INSERT OR UPDATE OR DELETE ON user_match_logs
+FOR EACH ROW EXECUTE FUNCTION refresh_match_watch_summary();
 
 -- Repair any summaries already left stale by the old trigger shape: zero out
 -- rows whose source rows are gone. (Recompute-from-source is idempotent.)
@@ -157,8 +205,12 @@ CREATE POLICY "daily: own all" ON user_daily_plays
 -- points server-side from the actual match score on every insert/update so
 -- the client-supplied value is irrelevant. Mirrors lib/daily.ts dailyPoints:
 -- exact score = 2, correct result = 1, else 0.
+-- search_path pinned inline: CREATE OR REPLACE discards any ALTER FUNCTION
+-- … SET search_path applied elsewhere (the emergency RLS migration pins this
+-- function), so re-running this file must not silently un-pin it.
 CREATE OR REPLACE FUNCTION enforce_daily_points()
-RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER AS $$
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, public AS $$
 DECLARE
   actual_home int;
   actual_away int;

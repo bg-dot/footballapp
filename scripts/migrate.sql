@@ -47,75 +47,42 @@ ALTER TABLE user_match_logs    ENABLE ROW LEVEL SECURITY;
 ALTER TABLE user_lists         ENABLE ROW LEVEL SECURITY;
 ALTER TABLE user_list_matches  ENABLE ROW LEVEL SECURITY;
 
+-- Policy bodies use the (select auth.uid()) initplan form and are dropped
+-- first so this file is safe to re-run: a re-run must neither abort on
+-- "policy already exists" nor downgrade the optimized policies that
+-- migrate-perf.sql installs.
+
 -- Ratings: anyone can read; only owner can write
+DROP POLICY IF EXISTS "ratings: public read" ON user_match_ratings;
 CREATE POLICY "ratings: public read"  ON user_match_ratings FOR SELECT USING (true);
-CREATE POLICY "ratings: owner write"  ON user_match_ratings FOR ALL    USING (auth.uid() = user_id);
+DROP POLICY IF EXISTS "ratings: owner write" ON user_match_ratings;
+CREATE POLICY "ratings: owner write"  ON user_match_ratings FOR ALL    USING ((select auth.uid()) = user_id);
 
 -- Logs: anyone can read; only owner can write
+DROP POLICY IF EXISTS "logs: public read" ON user_match_logs;
 CREATE POLICY "logs: public read"     ON user_match_logs    FOR SELECT USING (true);
-CREATE POLICY "logs: owner write"     ON user_match_logs    FOR ALL    USING (auth.uid() = user_id);
+DROP POLICY IF EXISTS "logs: owner write" ON user_match_logs;
+CREATE POLICY "logs: owner write"     ON user_match_logs    FOR ALL    USING ((select auth.uid()) = user_id);
 
 -- Lists: public lists visible to all; owner sees own private lists too
-CREATE POLICY "lists: public read"    ON user_lists         FOR SELECT USING (is_public = true OR auth.uid() = user_id);
-CREATE POLICY "lists: owner write"    ON user_lists         FOR ALL    USING (auth.uid() = user_id);
+DROP POLICY IF EXISTS "lists: public read" ON user_lists;
+CREATE POLICY "lists: public read"    ON user_lists         FOR SELECT USING (is_public = true OR (select auth.uid()) = user_id);
+DROP POLICY IF EXISTS "lists: owner write" ON user_lists;
+CREATE POLICY "lists: owner write"    ON user_lists         FOR ALL    USING ((select auth.uid()) = user_id);
 
 -- List matches: readable if the parent list is readable; only list owner can write
+DROP POLICY IF EXISTS "list_matches: public read" ON user_list_matches;
 CREATE POLICY "list_matches: public read"  ON user_list_matches FOR SELECT USING (true);
+DROP POLICY IF EXISTS "list_matches: owner write" ON user_list_matches;
 CREATE POLICY "list_matches: owner write"  ON user_list_matches FOR ALL    USING (
-  auth.uid() = (SELECT user_id FROM user_lists WHERE id = list_id)
+  (select auth.uid()) = (SELECT user_id FROM user_lists WHERE id = list_id)
 );
 
--- ─── Triggers: keep match_rating_summary up to date ──────────────────────────
--- KEPT IN SYNC WITH scripts/migrate-perf.sql (the canonical definition).
--- SECURITY DEFINER is required: the emergency RLS migration revokes summary-
--- table writes from client roles, and these triggers fire on user-client
--- inserts. The INSERT VALUES shape (not INSERT…SELECT…GROUP BY) is required
--- so deleting the last row still writes a zero instead of going stale.
-CREATE OR REPLACE FUNCTION refresh_match_rating_summary()
-RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
-DECLARE
-  target_match_id uuid;
-BEGIN
-  target_match_id := COALESCE(NEW.match_id, OLD.match_id);
-  INSERT INTO match_rating_summary (match_id, avg_rating, total_ratings)
-  VALUES (
-    target_match_id,
-    COALESCE((SELECT AVG(rating)::float FROM user_match_ratings WHERE match_id = target_match_id), 0),
-    (SELECT COUNT(*) FROM user_match_ratings WHERE match_id = target_match_id)
-  )
-  ON CONFLICT (match_id) DO UPDATE
-    SET avg_rating    = EXCLUDED.avg_rating,
-        total_ratings = EXCLUDED.total_ratings;
-  RETURN NEW;
-END;
-$$;
-
-DROP TRIGGER IF EXISTS trg_rating_summary ON user_match_ratings;
-CREATE TRIGGER trg_rating_summary
-AFTER INSERT OR UPDATE OR DELETE ON user_match_ratings
-FOR EACH ROW EXECUTE FUNCTION refresh_match_rating_summary();
-
--- ─── Triggers: keep match_watch_summary up to date ───────────────────────────
--- KEPT IN SYNC WITH scripts/migrate-perf.sql — see the rating trigger above
--- for why SECURITY DEFINER and the VALUES shape are both required.
-CREATE OR REPLACE FUNCTION refresh_match_watch_summary()
-RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
-DECLARE
-  target_match_id uuid;
-BEGIN
-  target_match_id := COALESCE(NEW.match_id, OLD.match_id);
-  INSERT INTO match_watch_summary (match_id, total_watchers)
-  VALUES (
-    target_match_id,
-    (SELECT COUNT(*) FROM user_match_logs WHERE match_id = target_match_id)
-  )
-  ON CONFLICT (match_id) DO UPDATE
-    SET total_watchers = EXCLUDED.total_watchers;
-  RETURN NEW;
-END;
-$$;
-
-DROP TRIGGER IF EXISTS trg_watch_summary ON user_match_logs;
-CREATE TRIGGER trg_watch_summary
-AFTER INSERT OR DELETE ON user_match_logs
-FOR EACH ROW EXECUTE FUNCTION refresh_match_watch_summary();
+-- ─── Summary triggers ─────────────────────────────────────────────────────────
+-- The refresh_match_rating_summary / refresh_match_watch_summary functions
+-- and their triggers are NOT defined here. The canonical definition is
+-- supabase/migrations/20260717120000_summary_trigger_definer_fix.sql, with a
+-- bootstrap copy in scripts/migrate-perf.sql (run after
+-- migrate-summary-tables.sql has created the summary tables). A duplicate
+-- here previously drifted from the canonical version and could silently
+-- downgrade it when this file was re-run.

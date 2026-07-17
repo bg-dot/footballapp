@@ -20,8 +20,7 @@ for (const file of files) {
   versions.add(match[1])
 }
 
+// Scope: this validates supabase/migrations/ (the canonical history per
+// docs/operations-runbook.md) only; the historical scripts/migrate-*.sql
+// bootstrap files are not checked here.
 console.log(`Validated ${files.length} canonical Supabase migration(s)`)
-console.warn(
-  'note: the bulk of the schema lives in hand-applied scripts/migrate-*.sql files ' +
-  'that this check does NOT validate — a green result here covers supabase/migrations/ only.'
-)

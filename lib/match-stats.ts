@@ -17,7 +17,7 @@ export async function getMatchStats(matchIds: string[]): Promise<Record<string, 
   const [watchRes, likeRes, ratingRes] = await Promise.all([
     supabase.from('match_watch_summary').select('match_id, total_watchers').in('match_id', matchIds),
     supabase.from('match_like_summary').select('match_id, total_likes').in('match_id', matchIds),
-    supabase.from('match_rating_summary').select('match_id, avg_rating').in('match_id', matchIds),
+    supabase.from('match_rating_summary').select('match_id, avg_rating, total_ratings').in('match_id', matchIds),
   ])
   // match_like_summary only exists after its migration runs — surface that
   // loudly instead of silently showing 0 likes forever (same lesson as the
@@ -29,7 +29,11 @@ export async function getMatchStats(matchIds: string[]): Promise<Record<string, 
 
   for (const row of watchRes.data ?? []) ensure(row.match_id).watchers = row.total_watchers
   for (const row of likeRes.data ?? []) ensure(row.match_id).likes = row.total_likes
-  for (const row of ratingRes.data ?? []) ensure(row.match_id).avgRating = row.avg_rating
+  // A summary row with total_ratings = 0 (all ratings deleted) stores
+  // avg_rating = 0 as a placeholder — that is "no ratings", not a 0-star avg.
+  for (const row of ratingRes.data ?? []) {
+    ensure(row.match_id).avgRating = row.total_ratings > 0 ? row.avg_rating : null
+  }
 
   return stats
 }
