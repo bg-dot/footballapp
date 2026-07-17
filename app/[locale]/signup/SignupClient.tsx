@@ -224,7 +224,7 @@ export default function SignupClient({ labels }: { labels: SignupLabels }) {
                 value={password}
                 onChange={e => setPassword(e.target.value)}
                 required
-                minLength={6}
+                minLength={10}
                 autoComplete="new-password"
                 style={inputStyle}
               />
