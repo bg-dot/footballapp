@@ -371,7 +371,7 @@ export default async function MemberProfilePage({
   const { user, logs, reviews, posts, lists, watchlist, liked, logCount, reviewCount,
           followerCount, followingCount, ratingDist, ratingTotal, avgRating, statsMap, badges, streak } = profile
 
-  const joinedDate = new Date(user.created_at).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
+  const joinedDate = new Date(user.created_at).toLocaleDateString(locale === 'tr' ? 'tr-TR' : 'en-GB', { month: 'long', year: 'numeric' })
   const isEmpty = logs.length === 0 && reviews.length === 0 && lists.length === 0
     && watchlist.length === 0 && liked.length === 0 && posts.length === 0
 
@@ -403,16 +403,24 @@ export default async function MemberProfilePage({
                     fontSize: '11px', color: '#8a8278',
                     border: '1px solid #3a3a3a', borderRadius: '3px', padding: '3px 8px',
                   }}>
-                    Edit profile
+                    {locale === 'tr' ? 'Profili düzenle' : 'Edit profile'}
                   </Link>
                 ) : authUser ? (
-                  <FollowButton userId={user.id} initialFollowing={isFollowing} />
+                  <>
+                    <FollowButton userId={user.id} initialFollowing={isFollowing} />
+                    <Link href={`/messages?to=${user.username}`} style={{
+                      fontSize: '11px', fontWeight: 700, color: '#b8c9d4',
+                      border: '1px solid #405361', borderRadius: '3px', padding: '4px 9px',
+                    }}>
+                      {locale === 'tr' ? 'Mesaj gönder' : 'Message'}
+                    </Link>
+                  </>
                 ) : (
                   <Link href="/login" style={{
                     fontSize: '12px', fontWeight: 600, color: '#fff',
                     background: '#c8782a', border: 'none', borderRadius: '4px', padding: '5px 14px',
                   }}>
-                    Follow
+                    {locale === 'tr' ? 'Takip et' : 'Follow'}
                   </Link>
                 )}
                 <ShareButton
