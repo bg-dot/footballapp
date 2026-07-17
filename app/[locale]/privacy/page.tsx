@@ -1,9 +1,11 @@
 import type { Metadata } from 'next'
 import { defaultLocale, hasLocale } from '@/lib/i18n/config'
+import { localizedAlternates } from '@/lib/i18n/metadata'
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const { locale } = await params
-  return { title: hasLocale(locale) && locale === 'tr' ? 'Gizlilik — 90X' : 'Privacy — 90X' }
+  const currentLocale = hasLocale(locale) ? locale : defaultLocale
+  return { alternates: localizedAlternates('/privacy', currentLocale), title: currentLocale === 'tr' ? 'Gizlilik — 90X' : 'Privacy — 90X' }
 }
 
 export default async function PrivacyPage({ params }: { params: Promise<{ locale: string }> }) {
