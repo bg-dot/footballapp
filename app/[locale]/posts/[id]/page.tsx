@@ -13,7 +13,7 @@ import { localizedAlternates } from '@/lib/i18n/metadata'
 export const dynamic = 'force-dynamic'
 
 const POST_SELECT = `
-  id, body, created_at, likes_count, parent_id,
+  id, body, created_at, likes_count, parent_id, match_reference,
   user:users(id, username, avatar_url),
   match:matches(
     id, home_score, away_score,
@@ -28,6 +28,7 @@ type PostRow = {
   created_at: string
   likes_count: number
   parent_id: string | null
+  match_reference: 'stats' | 'lineups' | null
   user: { id: string; username: string; avatar_url: string | null } | null
   match: {
     id: string
@@ -135,6 +136,14 @@ function PostCard({
       <p style={{ margin: '16px 0 10px', color: '#dbe2e7', fontSize: compact ? 15 : 18, lineHeight: 1.65, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{post.body}</p>
       <time dateTime={post.created_at} style={{ color: '#71818d', fontSize: 12 }}>{when(post.created_at, locale)}</time>
       <MatchLink post={post} />
+      {post.match && post.match_reference && (
+        <Link
+          href={`/match/${post.match.id}?tab=${post.match_reference}`}
+          style={{ display: 'block', marginTop: 8, padding: '10px 14px', border: '1px solid rgba(79,191,191,0.35)', borderRadius: 8, color: '#79d4d1', background: 'rgba(79,191,191,0.08)', fontSize: 13 }}
+        >
+          {post.match_reference === 'stats' ? `▥ ${locale === 'tr' ? 'İstatistiklere referans verdi' : 'Referenced statistics'}` : `☷ ${locale === 'tr' ? 'Kadrolara referans verdi' : 'Referenced lineups'}`} →
+        </Link>
+      )}
       <footer style={{ display: 'flex', alignItems: 'center', gap: 20, marginTop: 18 }}>
         <LikePostButton postId={post.id} initialCount={post.likes_count} initialLiked={liked} />
         {!compact && <a href="#reply" style={{ color: '#8a9eac', fontSize: 13 }}>◇ {replyLabel}</a>}
