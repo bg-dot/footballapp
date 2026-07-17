@@ -170,9 +170,11 @@ export default function FeedTimeline({
   const [loading, setLoading] = useState(false)
   const [failed, setFailed] = useState(false)
   const sentinelRef = useRef<HTMLDivElement>(null)
+  const requestInFlight = useRef(false)
 
   const loadMore = useCallback(async () => {
-    if (!cursor || loading) return
+    if (!cursor || requestInFlight.current) return
+    requestInFlight.current = true
     setLoading(true)
     setFailed(false)
     try {
@@ -188,9 +190,10 @@ export default function FeedTimeline({
     } catch {
       setFailed(true)
     } finally {
+      requestInFlight.current = false
       setLoading(false)
     }
-  }, [cursor, loading, tab])
+  }, [cursor, tab])
 
   useEffect(() => {
     const sentinel = sentinelRef.current
