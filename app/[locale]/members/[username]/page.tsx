@@ -155,7 +155,9 @@ export async function generateMetadata(
   if (!profile) return {}
 
   const title = `@${profile.user.username}`
-  const description = `${profile.user.username}'s football diary on 90X — ${profile.logCount} ${
+  const description = locale === 'tr'
+    ? `${profile.user.username} kullanıcısının 90X futbol günlüğü — ${profile.logCount} maç kaydı, ${profile.reviewCount} yorum.${profile.user.bio ? ` ${profile.user.bio}` : ''}`
+    : `${profile.user.username}'s football diary on 90X — ${profile.logCount} ${
     profile.logCount === 1 ? 'match' : 'matches'
   } logged, ${profile.reviewCount} ${profile.reviewCount === 1 ? 'review' : 'reviews'}.${
     profile.user.bio ? ` ${profile.user.bio}` : ''
@@ -435,23 +437,23 @@ export default async function MemberProfilePage({
                 </p>
               )}
               <div style={{ fontSize: '13px', color: '#8a8278', display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
-                <span>Joined {joinedDate}</span>
+                <span>{locale === 'tr' ? `${joinedDate} tarihinde katıldı` : `Joined ${joinedDate}`}</span>
                 <span style={{ color: '#3a3a3a' }}>·</span>
                 <Link href={`/members/${user.username}/followers`} style={{ color: '#8a8278' }}>
                   <span style={{ color: '#ddd8cc', fontWeight: 600 }}>{followerCount.toLocaleString()}</span>
-                  {' '}followers
+                  {' '}{locale === 'tr' ? 'takipçi' : 'followers'}
                 </Link>
                 <span style={{ color: '#3a3a3a' }}>·</span>
                 <Link href={`/members/${user.username}/following`} style={{ color: '#8a8278' }}>
                   <span style={{ color: '#ddd8cc', fontWeight: 600 }}>{followingCount.toLocaleString()}</span>
-                  {' '}following
+                  {' '}{locale === 'tr' ? 'takip' : 'following'}
                 </Link>
                 <span style={{ color: '#3a3a3a' }}>·</span>
-                <span>{logCount.toLocaleString()} logged</span>
+                <span>{logCount.toLocaleString()} {locale === 'tr' ? 'kayıt' : 'logged'}</span>
                 {ratingTotal > 0 && (
                   <>
                     <span style={{ color: '#3a3a3a' }}>·</span>
-                    <span>{ratingTotal.toLocaleString()} rated</span>
+                    <span>{ratingTotal.toLocaleString()} {locale === 'tr' ? 'puanlama' : 'rated'}</span>
                   </>
                 )}
               </div>
@@ -467,7 +469,7 @@ export default async function MemberProfilePage({
                         borderRadius: '999px', padding: '3px 10px',
                       }}
                     >
-                      🔥 {streak} week streak
+                      🔥 {streak} {locale === 'tr' ? 'haftalık seri' : 'week streak'}
                     </span>
                   )}
                   {badges.map(b => (
@@ -497,7 +499,7 @@ export default async function MemberProfilePage({
           <div>
             {/* Watchlist */}
             {watchlist.length > 0 && (
-              <SectionGrid title="Watchlist" count={`${watchlist.length} saved`}>
+              <SectionGrid title={locale === 'tr' ? 'İzleme listesi' : 'Watchlist'} count={`${watchlist.length} ${locale === 'tr' ? 'kayıtlı' : 'saved'}`}>
                 {watchlist.map((item: any) => (
                   <MatchCard
                     key={item.match_id}
@@ -512,7 +514,7 @@ export default async function MemberProfilePage({
 
             {/* Liked matches */}
             {liked.length > 0 && (
-              <SectionGrid title="Liked matches" count={`${liked.length} liked`}>
+              <SectionGrid title={locale === 'tr' ? 'Beğenilen maçlar' : 'Liked matches'} count={`${liked.length} ${locale === 'tr' ? 'beğeni' : 'liked'}`}>
                 {liked.map((item: any) => (
                   <MatchCard
                     key={item.match_id}
@@ -527,7 +529,7 @@ export default async function MemberProfilePage({
 
             {/* Recently logged */}
             {logs.length > 0 && (
-              <SectionGrid title="Recently logged" count={`${logCount} total`}>
+              <SectionGrid title={locale === 'tr' ? 'Son kaydedilenler' : 'Recently logged'} count={`${logCount} ${locale === 'tr' ? 'toplam' : 'total'}`}>
                 {logs.map((log: any) => (
                   <MatchCard
                     key={log.match_id}
@@ -545,9 +547,9 @@ export default async function MemberProfilePage({
               <div style={{ marginBottom: '48px' }}>
                 <div className="section-header" style={{ marginBottom: '16px' }}>
                   <span style={{ fontFamily: 'Georgia, serif', fontSize: '16px', fontWeight: 700, color: '#eee8dc' }}>
-                    Recent reviews
+                    {locale === 'tr' ? 'Son yorumlar' : 'Recent reviews'}
                   </span>
-                  <span style={{ fontSize: '12px', color: '#525050' }}>{reviewCount} total</span>
+                  <span style={{ fontSize: '12px', color: '#525050' }}>{reviewCount} {locale === 'tr' ? 'toplam' : 'total'}</span>
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column' }}>
                   {reviews.map((review: any) => {
@@ -577,7 +579,7 @@ export default async function MemberProfilePage({
               <div style={{ marginBottom: '48px' }}>
                 <div className="section-header" style={{ marginBottom: '16px' }}>
                   <span style={{ fontFamily: 'Georgia, serif', fontSize: '16px', fontWeight: 700, color: '#eee8dc' }}>
-                    Takes
+                    {locale === 'tr' ? 'Gönderiler' : 'Posts'}
                   </span>
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column' }}>
@@ -638,7 +640,7 @@ export default async function MemberProfilePage({
 
             {isEmpty && (
               <div style={{ textAlign: 'center', padding: '60px 20px', color: '#525050', fontStyle: 'italic' }}>
-                {user.username} hasn&apos;t logged any matches yet.
+                {locale === 'tr' ? `${user.username} henüz maç kaydetmedi.` : `${user.username} hasn't logged any matches yet.`}
               </div>
             )}
           </div>
