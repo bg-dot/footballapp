@@ -125,6 +125,7 @@ export default async function FeedPage({
             </div>
           ) : (
             <FeedTimeline
+              key={tab}
               initialItems={initialPage.items}
               initialCursor={initialPage.nextCursor}
               tab={tab}
