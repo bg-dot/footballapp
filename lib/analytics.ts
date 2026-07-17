@@ -14,6 +14,8 @@ export type AnalyticsEvent =
   | 'prediction_made'
   | 'share_clicked'
   | 'follow_user'
+  | 'post_created'
+  | 'post_replied'
 
 /**
  * Thin wrapper over the analytics provider so a future swap (e.g. PostHog for
