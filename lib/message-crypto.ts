@@ -26,7 +26,7 @@ function openDb(): Promise<IDBDatabase> {
 
 async function readRecord(): Promise<DeviceKeyRecord | null> {
   const db = await openDb()
-  return new Promise((resolve, reject) => {
+  return new Promise<DeviceKeyRecord | null>((resolve, reject) => {
     const request = db.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME).get(RECORD_KEY)
     request.onsuccess = () => resolve((request.result as DeviceKeyRecord | undefined) ?? null)
     request.onerror = () => reject(request.error)
