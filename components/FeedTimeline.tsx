@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from '@/components/LocaleLink'
 import LikeCommentButton from '@/components/LikeCommentButton'
 import LikePostButton from '@/components/LikePostButton'
+import ShareButton from '@/components/ShareButton'
 import { accentFor } from '@/lib/palette'
 import type { FeedItem, FeedPageResult } from '@/lib/feed-types'
 
@@ -16,6 +17,9 @@ export type FeedTimelineMessages = {
   generalPost: string
   matchPost: string
   joinDiscussion: string
+  reply: string
+  sharePost: string
+  copied: string
   loadingMore: string
   endOfFeed: string
   loadFailed: string
@@ -134,11 +138,23 @@ function FeedTimelineItem({
               />
             )}
             {item.postId && (
-              <LikePostButton
-                postId={item.postId}
-                initialCount={item.likes ?? 0}
-                initialLiked={item.likedByMe}
-              />
+              <>
+                <LikePostButton
+                  postId={item.postId}
+                  initialCount={item.likes ?? 0}
+                  initialLiked={item.likedByMe}
+                />
+                <Link href={`/posts/${item.postId}`} className="feed-discussion-link">
+                  <span aria-hidden="true">◇</span> {t.reply}
+                </Link>
+                <ShareButton
+                  path={locale === 'tr' ? `/tr/posts/${item.postId}` : `/posts/${item.postId}`}
+                  surface="feed_post"
+                  label={t.sharePost}
+                  copiedLabel={t.copied}
+                  variant="text"
+                />
+              </>
             )}
             {item.type === 'review' && item.match && (
               <Link href={`/match/${item.match.id}`} className="feed-discussion-link">
