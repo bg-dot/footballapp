@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { track } from '@/lib/analytics'
 
 const MAX_LENGTH = 280
 
@@ -9,6 +10,9 @@ export type ComposerMessages = {
   post: string
   tagMatch: string
   removeTag: string
+  replyPlaceholder?: string
+  reply?: string
+  error?: string
 }
 
 type MatchHit = {
@@ -30,7 +34,15 @@ function hitLabel(m: MatchHit): string {
 // X-style composer at the top of the feed: 280-char take, optional match
 // tag resolved through the existing /api/search-matches endpoint. Refreshes
 // the (force-dynamic) feed on success so the new take appears immediately.
-export default function PostComposer({ t, autoFocus = false }: { t: ComposerMessages; autoFocus?: boolean }) {
+export default function PostComposer({
+  t,
+  autoFocus = false,
+  parentId,
+}: {
+  t: ComposerMessages
+  autoFocus?: boolean
+  parentId?: string
+}) {
   const router = useRouter()
   const [body, setBody] = useState('')
   const [tagged, setTagged] = useState<{ id: string; label: string } | null>(null)
@@ -81,7 +93,7 @@ export default function PostComposer({ t, autoFocus = false }: { t: ComposerMess
       const res = await fetch('/api/post', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ body: text, match_id: tagged?.id ?? null }),
+        body: JSON.stringify({ body: text, match_id: parentId ? null : tagged?.id ?? null, parent_id: parentId ?? null }),
       })
       if (res.status === 401) {
         router.push('/login')
@@ -89,16 +101,17 @@ export default function PostComposer({ t, autoFocus = false }: { t: ComposerMess
       }
       if (!res.ok) {
         const data = await res.json().catch(() => null)
-        setError(data?.error ?? 'Something went wrong')
+        setError(data?.error ?? t.error ?? 'Something went wrong')
         return
       }
       setBody('')
       setTagged(null)
       setTagQuery('')
       setTagOpen(false)
+      track(parentId ? 'post_replied' : 'post_created', { match_tagged: Boolean(tagged) })
       router.refresh()
     } catch {
-      setError('Something went wrong')
+      setError(t.error ?? 'Something went wrong')
     } finally {
       setBusy(false)
     }
@@ -120,7 +133,7 @@ export default function PostComposer({ t, autoFocus = false }: { t: ComposerMess
         autoFocus={autoFocus}
         value={body}
         onChange={e => setBody(e.target.value)}
-        placeholder={t.placeholder}
+        placeholder={parentId ? (t.replyPlaceholder ?? t.placeholder) : t.placeholder}
         rows={2}
         maxLength={MAX_LENGTH * 2}
         style={{
@@ -137,7 +150,7 @@ export default function PostComposer({ t, autoFocus = false }: { t: ComposerMess
         }}
       />
 
-      {tagged ? (
+      {!parentId && tagged ? (
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', marginTop: '8px' }}>
           <span style={{
             fontSize: '12px', fontWeight: 600, color: '#4fbfbf',
@@ -195,7 +208,7 @@ export default function PostComposer({ t, autoFocus = false }: { t: ComposerMess
       ) : null}
 
       <div className="post-composer-actions" style={{ display: 'flex', alignItems: 'center', gap: '14px', marginTop: '10px' }}>
-        {!tagged && !tagOpen && (
+        {!parentId && !tagged && !tagOpen && (
           <button
             type="button"
             onClick={() => setTagOpen(true)}
@@ -219,7 +232,7 @@ export default function PostComposer({ t, autoFocus = false }: { t: ComposerMess
             cursor: busy || !body.trim() || overLimit ? 'default' : 'pointer',
           }}
         >
-          {t.post}
+          {parentId ? (t.reply ?? t.post) : t.post}
         </button>
       </div>
 
