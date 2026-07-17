@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { LOCALE_COOKIE, localeHref, splitLocale, type Locale } from '@/lib/i18n/config'
 import { negotiateLocale } from '@/lib/i18n/detect'
 
-const PROTECTED_PREFIXES = ['/lists/create']
+const PROTECTED_PREFIXES = ['/lists/create', '/messages']
 
 // ── Locale routing ───────────────────────────────────────────────────────────
 // English is canonical and UNPREFIXED (/match/123 — already indexed; must not

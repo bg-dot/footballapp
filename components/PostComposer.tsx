@@ -30,7 +30,7 @@ function hitLabel(m: MatchHit): string {
 // X-style composer at the top of the feed: 280-char take, optional match
 // tag resolved through the existing /api/search-matches endpoint. Refreshes
 // the (force-dynamic) feed on success so the new take appears immediately.
-export default function PostComposer({ t }: { t: ComposerMessages }) {
+export default function PostComposer({ t, autoFocus = false }: { t: ComposerMessages; autoFocus?: boolean }) {
   const router = useRouter()
   const [body, setBody] = useState('')
   const [tagged, setTagged] = useState<{ id: string; label: string } | null>(null)
@@ -116,6 +116,7 @@ export default function PostComposer({ t }: { t: ComposerMessages }) {
       marginBottom: '24px',
     }}>
       <textarea
+        autoFocus={autoFocus}
         value={body}
         onChange={e => setBody(e.target.value)}
         placeholder={t.placeholder}

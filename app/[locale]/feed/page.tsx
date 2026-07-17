@@ -272,13 +272,13 @@ export default async function FeedPage({
   searchParams,
 }: {
   params: Promise<{ locale: string }>
-  searchParams: Promise<{ tab?: string }>
+  searchParams: Promise<{ tab?: string; compose?: string }>
 }) {
   const { locale: rawLocale } = await params
   const locale = hasLocale(rawLocale) ? rawLocale : defaultLocale
   const dict = await getDictionary(locale)
   const f = dict.pages.feed
-  const { tab: tabParam } = await searchParams
+  const { tab: tabParam, compose } = await searchParams
 
   const authClient = await createSupabaseServerClient()
   const { data: { user } } = await authClient.auth.getUser()
@@ -360,7 +360,7 @@ export default async function FeedPage({
       </div>
 
       {user && (
-        <PostComposer t={{
+        <PostComposer autoFocus={compose === '1'} t={{
           placeholder: f.composerPlaceholder,
           post: f.composerPost,
           tagMatch: f.composerTagMatch,
