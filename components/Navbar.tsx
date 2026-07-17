@@ -102,7 +102,7 @@ export default function Navbar() {
   return (
     <>
       <header style={{
-        background: scrolled || mobileOpen ? '#141414' : 'transparent',
+        background: scrolled || mobileOpen ? 'var(--bg)' : 'transparent',
         borderBottom: scrolled || mobileOpen ? '1px solid #2e2e2e' : '1px solid transparent',
         position: 'fixed',
         top: 0,
@@ -143,7 +143,7 @@ export default function Navbar() {
                 whiteSpace: 'nowrap',
                 padding: '4px 10px',
                 borderRadius: '3px',
-                background: isActive(href) ? '#2a2a2a' : 'transparent',
+                background: isActive(href) ? 'var(--bg3)' : 'transparent',
                 textShadow: scrolled ? 'none' : '0 1px 3px rgba(0,0,0,0.7)',
                 transition: 'color 0.1s',
               }}>
@@ -174,6 +174,11 @@ export default function Navbar() {
           <div className="nav-desktop" style={{ alignItems: 'center', gap: '8px', flexShrink: 0 }}>
             <LocaleSwitcher />
             {username && userId && <NotificationsBell userId={userId} />}
+            {username && <Link href="/messages" aria-label={nav.messages} title={nav.messages} style={{ display: 'flex', color: isActive('/messages') ? '#fff' : '#9aabb7', padding: '5px' }}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z"/>
+              </svg>
+            </Link>}
             {username === undefined ? null : username ? (
               <div ref={menuRef} style={{ position: 'relative' }}>
                 <button
@@ -206,7 +211,7 @@ export default function Navbar() {
                     position: 'absolute',
                     top: 'calc(100% + 6px)',
                     right: 0,
-                    background: '#1e1e1e',
+                    background: 'var(--surface)',
                     border: '1px solid #3a3a3a',
                     borderRadius: '6px',
                     minWidth: '160px',
@@ -216,7 +221,7 @@ export default function Navbar() {
                   }}>
                     <DropdownLinks
                       username={username}
-                      labels={{ viewProfile: nav.viewProfile, myTickets: nav.myTickets, settings: nav.settings, signOut: nav.signOut }}
+                      labels={{ viewProfile: nav.viewProfile, messages: nav.messages, myTickets: nav.myTickets, settings: nav.settings, signOut: nav.signOut }}
                       onClose={() => setMenuOpen(false)}
                       onSignOut={handleSignOut}
                     />
@@ -246,6 +251,11 @@ export default function Navbar() {
           {/* Mobile right: avatar + hamburger */}
           <div className="nav-mobile-btn" style={{ alignItems: 'center', gap: '10px', flexShrink: 0 }}>
             {username && userId && <NotificationsBell userId={userId} />}
+            {username && <Link href="/messages" aria-label={nav.messages} title={nav.messages} style={{ display: 'flex', color: isActive('/messages') ? '#fff' : '#9aabb7', padding: '5px' }}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z"/>
+              </svg>
+            </Link>}
             {username ? (
               <Link href={`/members/${username}`}>
                 <Avatar url={avatarUrl} name={username} size={28} />
@@ -293,7 +303,7 @@ export default function Navbar() {
           top: '52px',
           left: 0,
           right: 0,
-          background: '#141414',
+          background: 'var(--bg)',
           borderBottom: '1px solid #2e2e2e',
           zIndex: 49,
           padding: '12px 0 16px',
@@ -329,6 +339,9 @@ export default function Navbar() {
               <div style={{ marginTop: '8px' }}>
                 <Link href={`/members/${username}`} style={{ display: 'block', padding: '10px 4px', fontSize: '15px', color: '#c8946a', borderBottom: '1px solid #1e1e1e' }}>
                   {nav.viewProfile}
+                </Link>
+                <Link href="/messages" style={{ display: 'block', padding: '10px 4px', fontSize: '15px', color: '#9aabb7', borderBottom: '1px solid #25313c' }}>
+                  {nav.messages}
                 </Link>
                 <Link href="/tickets" style={{ display: 'block', padding: '10px 4px', fontSize: '15px', color: '#8a8278', borderBottom: '1px solid #1e1e1e' }}>
                   {nav.myTickets}
@@ -368,7 +381,7 @@ function Avatar({ url, name, size }: { url: string | null; name: string; size: n
   return (
     <div style={{
       width: size, height: size, borderRadius: '50%',
-      background: '#3a3a3a', display: 'flex', alignItems: 'center',
+      background: 'var(--border2)', display: 'flex', alignItems: 'center',
       justifyContent: 'center', fontSize: size * 0.45, color: '#8a8278', flexShrink: 0,
     }}>
       {name[0].toUpperCase()}
@@ -383,7 +396,7 @@ function DropdownLinks({
   onSignOut,
 }: {
   username: string
-  labels: { viewProfile: string; myTickets: string; settings: string; signOut: string }
+  labels: { viewProfile: string; messages: string; myTickets: string; settings: string; signOut: string }
   onClose: () => void
   onSignOut: () => void
 }) {
@@ -398,6 +411,7 @@ function DropdownLinks({
   return (
     <>
       <Link href={`/members/${username}`} onClick={onClose} style={itemStyle}>{labels.viewProfile}</Link>
+      <Link href="/messages" onClick={onClose} style={itemStyle}>{labels.messages}</Link>
       <Link href="/tickets" onClick={onClose} style={itemStyle}>{labels.myTickets}</Link>
       <Link href="/settings" onClick={onClose} style={itemStyle}>{labels.settings}</Link>
       <button onClick={onSignOut} style={{
