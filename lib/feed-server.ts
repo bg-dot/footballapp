@@ -95,7 +95,7 @@ export async function getFollowingFeedPage({
     .limit(SOURCE_LIMIT)
   let reviewsQuery = supabase
     .from('comments')
-    .select(`id, body, created_at, likes_count, user:users(id, username, avatar_url), match:matches(${MATCH_SELECT})`)
+    .select(`id, body, created_at, likes_count, match_reference, user:users(id, username, avatar_url), match:matches(${MATCH_SELECT})`)
     .in('user_id', followedIds)
     .is('parent_id', null)
     .order('created_at', { ascending: false })
@@ -182,6 +182,7 @@ export async function getFollowingFeedPage({
     body: string
     created_at: string
     likes_count: number
+    match_reference: 'stats' | 'lineups' | null
     user: EmbeddedUser | null
     match: EmbeddedMatch | null
   }[]) {
@@ -195,6 +196,7 @@ export async function getFollowingFeedPage({
       body: row.body,
       likes: row.likes_count,
       postId: row.id,
+      matchReference: row.match_reference,
       likedByMe: false,
     })
   }
@@ -221,7 +223,7 @@ export async function getDiscoverFeedPage({
     .limit(SOURCE_LIMIT)
   let postsQuery = supabase
     .from('posts')
-    .select(`id, body, created_at, likes_count, user_id, user:users(id, username, avatar_url), match:matches(${MATCH_SELECT})`)
+    .select(`id, body, created_at, likes_count, match_reference, user_id, user:users(id, username, avatar_url), match:matches(${MATCH_SELECT})`)
     .is('parent_id', null)
     .order('created_at', { ascending: false })
     .limit(SOURCE_LIMIT)
@@ -264,6 +266,7 @@ export async function getDiscoverFeedPage({
     body: string
     created_at: string
     likes_count: number
+    match_reference: 'stats' | 'lineups' | null
     user_id: string
     user: EmbeddedUser | null
     match: EmbeddedMatch | null
@@ -278,6 +281,7 @@ export async function getDiscoverFeedPage({
       body: row.body,
       likes: row.likes_count,
       postId: row.id,
+      matchReference: row.match_reference,
       likedByMe: false,
     })
   }

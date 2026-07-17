@@ -105,6 +105,9 @@ export default async function FeedPage({
                   tagMatch: f.composerTagMatch,
                   removeTag: f.composerRemoveTag,
                   error: f.composerError,
+                  referTo: f.composerReferTo,
+                  stats: f.composerStats,
+                  lineups: f.composerLineups,
                 }}
               />
             </div>
@@ -145,6 +148,8 @@ export default async function FeedPage({
                 reply: f.reply,
                 sharePost: f.sharePost,
                 copied: f.copied,
+                statsReference: f.statsReference,
+                lineupsReference: f.lineupsReference,
                 loadingMore: f.loadingMore,
                 endOfFeed: f.endOfFeed,
                 loadFailed: f.loadFailed,

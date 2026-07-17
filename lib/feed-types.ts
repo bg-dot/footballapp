@@ -20,6 +20,7 @@ export type FeedItem = {
   likes?: number
   commentId?: string
   postId?: string
+  matchReference?: 'stats' | 'lineups' | null
   likedByMe: boolean
 }
 

@@ -20,6 +20,8 @@ export type FeedTimelineMessages = {
   reply: string
   sharePost: string
   copied: string
+  statsReference: string
+  lineupsReference: string
   loadingMore: string
   endOfFeed: string
   loadFailed: string
@@ -127,6 +129,17 @@ function FeedTimelineItem({
         )}
 
         {item.match && <MatchContext match={item.match} />}
+
+        {item.match && item.matchReference && (
+          <Link
+            href={`/match/${item.match.id}?tab=${item.matchReference}`}
+            className="feed-match-context"
+          >
+            <span aria-hidden="true">{item.matchReference === 'stats' ? '▥' : '☷'}</span>
+            <span><strong>{item.matchReference === 'stats' ? t.statsReference : t.lineupsReference}</strong></span>
+            <span aria-hidden="true">›</span>
+          </Link>
+        )}
 
         {(item.commentId || item.postId) && (
           <footer className="feed-item-actions">

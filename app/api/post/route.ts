@@ -10,7 +10,7 @@ export async function POST(request: Request) {
   if ('error' in auth) return auth.error
   const { supabase, session } = auth
 
-  const { body, match_id, parent_id } = await request.json()
+  const { body, match_id, parent_id, match_reference } = await request.json()
 
   if (typeof body !== 'string' || !body.trim()) {
     return NextResponse.json({ error: 'body required' }, { status: 400 })
@@ -20,6 +20,13 @@ export async function POST(request: Request) {
       { error: `Post must be at most ${MAX_BODY_LENGTH} characters` },
       { status: 400 }
     )
+  }
+
+  if (match_reference !== undefined && match_reference !== null && !['stats', 'lineups'].includes(match_reference)) {
+    return NextResponse.json({ error: 'Invalid match reference' }, { status: 400 })
+  }
+  if (match_reference && (!match_id || parent_id)) {
+    return NextResponse.json({ error: 'A match reference requires a tagged top-level post' }, { status: 400 })
   }
 
   // Replies must point at a top-level post
@@ -55,8 +62,9 @@ export async function POST(request: Request) {
       body: body.trim(),
       match_id: match_id ?? null,
       parent_id: parent_id ?? null,
+      match_reference: match_reference ?? null,
     })
-    .select('id, body, match_id, parent_id, likes_count, created_at')
+    .select('id, body, match_id, parent_id, match_reference, likes_count, created_at')
     .single()
 
   if (error) {

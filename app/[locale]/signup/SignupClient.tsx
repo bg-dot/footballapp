@@ -53,6 +53,7 @@ export type SignupLabels = {
   haveAccount: string
   signIn: string
   failed: string
+  passwordRequirements: string
 }
 
 export default function SignupClient({ labels }: { labels: SignupLabels }) {
@@ -86,8 +87,12 @@ export default function SignupClient({ labels }: { labels: SignupLabels }) {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    setLoading(true)
     setError(null)
+    if (!/(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{6,}/.test(password)) {
+      setError(labels.passwordRequirements)
+      return
+    }
+    setLoading(true)
 
     const { data, error: signUpError } = await supabase.auth.signUp({ email, password })
     if (signUpError || !data.user) {
@@ -224,7 +229,9 @@ export default function SignupClient({ labels }: { labels: SignupLabels }) {
                 value={password}
                 onChange={e => setPassword(e.target.value)}
                 required
-                minLength={10}
+                minLength={6}
+                pattern="(?=.*[a-z])(?=.*[A-Z])(?=.*\\d).{6,}"
+                title={labels.passwordRequirements}
                 autoComplete="new-password"
                 style={inputStyle}
               />
