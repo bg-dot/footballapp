@@ -668,6 +668,7 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
                   rows={statRows}
                   homeName={match.home_team?.name ?? 'Home'}
                   awayName={match.away_team?.name ?? 'Away'}
+                  locale={locale}
                 />
               ),
             })
