@@ -30,8 +30,9 @@ const getPopularMatches = unstable_cache(async (): Promise<MatchRowData[]> => {
     console.error('[popular-this-week] match query failed:', error.message)
     return []
   }
-  const byId = new Map((data ?? []).map(match => [match.id, match]))
-  return ids.map(id => byId.get(id)).filter(Boolean) as unknown as MatchRowData[]
+  const matches = (data ?? []) as unknown as MatchRowData[]
+  const byId = new Map<string, MatchRowData>(matches.map(match => [match.id, match]))
+  return ids.map((id: string) => byId.get(id)).filter((match): match is MatchRowData => Boolean(match))
 }, ['popular-real-matches'], { revalidate: 300 })
 
 export default async function PopularThisWeek({ locale, t }: {
