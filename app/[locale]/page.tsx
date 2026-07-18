@@ -50,12 +50,12 @@ export default async function HomePage({
       <FollowingPreview t={dict.home.followingPreview} />
       <SectionErrorBoundary>
         <Suspense fallback={<SectionSkeleton height={200} />}>
-          <PopularThisWeek />
+          <PopularThisWeek locale={resolvedLocale} t={dict.home.popular} />
         </Suspense>
       </SectionErrorBoundary>
       <SectionErrorBoundary>
         <Suspense fallback={<SectionSkeleton height={180} />}>
-          <RecentMatchesSection />
+          <RecentMatchesSection locale={resolvedLocale} t={dict.home.recent} />
         </Suspense>
       </SectionErrorBoundary>
       <section style={{ background: '#1a1a1a', padding: '28px 0' }}>
