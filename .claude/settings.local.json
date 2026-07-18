@@ -9,7 +9,9 @@
       "Skill(claude-api:*)",
       "Bash(python -c \"import anthropic; print\\('anthropic', anthropic.__version__\\)\")",
       "Bash(pip install *)",
-      "Bash(python -c \"import anthropic; print\\('OK', anthropic.__version__\\)\")"
+      "Bash(python -c \"import anthropic; print\\('OK', anthropic.__version__\\)\")",
+      "Bash(node -e ' *)",
+      "Bash(grep -rnoE '>[A-Z][a-zA-Z0-9 ,.!?—–\\\\x27:%+&\\(\\)/-]{2,60}<' app components)"
     ]
   }
 }
