@@ -213,7 +213,7 @@ export default function SetupProfilePage() {
                 value={username}
                 onChange={e => setUsername(e.target.value)}
                 required
-                minLength={2}
+                minLength={3}
                 maxLength={30}
                 placeholder="e.g. kerem_utd"
                 style={inputStyle}
