@@ -80,3 +80,6 @@ Use activation cohorts, not the existing test data. The first useful cohort
 metrics are signup completion, favorite-team selection, first match log, first
 follow, first post/review, day-1 return and day-7 return. Make product decisions
 only after enough real users have had the same onboarding version.
+
+Deployment note: production verification was rerun after the July readiness
+changes; this sentence intentionally contains no runtime or product behavior.
