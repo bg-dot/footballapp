@@ -22,7 +22,14 @@ const leagues = [
   { name: "FIFA World Cup",        abbr: "WC",  slug: "world-cup",        logo: "/logos/world-cup.png",        bgColor: "linear-gradient(135deg, #326295 0%, #4682b4 100%)" },
 ]
 
-export default function LeaguesSection() {
+type LeaguesSectionProps = {
+  locale: 'en' | 'tr'
+  title: string
+  seeAll: string
+}
+
+export default function LeaguesSection({ locale, title, seeAll }: LeaguesSectionProps) {
+  const localePrefix = locale === 'tr' ? '/tr' : ''
   return (
     <section className="w-full bg-[#14181c]" style={{ padding: '40px 0 48px' }}>
       <div className="page-content">
@@ -34,17 +41,17 @@ export default function LeaguesSection() {
             textTransform: 'uppercase',
             letterSpacing: '0.12em',
           }}>
-            Browse by League
+            {title}
           </h2>
-          <Link href="/leagues" style={{ fontSize: '13px', color: '#4caf50' }}>
-            See all →
+          <Link href={`${localePrefix}/leagues`} style={{ fontSize: '13px', color: '#4caf50' }}>
+            {seeAll} →
           </Link>
         </div>
         <div style={{ display: 'flex', gap: '14px', overflowX: 'auto', paddingBottom: '6px' }}>
           {leagues.map((league) => (
             <Link
               key={league.abbr}
-              href={`/matches?competition=${league.slug}`}
+              href={`${localePrefix}/matches?competition=${league.slug}`}
               title={league.name}
               className="rounded-xl flex items-center justify-center transition-transform hover:scale-105 overflow-hidden"
               style={{ background: league.bgColor, width: '110px', height: '110px', padding: '16px', flexShrink: 0 }}
