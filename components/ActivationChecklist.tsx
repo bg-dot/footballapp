@@ -31,8 +31,6 @@ export default function ActivationChecklist({ t }: { t: ActivationChecklistMessa
     async function load() {
       const { data: { session } } = await supabase.auth.getSession()
       if (!session) { setHidden(true); return }
-      const userId = session.user.id
-
       const { data, error } = await supabase
         .rpc('get_my_activation_state')
         .maybeSingle()
