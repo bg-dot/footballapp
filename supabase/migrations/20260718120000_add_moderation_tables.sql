@@ -51,7 +51,7 @@ create index reports_open_idx on public.reports (created_at desc) where status =
 -- directions atomically — a blocked follower shouldn't keep seeing you in
 -- their following feed, and you shouldn't keep seeing them in yours.
 create or replace function public.enforce_block_unfollow()
-returns trigger language plpgsql security definer set search_path = pg_catalog, public
+returns trigger language plpgsql security definer set search_path = ''
 as $$
 begin
   delete from public.user_follows
@@ -59,7 +59,9 @@ begin
      or (follower_id = new.blocked_id and following_id = new.blocker_id);
   return new;
 end;
-$$;
+$;
+
+revoke all on function public.enforce_block_unfollow() from public, anon, authenticated;
 
 drop trigger if exists trg_block_unfollow on public.blocked_users;
 create trigger trg_block_unfollow
