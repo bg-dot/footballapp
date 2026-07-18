@@ -2,13 +2,17 @@ import { createSupabaseAdminClient } from '@/lib/supabase-server'
 import Link from 'next/link'
 import Avatar from '@/components/Avatar'
 import { notFound } from 'next/navigation'
+import { hasLocale, defaultLocale } from '@/lib/i18n/config'
+import { getDictionary } from '@/lib/i18n/dictionaries'
 
 export default async function FollowersPage({
   params,
 }: {
-  params: Promise<{ username: string }>
+  params: Promise<{ username: string; locale: string }>
 }) {
-  const { username } = await params
+  const { username, locale: rawLocale } = await params
+  const dict = await getDictionary(hasLocale(rawLocale) ? rawLocale : defaultLocale)
+  const m = dict.pages.members
   const supabase = createSupabaseAdminClient()
 
   const { data: user } = await supabase
@@ -34,12 +38,12 @@ export default async function FollowersPage({
           ← {username}
         </Link>
         <h1 style={{ fontFamily: 'Georgia, serif', fontSize: '22px', fontWeight: 700, color: '#eee8dc', marginTop: '10px' }}>
-          Followers
+          {m.followersTitle}
         </h1>
       </div>
 
       {followers.length === 0 ? (
-        <p style={{ color: '#525050', fontStyle: 'italic' }}>No followers yet.</p>
+        <p style={{ color: '#525050', fontStyle: 'italic' }}>{m.noFollowers}</p>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
           {followers.map((u: any) => (
