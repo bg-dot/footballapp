@@ -71,6 +71,10 @@ const en = {
       statCompetitions: 'competitions',
       statCountries: 'countries',
     },
+    leagues: {
+      heading: 'Browse by league',
+      seeAll: 'See all',
+    },
     features: {
       heading: 'Everything a football fan needs',
       sub: '90X is where football fans rate, review, predict and argue about the matches that matter to them.',
