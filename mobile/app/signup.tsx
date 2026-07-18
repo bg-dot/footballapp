@@ -16,16 +16,16 @@ export default function SignupScreen() {
   async function signUp() {
     setError(null)
     const name = username.trim()
-    if (name.length < 2 || name.length > 30) {
-      setError('Username must be 2-30 characters.')
+    if (name.length < 3 || name.length > 30) {
+      setError('Username must be 3-30 characters.')
       return
     }
     if (!/^[a-zA-Z0-9_]+$/.test(name)) {
       setError('Username can only contain letters, numbers and underscores.')
       return
     }
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters.')
+    if (!/(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{6,}/.test(password)) {
+      setError('Password must be at least 6 characters and include uppercase, lowercase and a number.')
       return
     }
     setLoading(true)
