@@ -40,14 +40,14 @@ export async function getFriendsActivity(
   const [friendLogs, friendRatings] = await Promise.all([
     supabase
       .from('user_match_logs')
-      .select('user_id, watched_at, user:users(username, avatar_url)')
+      .select('user_id, watched_at')
       .eq('match_id', matchId)
       .in('user_id', followedIds)
       .order('watched_at', { ascending: false })
       .limit(24),
     supabase
       .from('user_match_ratings')
-      .select('user_id, rating, created_at, user:users(username, avatar_url)')
+      .select('user_id, rating, created_at')
       .eq('match_id', matchId)
       .in('user_id', followedIds)
       .order('created_at', { ascending: false })
@@ -56,16 +56,47 @@ export async function getFriendsActivity(
   if (friendLogs.error) console.error('[friends-activity] logs query failed:', friendLogs.error.message)
   if (friendRatings.error) console.error('[friends-activity] ratings query failed:', friendRatings.error.message)
 
-  const byUser = new Map<string, FriendActivity>()
-  for (const r of (friendLogs.data ?? []) as any[]) {
-    if (!r.user) continue
-    byUser.set(r.user_id, { username: r.user.username, avatar_url: r.user.avatar_url, rating: null, logged: true })
+  const actorIds = [...new Set([
+    ...(friendLogs.data ?? []).map(row => row.user_id),
+    ...(friendRatings.data ?? []).map(row => row.user_id),
+  ])]
+  if (actorIds.length === 0) return []
+
+  // These activity tables predate public.users foreign keys in production,
+  // so PostgREST cannot embed users through a relationship. Resolve all
+  // profiles in one bounded query instead of relying on a missing schema link.
+  const { data: profiles, error: profilesError } = await supabase
+    .from('users')
+    .select('id, username, avatar_url')
+    .in('id', actorIds)
+  if (profilesError) {
+    console.error('[friends-activity] profiles query failed:', profilesError.message)
+    return []
   }
-  for (const r of (friendRatings.data ?? []) as any[]) {
-    if (!r.user) continue
-    const existing = byUser.get(r.user_id)
-    if (existing) existing.rating = r.rating
-    else byUser.set(r.user_id, { username: r.user.username, avatar_url: r.user.avatar_url, rating: r.rating, logged: false })
+  const profileById = new Map((profiles ?? []).map(profile => [profile.id, profile]))
+
+  const byUser = new Map<string, FriendActivity>()
+  for (const row of friendLogs.data ?? []) {
+    const profile = profileById.get(row.user_id)
+    if (!profile) continue
+    byUser.set(row.user_id, {
+      username: profile.username,
+      avatar_url: profile.avatar_url,
+      rating: null,
+      logged: true,
+    })
+  }
+  for (const row of friendRatings.data ?? []) {
+    const profile = profileById.get(row.user_id)
+    if (!profile) continue
+    const existing = byUser.get(row.user_id)
+    if (existing) existing.rating = row.rating
+    else byUser.set(row.user_id, {
+      username: profile.username,
+      avatar_url: profile.avatar_url,
+      rating: row.rating,
+      logged: false,
+    })
   }
   return [...byUser.values()]
 }
