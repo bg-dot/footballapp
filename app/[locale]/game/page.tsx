@@ -276,7 +276,7 @@ export default async function GamePage({
           <h2 style={{ fontSize: '13px', fontWeight: 700, color: '#ddd8cc', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '14px' }}>
             {g.thisWeeksMatches}
           </h2>
-          <PredictionForm matches={upcoming} isLoggedIn={!!user} />
+          <PredictionForm matches={upcoming} isLoggedIn={!!user} t={g} />
         </div>
 
         <div>

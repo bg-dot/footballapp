@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/supabase-server'
-import { getDiscoverFeedPage, getFollowingFeedPage } from '@/lib/feed-server'
+import { getDiscoverFeedPage, getFollowingFeedPage, getHiddenUserIds } from '@/lib/feed-server'
 
 export const dynamic = 'force-dynamic'
 
@@ -27,16 +27,19 @@ export async function GET(request: NextRequest) {
     : 'discover'
 
   try {
+    const hiddenUserIds = await getHiddenUserIds(user?.id ?? null)
     const page = tab === 'following'
       ? await getFollowingFeedPage({
           followedIds: user ? [...new Set([user.id, ...followedIds])] : followedIds,
           cursor,
           userId: user?.id ?? null,
+          hiddenUserIds,
         })
       : await getDiscoverFeedPage({
           excludeIds: [],
           cursor,
           userId: user?.id ?? null,
+          hiddenUserIds,
         })
     return NextResponse.json(page, {
       headers: { 'Cache-Control': 'private, no-store' },

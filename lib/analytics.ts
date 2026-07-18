@@ -16,11 +16,24 @@ export type AnalyticsEvent =
   | 'follow_user'
   | 'post_created'
   | 'post_replied'
+  // Activation-funnel events (landing -> signup -> activated) — see
+  // docs/product-review-roadmap.md P0 0.4. Queried from analytics_events,
+  // not from Vercel's dashboard.
+  | 'landing_viewed'
+  | 'signup_started'
+  | 'favorite_team_selected'
+  | 'first_follow_completed'
+  | 'feed_viewed'
+  | 'activation_completed'
 
 /**
  * Thin wrapper over the analytics provider so a future swap (e.g. PostHog for
  * higher free-tier event volume) is a one-file change. Never throws — analytics
  * must not break product flows.
+ *
+ * Fires twice on purpose: Vercel Analytics for the at-a-glance dashboard, and
+ * /api/track for a queryable store (see the analytics_events migration) so an
+ * actual activation funnel can be computed instead of eyeballed.
  */
 export function track(
   event: AnalyticsEvent,
@@ -28,6 +41,16 @@ export function track(
 ) {
   try {
     vercelTrack(event, props)
+  } catch {
+    // analytics is best-effort
+  }
+  try {
+    fetch('/api/track', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ event, properties: props ?? {} }),
+      keepalive: true,
+    }).catch(() => {})
   } catch {
     // analytics is best-effort
   }

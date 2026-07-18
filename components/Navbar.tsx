@@ -81,18 +81,21 @@ export default function Navbar() {
     router.refresh()
   }
 
-  // Keep the core retention loop visible. Reference and seasonal destinations
-  // stay available under Explore instead of competing with every primary task.
+  // Keep the core retention loop visible. The daily game is the strongest
+  // return-reason a small community has (no content dependency, same
+  // question for everyone, streak-driven) so it belongs in primary nav, not
+  // buried under Explore. Reference and seasonal destinations stay available
+  // under Explore instead of competing with every primary task.
   const primaryLinks = [
     { href: '/matches', label: nav.matches },
     { href: '/feed', label: nav.feed },
+    { href: '/game', label: nav.game },
     { href: '/members', label: nav.members },
     { href: '/lists', label: nav.lists },
   ]
   const exploreLinks = [
     { href: '/players', label: nav.players },
     { href: '/leagues', label: nav.leagues },
-    { href: '/game', label: nav.game },
     { href: '/world-cup', label: nav.wc26 },
   ]
   const mobileLinks = [...primaryLinks, ...exploreLinks]

@@ -5,6 +5,8 @@ import { getHeroPhoto } from '@/lib/hero-photo'
 import MatchTicket, { TicketData } from '@/components/MatchTicket'
 import StadiumMap, { StadiumPoint } from '@/components/StadiumMap'
 import { hasLocale, defaultLocale } from '@/lib/i18n/config'
+import { getDictionary } from '@/lib/i18n/dictionaries'
+import { t as interpolate } from '@/lib/i18n/interpolate'
 import { localizedAlternates } from '@/lib/i18n/metadata'
 import type { Metadata } from 'next'
 
@@ -17,8 +19,9 @@ export async function generateMetadata(
 ): Promise<Metadata> {
   const { locale: rawLocale } = await params
   const locale = hasLocale(rawLocale) ? rawLocale : defaultLocale
+  const dict = await getDictionary(locale)
   return {
-    title: 'My Tickets',
+    title: dict.pages.tickets.metaTitle,
     alternates: localizedAlternates('/tickets', locale),
     robots: { index: false, follow: false },
   }
@@ -104,7 +107,15 @@ async function getStadiumPoints(tickets: TicketData[]): Promise<StadiumPoint[]> 
   }))
 }
 
-export default async function TicketsPage() {
+export default async function TicketsPage({
+  params,
+}: {
+  params: Promise<{ locale: string }>
+}) {
+  const { locale: rawLocale } = await params
+  const dict = await getDictionary(hasLocale(rawLocale) ? rawLocale : defaultLocale)
+  const tk = dict.pages.tickets
+
   const authClient = await createSupabaseServerClient()
   const { data: { user: authUser } } = await authClient.auth.getUser()
   if (!authUser) redirect('/login?next=/tickets')
@@ -122,12 +133,12 @@ export default async function TicketsPage() {
   return (
     <div className="container" style={{ padding: '48px 20px', maxWidth: '860px' }}>
       <h1 style={{ fontFamily: 'Georgia, serif', fontSize: '28px', fontWeight: 700, color: '#eee8dc', marginBottom: '8px' }}>
-        My tickets
+        {tk.title}
       </h1>
       <p style={{ fontSize: '14px', color: '#8a8278', marginBottom: '32px' }}>
         {tickets.length > 0
-          ? `${tickets.length} ${tickets.length === 1 ? 'match' : 'matches'} watched at the stadium. Every one of them is a keepsake.`
-          : 'Your stadium memories will live here.'}
+          ? interpolate(tk.subtitleWithCount, { count: tickets.length, matchWord: tickets.length === 1 ? tk.match : tk.matches })
+          : tk.subtitleEmpty}
       </p>
 
       {stadiumPoints.length > 0 && <StadiumMap points={stadiumPoints} />}
@@ -138,11 +149,11 @@ export default async function TicketsPage() {
         const comps = new Set(tickets.map(t => t.competition).filter(Boolean)).size
         const thisYear = tickets.filter(t => new Date(t.kickoffAt).getFullYear() === new Date().getFullYear()).length
         const stats = [
-          { value: tickets.length, label: 'matches live' },
-          { value: venues, label: venues === 1 ? 'stadium' : 'stadiums' },
-          ...(countries > 0 ? [{ value: countries, label: countries === 1 ? 'country' : 'countries' }] : []),
-          { value: comps, label: comps === 1 ? 'competition' : 'competitions' },
-          { value: thisYear, label: `in ${new Date().getFullYear()}` },
+          { value: tickets.length, label: tk.statMatchesLive },
+          { value: venues, label: venues === 1 ? tk.stadium : tk.stadiums },
+          ...(countries > 0 ? [{ value: countries, label: countries === 1 ? tk.country : tk.countries }] : []),
+          { value: comps, label: comps === 1 ? tk.competition : tk.competitions },
+          { value: thisYear, label: interpolate(tk.inYear, { year: new Date().getFullYear() }) },
         ]
         return (
           <div style={{
@@ -170,11 +181,10 @@ export default async function TicketsPage() {
           background: '#1e1e1e', border: '1px solid #2e2e2e', borderRadius: '6px',
           padding: '32px', textAlign: 'center', color: '#8a8278', fontSize: '14px',
         }}>
-          No tickets yet. Open a match you saw live and tap the
-          <span style={{ color: '#c8a040' }}> 🏟️ At the stadium</span> button,
-          and the ticket will appear here.
+          {tk.emptyText}
+          <span style={{ color: '#c8a040' }}> {tk.atStadiumButton}</span> {tk.emptySuffix}
           <div style={{ marginTop: '14px' }}>
-            <Link href="/matches" style={{ color: '#c8782a', fontWeight: 600 }}>Browse matches →</Link>
+            <Link href="/matches" style={{ color: '#c8782a', fontWeight: 600 }}>{tk.browseMatches}</Link>
           </div>
         </div>
       ) : (
@@ -184,7 +194,7 @@ export default async function TicketsPage() {
               href={`/match/${ticket.matchId}`}
               style={{ fontSize: '12px', color: '#8a8278', display: 'inline-block', marginBottom: '6px' }}
             >
-              {ticket.home} vs {ticket.away} →
+              {ticket.home} {tk.vs} {ticket.away} →
             </Link>
             <MatchTicket ticket={ticket} />
           </div>

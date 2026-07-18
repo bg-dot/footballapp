@@ -13,6 +13,7 @@ import MatchStats, { parseStats } from '@/components/MatchStats'
 import { matchBlurb } from '@/lib/match-blurb'
 import { hasLocale, defaultLocale, type Locale } from '@/lib/i18n/config'
 import { getDictionary } from '@/lib/i18n/dictionaries'
+import { t as interpolate } from '@/lib/i18n/interpolate'
 import { localizedAlternates } from '@/lib/i18n/metadata'
 import { getHeroPhoto } from '@/lib/hero-photo'
 import JsonLd from '@/components/JsonLd'
@@ -462,7 +463,7 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
                 <span style={{ color: '#3a3a3a' }}>·</span>
                 <span className="tag-red">
                   <span className="live-dot" />
-                  {match.status === 'halftime' ? 'Half Time' : `${minute ?? 0}'`}
+                  {match.status === 'halftime' ? dict.match.status.halfTime : `${minute ?? 0}'`}
                 </span>
               </>
             )}
@@ -757,6 +758,7 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
                 photoUrl: heroPhoto,
                 username: userInteraction.username,
               } : null}
+              t={dict.match.actions}
             />
           </>
           )
@@ -895,10 +897,10 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
             {/* Log this match */}
             <div className="cta-box">
               <div style={{ fontFamily: 'Georgia, serif', fontSize: '14px', fontWeight: 700, color: '#eee8dc', marginBottom: '6px' }}>
-                Did you watch this?
+                {dict.match.didYouWatch}
               </div>
               <p style={{ fontSize: '12px', color: '#8a8278', lineHeight: 1.6, marginBottom: '12px' }}>
-                Log it to your diary, rate it, and it becomes part of your archive.
+                {dict.match.logToDiary}
               </p>
               {isLoggedIn ? (
                 <SidebarLogButton
@@ -906,10 +908,11 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
                   initialLogged={userInteraction.logged}
                   initialWatchlisted={userInteraction.watchlisted}
                   initialLiked={userInteraction.liked}
+                  t={dict.match.actions}
                 />
               ) : (
                 <Link href="/signup" className="cta-btn-green">
-                  Log this match
+                  {dict.match.logThisMatch}
                 </Link>
               )}
             </div>
@@ -918,7 +921,7 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
             <div>
               <div className="section-header">
                 <span style={{ fontFamily: 'Georgia, serif', fontSize: '14px', fontWeight: 700, color: '#eee8dc' }}>
-                  More from this competition
+                  {dict.match.moreFromCompetition}
                 </span>
               </div>
               {related.length > 0 && (
@@ -934,7 +937,7 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
                 color: '#c8782a',
                 padding: '6px 0',
               }}>
-                View all {match.season?.competition?.name} fixtures →
+                {interpolate(dict.match.viewAllFixtures, { competition: match.season?.competition?.name ?? '' })}
               </Link>
             </div>
 

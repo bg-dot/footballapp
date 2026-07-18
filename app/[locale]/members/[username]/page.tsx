@@ -8,6 +8,10 @@ import { notFound } from 'next/navigation'
 import { hasLocale, defaultLocale } from '@/lib/i18n/config'
 import { localizedAlternates } from '@/lib/i18n/metadata'
 import FollowButton from '@/components/FollowButton'
+import EditorialBadge from '@/components/EditorialBadge'
+import BlockButton from '@/components/BlockButton'
+import MuteButton from '@/components/MuteButton'
+import ReportButton from '@/components/ReportButton'
 import ShareButton from '@/components/ShareButton'
 import { computeBadges, computeStreak, BadgeLog } from '@/lib/badges'
 import { getMatchStats } from '@/lib/match-stats'
@@ -23,7 +27,7 @@ const getMemberProfile = cache(unstable_cache(async (username: string, locale: '
 
   const { data: user } = await supabase
     .from('users')
-    .select('id, username, bio, avatar_url, created_at')
+    .select('id, username, bio, avatar_url, created_at, is_editorial')
     .eq('username', username)
     .single()
 
@@ -358,16 +362,22 @@ export default async function MemberProfilePage({
   const { data: { user: authUser } } = await serverClient.auth.getUser()
   const isOwn = authUser?.id === profile.user.id
 
-  // Check if the logged-in user follows this profile
+  // Check if the logged-in user follows / has blocked / has muted this profile
   let isFollowing = false
+  let isBlocked = false
+  let isMuted = false
   if (authUser && !isOwn) {
-    const { data: followRow } = await serverClient
-      .from('user_follows')
-      .select('id')
-      .eq('follower_id', authUser.id)
-      .eq('following_id', profile.user.id)
-      .maybeSingle()
-    isFollowing = !!followRow
+    const [followRow, blockRow, muteRow] = await Promise.all([
+      serverClient.from('user_follows').select('id')
+        .eq('follower_id', authUser.id).eq('following_id', profile.user.id).maybeSingle(),
+      serverClient.from('blocked_users').select('id')
+        .eq('blocker_id', authUser.id).eq('blocked_id', profile.user.id).maybeSingle(),
+      serverClient.from('muted_users').select('id')
+        .eq('muter_id', authUser.id).eq('muted_id', profile.user.id).maybeSingle(),
+    ])
+    isFollowing = !!followRow.data
+    isBlocked = !!blockRow.data
+    isMuted = !!muteRow.data
   }
 
   const { user, logs, reviews, posts, lists, watchlist, liked, logCount, reviewCount,
@@ -397,8 +407,9 @@ export default async function MemberProfilePage({
 
             <div style={{ flex: 1 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '6px', flexWrap: 'wrap' }}>
-                <h1 style={{ fontFamily: 'Georgia, serif', fontSize: '24px', fontWeight: 700, color: '#eee8dc', margin: 0 }}>
+                <h1 style={{ fontFamily: 'Georgia, serif', fontSize: '24px', fontWeight: 700, color: '#eee8dc', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
                   {user.username}
+                  {user.is_editorial && <EditorialBadge />}
                 </h1>
                 {isOwn ? (
                   <Link href="/settings" style={{
@@ -416,6 +427,40 @@ export default async function MemberProfilePage({
                     }}>
                       {locale === 'tr' ? 'Mesaj gönder' : 'Message'}
                     </Link>
+                    <MuteButton
+                      userId={user.id}
+                      initialMuted={isMuted}
+                      t={{
+                        mute: locale === 'tr' ? 'Sessize al' : 'Mute',
+                        unmute: locale === 'tr' ? 'Sessizden çıkar' : 'Unmute',
+                      }}
+                    />
+                    <BlockButton
+                      userId={user.id}
+                      initialBlocked={isBlocked}
+                      t={{
+                        block: locale === 'tr' ? 'Engelle' : 'Block',
+                        unblock: locale === 'tr' ? 'Engeli kaldır' : 'Unblock',
+                      }}
+                    />
+                    <ReportButton
+                      targetType="user"
+                      targetId={user.id}
+                      t={{
+                        report: locale === 'tr' ? 'Rapor et' : 'Report',
+                        reportTitle: locale === 'tr' ? 'Bu kullanıcıyı rapor et' : 'Report this user',
+                        reportReasonSpam: locale === 'tr' ? 'Spam' : 'Spam',
+                        reportReasonHarassment: locale === 'tr' ? 'Taciz veya kötüye kullanım' : 'Harassment or abuse',
+                        reportReasonInappropriate: locale === 'tr' ? 'Uygunsuz içerik' : 'Inappropriate content',
+                        reportReasonOther: locale === 'tr' ? 'Diğer' : 'Other',
+                        reportDetailPlaceholder: locale === 'tr' ? 'Daha fazla ayrıntı ekle (opsiyonel)' : 'Add more detail (optional)',
+                        reportSubmit: locale === 'tr' ? 'Raporu gönder' : 'Submit report',
+                        reportSubmitting: locale === 'tr' ? 'Gönderiliyor…' : 'Submitting…',
+                        reportSubmitted: locale === 'tr' ? 'Rapor edildi. Bildirdiğin için teşekkürler.' : 'Reported. Thanks for flagging this.',
+                        reportError: locale === 'tr' ? 'Rapor gönderilemedi. Lütfen tekrar dene.' : 'Could not submit the report. Please try again.',
+                        reportCancel: locale === 'tr' ? 'Vazgeç' : 'Cancel',
+                      }}
+                    />
                   </>
                 ) : (
                   <Link href="/login" style={{

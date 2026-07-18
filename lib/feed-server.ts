@@ -11,7 +11,7 @@ const MATCH_SELECT = `
   season:seasons(competition:competitions(name))
 `
 
-type EmbeddedUser = { id: string; username: string; avatar_url: string | null }
+type EmbeddedUser = { id: string; username: string; avatar_url: string | null; is_editorial?: boolean }
 type EmbeddedMatch = {
   id: string
   home_score: number | null
@@ -41,6 +41,25 @@ function finishPage(items: FeedItem[]): FeedPageResult {
     items: sorted,
     nextCursor: sorted.length === PAGE_SIZE ? sorted[sorted.length - 1].at : null,
   }
+}
+
+// Users whose content should never surface in the caller's feed: anyone they
+// blocked, anyone who blocked them (mutual invisibility, same as most
+// platforms), and anyone they muted (one-directional — the muted user is
+// never told). Computed once per request and threaded into both feed pages.
+export async function getHiddenUserIds(userId: string | null): Promise<string[]> {
+  if (!userId) return []
+  const supabase = createSupabaseAdminClient()
+  const [blockedByMe, blockedMe, mutedByMe] = await Promise.all([
+    supabase.from('blocked_users').select('blocked_id').eq('blocker_id', userId),
+    supabase.from('blocked_users').select('blocker_id').eq('blocked_id', userId),
+    supabase.from('muted_users').select('muted_id').eq('muter_id', userId),
+  ])
+  const ids = new Set<string>()
+  for (const row of (blockedByMe.data ?? []) as { blocked_id: string }[]) ids.add(row.blocked_id)
+  for (const row of (blockedMe.data ?? []) as { blocker_id: string }[]) ids.add(row.blocker_id)
+  for (const row of (mutedByMe.data ?? []) as { muted_id: string }[]) ids.add(row.muted_id)
+  return [...ids]
 }
 
 async function markLikes(items: FeedItem[], userId: string | null): Promise<FeedItem[]> {
@@ -73,37 +92,41 @@ export async function getFollowingFeedPage({
   followedIds,
   cursor,
   userId,
+  hiddenUserIds = [],
 }: {
   followedIds: string[]
   cursor?: string
   userId: string | null
+  hiddenUserIds?: string[]
 }): Promise<FeedPageResult> {
-  if (followedIds.length === 0) return { items: [], nextCursor: null }
+  const hidden = new Set(hiddenUserIds)
+  const visibleFollowedIds = followedIds.filter(id => !hidden.has(id))
+  if (visibleFollowedIds.length === 0) return { items: [], nextCursor: null }
   const supabase = createSupabaseAdminClient()
 
   let logsQuery = supabase
     .from('user_match_logs')
-    .select(`watched_at, user:users(id, username, avatar_url), match:matches(${MATCH_SELECT})`)
-    .in('user_id', followedIds)
+    .select(`watched_at, user:users(id, username, avatar_url, is_editorial), match:matches(${MATCH_SELECT})`)
+    .in('user_id', visibleFollowedIds)
     .order('watched_at', { ascending: false })
     .limit(SOURCE_LIMIT)
   let ratingsQuery = supabase
     .from('user_match_ratings')
-    .select(`rating, created_at, user:users(id, username, avatar_url), match:matches(${MATCH_SELECT})`)
-    .in('user_id', followedIds)
+    .select(`rating, created_at, user:users(id, username, avatar_url, is_editorial), match:matches(${MATCH_SELECT})`)
+    .in('user_id', visibleFollowedIds)
     .order('created_at', { ascending: false })
     .limit(SOURCE_LIMIT)
   let reviewsQuery = supabase
     .from('comments')
-    .select(`id, body, created_at, likes_count, match_reference, user:users(id, username, avatar_url), match:matches(${MATCH_SELECT})`)
-    .in('user_id', followedIds)
+    .select(`id, body, created_at, likes_count, match_reference, user:users(id, username, avatar_url, is_editorial), match:matches(${MATCH_SELECT})`)
+    .in('user_id', visibleFollowedIds)
     .is('parent_id', null)
     .order('created_at', { ascending: false })
     .limit(SOURCE_LIMIT)
   let postsQuery = supabase
     .from('posts')
-    .select(`id, body, created_at, likes_count, user:users(id, username, avatar_url), match:matches(${MATCH_SELECT})`)
-    .in('user_id', followedIds)
+    .select(`id, body, created_at, likes_count, user:users(id, username, avatar_url, is_editorial), match:matches(${MATCH_SELECT})`)
+    .in('user_id', visibleFollowedIds)
     .is('parent_id', null)
     .order('created_at', { ascending: false })
     .limit(SOURCE_LIMIT)
@@ -209,21 +232,23 @@ export async function getDiscoverFeedPage({
   excludeIds,
   cursor,
   userId,
+  hiddenUserIds = [],
 }: {
   excludeIds: string[]
   cursor?: string
   userId: string | null
+  hiddenUserIds?: string[]
 }): Promise<FeedPageResult> {
   const supabase = createSupabaseAdminClient()
   let reviewsQuery = supabase
     .from('comments')
-    .select(`id, body, created_at, likes_count, user_id, user:users(id, username, avatar_url), match:matches(${MATCH_SELECT})`)
+    .select(`id, body, created_at, likes_count, user_id, user:users(id, username, avatar_url, is_editorial), match:matches(${MATCH_SELECT})`)
     .is('parent_id', null)
     .order('created_at', { ascending: false })
     .limit(SOURCE_LIMIT)
   let postsQuery = supabase
     .from('posts')
-    .select(`id, body, created_at, likes_count, match_reference, user_id, user:users(id, username, avatar_url), match:matches(${MATCH_SELECT})`)
+    .select(`id, body, created_at, likes_count, match_reference, user_id, user:users(id, username, avatar_url, is_editorial), match:matches(${MATCH_SELECT})`)
     .is('parent_id', null)
     .order('created_at', { ascending: false })
     .limit(SOURCE_LIMIT)
@@ -235,7 +260,7 @@ export async function getDiscoverFeedPage({
 
   const [reviews, posts] = await Promise.all([reviewsQuery, postsQuery])
   if (posts.error) console.error('[feed] discover posts query failed:', posts.error.message)
-  const excluded = new Set(excludeIds)
+  const excluded = new Set([...excludeIds, ...hiddenUserIds])
   const items: FeedItem[] = []
 
   for (const row of (reviews.data ?? []) as unknown as {

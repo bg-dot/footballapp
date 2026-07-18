@@ -1,25 +1,33 @@
-export const metadata = { title: 'About — 90X' }
+import type { Metadata } from 'next'
+import { hasLocale, defaultLocale } from '@/lib/i18n/config'
+import { getDictionary } from '@/lib/i18n/dictionaries'
 
-export default function AboutPage() {
+export async function generateMetadata(
+  { params }: { params: Promise<{ locale: string }> }
+): Promise<Metadata> {
+  const { locale: rawLocale } = await params
+  const dict = await getDictionary(hasLocale(rawLocale) ? rawLocale : defaultLocale)
+  return { title: dict.pages.about.metaTitle }
+}
+
+export default async function AboutPage({
+  params,
+}: {
+  params: Promise<{ locale: string }>
+}) {
+  const { locale: rawLocale } = await params
+  const dict = await getDictionary(hasLocale(rawLocale) ? rawLocale : defaultLocale)
+  const a = dict.pages.about
+
   return (
     <div className="about-content" style={{ padding: '48px 2rem 80px' }}>
       <h1 style={{ fontFamily: 'Georgia, serif', fontSize: '28px', fontWeight: 700, color: '#eee8dc', marginBottom: '16px' }}>
-        About 90X
+        {a.title}
       </h1>
       <div style={{ fontSize: '15px', color: '#b6b0a4', lineHeight: 1.8, display: 'flex', flexDirection: 'column', gap: '14px' }}>
-        <p>
-          90X is a football match diary. Log every match you watch, rate it out of five,
-          write your take, build lists of your favourites and follow fans who watch the
-          game like you do.
-        </p>
-        <p>
-          We cover the major European leagues, UEFA competitions, the Süper Lig and the
-          FIFA World Cup — with live scores, lineups, standings and a prediction game
-          where you take on our model.
-        </p>
-        <p>
-          Track Football. Share Football.
-        </p>
+        <p>{a.p1}</p>
+        <p>{a.p2}</p>
+        <p>{a.p3}</p>
       </div>
     </div>
   )

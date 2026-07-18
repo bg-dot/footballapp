@@ -6,6 +6,7 @@ export type FeedItem = {
     id: string
     username: string
     avatar_url: string | null
+    is_editorial?: boolean
   }
   match: {
     id: string

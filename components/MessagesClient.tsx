@@ -200,7 +200,9 @@ export default function MessagesClient() {
             user_id: user.id,
             public_key_jwk: record.publicKeyJwk,
             fingerprint: record.fingerprint,
-            device_name: navigator.userAgent.includes('Mobile') ? 'Mobil tarayıcı' : 'Web tarayıcısı',
+            device_name: navigator.userAgent.includes('Mobile')
+              ? (locale === 'tr' ? 'Mobil tarayıcı' : 'Mobile browser')
+              : (locale === 'tr' ? 'Web tarayıcısı' : 'Web browser'),
           })
           if (error) throw error
         }
@@ -220,7 +222,7 @@ export default function MessagesClient() {
     }
     boot()
     return () => { cancelled = true }
-  }, [loadMessages, supabase, t.browserWarning, t.failed])
+  }, [loadMessages, locale, supabase, t.browserWarning, t.failed])
 
   useEffect(() => {
     if (!userId || !deviceKey) return

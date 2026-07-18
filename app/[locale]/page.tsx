@@ -10,6 +10,7 @@ import CommunityEditorial from '@/components/CommunityEditorial'
 import PopularThisWeek from '@/components/PopularThisWeek'
 import SectionSkeleton from '@/components/SectionSkeleton'
 import SectionErrorBoundary from '@/components/SectionErrorBoundary'
+import TrackOnMount from '@/components/TrackOnMount'
 import { hasLocale, defaultLocale } from '@/lib/i18n/config'
 import { getDictionary } from '@/lib/i18n/dictionaries'
 
@@ -29,6 +30,7 @@ export default async function HomePage({
 
   return (
     <>
+      <TrackOnMount event="landing_viewed" />
       <HeroSection t={dict.home.hero} />
       <SectionErrorBoundary>
         <Suspense fallback={<SectionSkeleton height={56} padding="16px 0" />}>

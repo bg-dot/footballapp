@@ -112,7 +112,7 @@ export default function FollowSuggestions({ users }: { users: SuggestedUser[] })
             </Link>
             <div style={{ fontSize: '11px', color: '#6a6460' }}>{u.reason}</div>
           </div>
-          <FollowButton userId={u.id} initialFollowing={false} />
+          <FollowButton userId={u.id} initialFollowing={false} firstFollowSurface />
         </div>
       ))}
     </div>

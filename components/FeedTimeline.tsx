@@ -6,6 +6,8 @@ import Link from '@/components/LocaleLink'
 import LikeCommentButton from '@/components/LikeCommentButton'
 import LikePostButton from '@/components/LikePostButton'
 import ShareButton from '@/components/ShareButton'
+import ReportButton, { type ReportButtonMessages } from '@/components/ReportButton'
+import EditorialBadge from '@/components/EditorialBadge'
 import { accentFor } from '@/lib/palette'
 import type { FeedItem, FeedPageResult } from '@/lib/feed-types'
 
@@ -25,6 +27,7 @@ export type FeedTimelineMessages = {
   loadingMore: string
   endOfFeed: string
   loadFailed: string
+  report: ReportButtonMessages
 }
 
 function matchLabel(match: NonNullable<FeedItem['match']>) {
@@ -106,6 +109,7 @@ function FeedTimelineItem({
             <strong>{item.user.username}</strong>
             <span>@{item.user.username}</span>
           </Link>
+          {item.user.is_editorial && <EditorialBadge />}
           <span aria-hidden="true">·</span>
           <time dateTime={item.at}>{timestamp(item.at, locale)}</time>
         </header>
@@ -144,11 +148,14 @@ function FeedTimelineItem({
         {(item.commentId || item.postId) && (
           <footer className="feed-item-actions">
             {item.commentId && (
-              <LikeCommentButton
-                commentId={item.commentId}
-                initialCount={item.likes ?? 0}
-                initialLiked={item.likedByMe}
-              />
+              <>
+                <LikeCommentButton
+                  commentId={item.commentId}
+                  initialCount={item.likes ?? 0}
+                  initialLiked={item.likedByMe}
+                />
+                <ReportButton targetType="comment" targetId={item.commentId} t={t.report} />
+              </>
             )}
             {item.postId && (
               <>
@@ -167,6 +174,7 @@ function FeedTimelineItem({
                   copiedLabel={t.copied}
                   variant="text"
                 />
+                <ReportButton targetType="post" targetId={item.postId} t={t.report} />
               </>
             )}
             {item.type === 'review' && item.match && (

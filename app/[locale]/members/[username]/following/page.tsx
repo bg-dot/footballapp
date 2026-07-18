@@ -1,13 +1,17 @@
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { hasLocale, defaultLocale } from '@/lib/i18n/config'
+import { getDictionary } from '@/lib/i18n/dictionaries'
 
 export default async function FollowingPage({
   params,
 }: {
-  params: Promise<{ username: string }>
+  params: Promise<{ username: string; locale: string }>
 }) {
-  const { username } = await params
+  const { username, locale: rawLocale } = await params
+  const dict = await getDictionary(hasLocale(rawLocale) ? rawLocale : defaultLocale)
+  const m = dict.pages.members
   const supabase = createSupabaseAdminClient()
 
   const { data: user } = await supabase
@@ -33,12 +37,12 @@ export default async function FollowingPage({
           ← {username}
         </Link>
         <h1 style={{ fontFamily: 'Georgia, serif', fontSize: '22px', fontWeight: 700, color: '#eee8dc', marginTop: '10px' }}>
-          Following
+          {m.followingTitle}
         </h1>
       </div>
 
       {following.length === 0 ? (
-        <p style={{ color: '#525050', fontStyle: 'italic' }}>Not following anyone yet.</p>
+        <p style={{ color: '#525050', fontStyle: 'italic' }}>{m.notFollowingAnyone}</p>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
           {following.map((u: any) => (

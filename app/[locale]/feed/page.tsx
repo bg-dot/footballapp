@@ -5,10 +5,12 @@ import FollowSuggestions, {
   getFollowSuggestions,
   type SuggestedUser,
 } from '@/components/FollowSuggestions'
-import { getDiscoverFeedPage, getFollowingFeedPage } from '@/lib/feed-server'
+import { getDiscoverFeedPage, getFollowingFeedPage, getHiddenUserIds } from '@/lib/feed-server'
 import { hasLocale, defaultLocale } from '@/lib/i18n/config'
 import { getDictionary } from '@/lib/i18n/dictionaries'
 import Link from '@/components/LocaleLink'
+import TrackOnMount from '@/components/TrackOnMount'
+import ActivationChecklist from '@/components/ActivationChecklist'
 
 export const dynamic = 'force-dynamic'
 
@@ -46,6 +48,7 @@ export default async function FeedPage({
     followedIds = (followResult.data ?? []).map(row => row.following_id)
     favoriteTeamId = profileResult.data?.favorite_team_id ?? null
   }
+  const hiddenUserIds = await getHiddenUserIds(user?.id ?? null)
 
   const tab: 'following' | 'discover' =
     requestedTab !== 'discover' && user && followedIds.length > 0
@@ -56,10 +59,12 @@ export default async function FeedPage({
     ? await getFollowingFeedPage({
         followedIds: user ? [...new Set([user.id, ...followedIds])] : followedIds,
         userId: user?.id ?? null,
+        hiddenUserIds,
       })
     : await getDiscoverFeedPage({
         excludeIds: [],
         userId: user?.id ?? null,
+        hiddenUserIds,
       })
 
   let suggestions: SuggestedUser[] = []
@@ -69,8 +74,10 @@ export default async function FeedPage({
 
   return (
     <main className="feed-page">
+      <TrackOnMount event="feed_viewed" props={{ tab }} />
       <div className="feed-layout container">
         <section className="feed-column">
+          {user && <ActivationChecklist t={dict.pages.activation} />}
           <header className="feed-topbar">
             <div>
               <h1 className="font-display">{f.title}</h1>
@@ -153,6 +160,7 @@ export default async function FeedPage({
                 loadingMore: f.loadingMore,
                 endOfFeed: f.endOfFeed,
                 loadFailed: f.loadFailed,
+                report: dict.pages.moderation,
               }}
             />
           )}

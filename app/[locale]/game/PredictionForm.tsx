@@ -1,6 +1,18 @@
 'use client'
 import { useState } from 'react'
 import Link from 'next/link'
+import { track } from '@/lib/analytics'
+
+export type PredictionFormMessages = {
+  signIn: string
+  signInSuffix: string
+  couldNotSave: string
+  saving: string
+  savePick: string
+  pickSaved: string
+  noUpcomingMatches: string
+  vs: string
+}
 
 export type GameMatch = {
   id: string
@@ -52,7 +64,7 @@ function ScoreInput({ value, onChange }: { value: string; onChange: (v: string) 
   )
 }
 
-function MatchPick({ match, isLoggedIn }: { match: GameMatch; isLoggedIn: boolean }) {
+function MatchPick({ match, isLoggedIn, t }: { match: GameMatch; isLoggedIn: boolean; t: PredictionFormMessages }) {
   const [home, setHome] = useState(match.myHome !== null ? String(match.myHome) : '')
   const [away, setAway] = useState(match.myAway !== null ? String(match.myAway) : '')
   const [savedPick, setSavedPick] = useState<{ home: number; away: number } | null>(
@@ -83,9 +95,10 @@ function MatchPick({ match, isLoggedIn }: { match: GameMatch; isLoggedIn: boolea
     })
     if (res.ok) {
       setSavedPick({ home: Number(home), away: Number(away) })
+      track('prediction_made')
     } else {
       const json = await res.json()
-      setError(json.error ?? 'Could not save')
+      setError(json.error ?? t.couldNotSave)
     }
     setSaving(false)
   }
@@ -120,7 +133,7 @@ function MatchPick({ match, isLoggedIn }: { match: GameMatch; isLoggedIn: boolea
             <ScoreInput value={away} onChange={setAway} />
           </>
         ) : (
-          <span style={{ color: '#525050', fontSize: '14px', padding: '0 10px' }}>vs</span>
+          <span style={{ color: '#525050', fontSize: '14px', padding: '0 10px' }}>{t.vs}</span>
         )}
         <span style={{ flex: 1, display: 'flex', alignItems: 'center', gap: '8px', fontSize: '14px', color: '#ddd8cc', fontWeight: 500 }}>
           <TeamLogo url={match.awayLogo} />
@@ -130,7 +143,7 @@ function MatchPick({ match, isLoggedIn }: { match: GameMatch; isLoggedIn: boolea
       {isLoggedIn && (
         <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '10px', marginTop: '10px' }}>
           {saved && !dirty ? (
-            <span style={{ fontSize: '12px', color: '#6aaa68', fontWeight: 600 }}>✓ Pick saved</span>
+            <span style={{ fontSize: '12px', color: '#6aaa68', fontWeight: 600 }}>{t.pickSaved}</span>
           ) : (
             <button
               onClick={save}
@@ -147,7 +160,7 @@ function MatchPick({ match, isLoggedIn }: { match: GameMatch; isLoggedIn: boolea
                 opacity: dirty && !saving ? 1 : 0.4,
               }}
             >
-              {saving ? 'Saving…' : 'Save pick'}
+              {saving ? t.saving : t.savePick}
             </button>
           )}
           {error && <span style={{ fontSize: '12px', color: '#d06858' }}>{error}</span>}
@@ -160,9 +173,11 @@ function MatchPick({ match, isLoggedIn }: { match: GameMatch; isLoggedIn: boolea
 export default function PredictionForm({
   matches,
   isLoggedIn,
+  t,
 }: {
   matches: GameMatch[]
   isLoggedIn: boolean
+  t: PredictionFormMessages
 }) {
   if (matches.length === 0) {
     return (
@@ -170,7 +185,7 @@ export default function PredictionForm({
         background: '#1e1e1e', border: '1px solid #2e2e2e', borderRadius: '6px',
         padding: '24px', textAlign: 'center', color: '#8a8278', fontSize: '14px',
       }}>
-        No upcoming matches to predict right now. Check back soon.
+        {t.noUpcomingMatches}
       </div>
     )
   }
@@ -178,11 +193,11 @@ export default function PredictionForm({
     <>
       {!isLoggedIn && (
         <div style={{ fontSize: '13px', color: '#8a8278', marginBottom: '14px' }}>
-          <Link href="/login?next=/game" style={{ color: '#c8782a', fontWeight: 600 }}>Sign in</Link>
-          {' '}to lock in your picks and climb the table.
+          <Link href="/login?next=/game" style={{ color: '#c8782a', fontWeight: 600 }}>{t.signIn}</Link>
+          {t.signInSuffix}
         </div>
       )}
-      {matches.map(m => <MatchPick key={m.id} match={m} isLoggedIn={isLoggedIn} />)}
+      {matches.map(m => <MatchPick key={m.id} match={m} isLoggedIn={isLoggedIn} t={t} />)}
     </>
   )
 }

@@ -5,6 +5,8 @@ import Link from '@/components/LocaleLink'
 import LikePostButton from '@/components/LikePostButton'
 import PostComposer from '@/components/PostComposer'
 import ShareButton from '@/components/ShareButton'
+import ReportButton, { type ReportButtonMessages } from '@/components/ReportButton'
+import EditorialBadge from '@/components/EditorialBadge'
 import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/supabase-server'
 import { defaultLocale, hasLocale } from '@/lib/i18n/config'
 import { getDictionary } from '@/lib/i18n/dictionaries'
@@ -14,7 +16,7 @@ export const dynamic = 'force-dynamic'
 
 const POST_SELECT = `
   id, body, created_at, likes_count, parent_id, match_reference,
-  user:users(id, username, avatar_url),
+  user:users(id, username, avatar_url, is_editorial),
   match:matches(
     id, home_score, away_score,
     home_team:teams!matches_home_team_id_fkey(name),
@@ -29,7 +31,7 @@ type PostRow = {
   likes_count: number
   parent_id: string | null
   match_reference: 'stats' | 'lineups' | null
-  user: { id: string; username: string; avatar_url: string | null } | null
+  user: { id: string; username: string; avatar_url: string | null; is_editorial?: boolean } | null
   match: {
     id: string
     home_score: number | null
@@ -92,7 +94,10 @@ function PostAuthor({ post }: { post: PostRow }) {
         </span>
       )}
       <span>
-        <strong style={{ display: 'block', color: '#e8e0d8' }}>{username}</strong>
+        <strong style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#e8e0d8' }}>
+          {username}
+          {post.user?.is_editorial && <EditorialBadge />}
+        </strong>
         <small style={{ color: '#71818d' }}>@{username}</small>
       </span>
     </Link>
@@ -120,6 +125,7 @@ function PostCard({
   replyLabel,
   shareLabel,
   copiedLabel,
+  reportLabels,
   compact = false,
 }: {
   post: PostRow
@@ -128,6 +134,7 @@ function PostCard({
   replyLabel: string
   shareLabel: string
   copiedLabel: string
+  reportLabels: ReportButtonMessages
   compact?: boolean
 }) {
   return (
@@ -154,6 +161,7 @@ function PostCard({
           copiedLabel={copiedLabel}
           variant="text"
         />
+        <ReportButton targetType="post" targetId={post.id} t={reportLabels} />
       </footer>
     </article>
   )
@@ -168,6 +176,7 @@ export default async function PostPage({
   const locale = hasLocale(rawLocale) ? rawLocale : defaultLocale
   const dict = await getDictionary(locale)
   const f = dict.pages.feed
+  const m = dict.pages.moderation
   const post = await getRootPost(id)
   if (!post) notFound()
 
@@ -204,6 +213,7 @@ export default async function PostPage({
           replyLabel={f.reply}
           shareLabel={f.sharePost}
           copiedLabel={f.copied}
+          reportLabels={m}
         />
 
         <section id="reply" aria-labelledby="replies-heading" style={{ marginTop: 26 }}>
@@ -240,6 +250,7 @@ export default async function PostPage({
                 replyLabel={f.reply}
                 shareLabel={f.sharePost}
                 copiedLabel={f.copied}
+                reportLabels={m}
                 compact
               />
             ))}
