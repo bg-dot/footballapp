@@ -6,11 +6,48 @@ import dynamic from 'next/dynamic'
 import type { TicketData } from './MatchTicket'
 import StarRow from './StarRow'
 import { track } from '@/lib/analytics'
+import { t as interpolate } from '@/lib/i18n/interpolate'
 
 // The ticket canvas only ever renders once a user opens it (ticketOpen
 // state below) — code-split so its weight isn't in every match page's
 // initial bundle. Canvas-based, browser-only, so no SSR to do here anyway.
 const MatchTicket = dynamic(() => import('./MatchTicket'), { ssr: false })
+
+export type MatchActionsMessages = {
+  signIn: string
+  signInSuffix: string
+  like: string
+  liked: string
+  watchlist: string
+  watchlisted: string
+  watched: string
+  markAsWatched: string
+  atStadium: string
+  wasThere: string
+  yourRating: string
+  saving: string
+  hideTicket: string
+  viewTicket: string
+  allMyTickets: string
+  nameOrUsername: string
+  save: string
+  cancel: string
+  watchedWith: string
+  edit: string
+  addWatchedWith: string
+  reviewPlaceholder: string
+  posting: string
+  postReview: string
+  noReviews: string
+  signInToReview: string
+  anonymous: string
+  reply: string
+  replyToPlaceholder: string
+  replyToGeneric: string
+  saved: string
+  failedToSaveRating: string
+  networkErrorTryAgain: string
+}
 
 type Comment = {
   id: string
@@ -57,10 +94,12 @@ function StarPicker({
   value,
   onChange,
   loading,
+  savingLabel,
 }: {
   value: number | null
   onChange: (v: number) => void
   loading: boolean
+  savingLabel: string
 }) {
   const [hovered, setHovered] = useState<number | null>(null)
   const active = hovered ?? value
@@ -92,7 +131,7 @@ function StarPicker({
       ))}
       {value !== null && (
         <span style={{ fontSize: '12px', color: '#8a8278', marginLeft: '8px' }}>
-          {loading ? 'Saving…' : `${value}/5`}
+          {loading ? savingLabel : `${value}/5`}
         </span>
       )}
     </div>
@@ -165,6 +204,7 @@ export default function MatchActions({
   initialComments,
   initialLikedCommentIds = [],
   ticket = null,
+  t,
 }: {
   matchId: string
   isLoggedIn: boolean
@@ -178,6 +218,7 @@ export default function MatchActions({
   initialComments: Comment[]
   initialLikedCommentIds?: string[]
   ticket?: TicketData | null
+  t: MatchActionsMessages
 }) {
   const toDisplay = (v: number | null) => v !== null ? Math.round(v / 2) : null
   const toStore = (v: number) => v * 2
@@ -221,13 +262,13 @@ export default function MatchActions({
       if (!res.ok) {
         const json = await res.json()
         setDisplayRating(prev)
-        setRatingError(json.error ?? 'Failed to save rating')
+        setRatingError(json.error ?? t.failedToSaveRating)
       } else {
         track('rate_match', { stars })
       }
     } catch {
       setDisplayRating(prev)
-      setRatingError('Network error — try again')
+      setRatingError(t.networkErrorTryAgain)
     }
     setRatingLoading(false)
   }
@@ -354,6 +395,7 @@ export default function MatchActions({
     onReplyTextChange: setReplyText,
     onReplySubmit: handleReply,
     replySubmitting,
+    t,
   }
 
   async function handleAttend() {
@@ -407,6 +449,7 @@ export default function MatchActions({
         ...prev,
       ])
       setReviewText('')
+      track('comment_added')
     }
     setSubmitting(false)
   }
@@ -422,15 +465,15 @@ export default function MatchActions({
           marginBottom: '36px',
         }}>
           <div style={{ fontSize: '13px', color: '#5a5858', marginBottom: '16px' }}>
-            <Link href="/login" style={{ color: '#c8782a', fontWeight: 600 }}>Sign in</Link>
-            <span style={{ color: '#3a3a3a' }}> to rate, log, and interact with this match</span>
+            <Link href="/login" style={{ color: '#c8782a', fontWeight: 600 }}>{t.signIn}</Link>
+            <span style={{ color: '#3a3a3a' }}> {t.signInSuffix}</span>
           </div>
           <div style={{ display: 'flex', gap: '6px' }}>
             {[
-              { icon: <HeartIcon filled={false} />, label: 'Like' },
-              { icon: <BookmarkIcon filled={false} />, label: 'Watchlist' },
-              { icon: <CheckIcon checked={false} />, label: 'Watched' },
-              { icon: <span style={{ fontSize: '20px', lineHeight: 1 }}>🏟️</span>, label: 'At the stadium' },
+              { icon: <HeartIcon filled={false} />, label: t.like },
+              { icon: <BookmarkIcon filled={false} />, label: t.watchlist },
+              { icon: <CheckIcon checked={false} />, label: t.watched },
+              { icon: <span style={{ fontSize: '20px', lineHeight: 1 }}>🏟️</span>, label: t.atStadium },
             ].map(({ icon, label }) => (
               <div key={label} style={{
                 flex: 1,
@@ -464,7 +507,7 @@ export default function MatchActions({
           color: '#525050',
           fontStyle: 'italic',
         }}>
-          <Link href="/login" style={{ color: '#c8782a' }}>Sign in</Link> to leave a review...
+          <Link href="/login" style={{ color: '#c8782a' }}>{t.signIn}</Link>{t.signInToReview}
         </div>
 
         <CommentList {...commentListProps} />
@@ -492,9 +535,9 @@ export default function MatchActions({
             letterSpacing: '0.1em',
             fontWeight: 700,
           }}>
-            Your rating
+            {t.yourRating}
           </div>
-          <StarPicker value={displayRating} onChange={handleRate} loading={ratingLoading} />
+          <StarPicker value={displayRating} onChange={handleRate} loading={ratingLoading} savingLabel={t.saving} />
           {ratingError && (
             <div style={{ fontSize: '11px', color: '#d06858', marginTop: '4px' }}>{ratingError}</div>
           )}
@@ -508,8 +551,8 @@ export default function MatchActions({
             activeBg='rgba(220,60,90,0.1)'
             activeBorder='rgba(220,60,90,0.35)'
             icon={<HeartIcon filled={isLiked} />}
-            label='Like'
-            activeLabel='Liked'
+            label={t.like}
+            activeLabel={t.liked}
             loading={likeLoading}
             onClick={handleLike}
           />
@@ -519,8 +562,8 @@ export default function MatchActions({
             activeBg='rgba(80,130,220,0.1)'
             activeBorder='rgba(80,130,220,0.35)'
             icon={<BookmarkIcon filled={isWatchlisted} />}
-            label='Watchlist'
-            activeLabel='Watchlisted'
+            label={t.watchlist}
+            activeLabel={t.watchlisted}
             loading={watchlistLoading}
             onClick={handleWatchlist}
           />
@@ -530,8 +573,8 @@ export default function MatchActions({
             activeBg='rgba(45,100,43,0.15)'
             activeBorder='rgba(45,100,43,0.45)'
             icon={<CheckIcon checked={isLogged} />}
-            label='Watched'
-            activeLabel='Watched'
+            label={t.watched}
+            activeLabel={t.watched}
             loading={logLoading}
             onClick={handleLog}
           />
@@ -541,8 +584,8 @@ export default function MatchActions({
             activeBg='rgba(200,160,64,0.12)'
             activeBorder='rgba(200,160,64,0.4)'
             icon={<span style={{ fontSize: '20px', lineHeight: 1 }}>🏟️</span>}
-            label='At the stadium'
-            activeLabel='Was there'
+            label={t.atStadium}
+            activeLabel={t.wasThere}
             loading={attendLoading}
             onClick={handleAttend}
           />
@@ -563,10 +606,10 @@ export default function MatchActions({
                 cursor: 'pointer',
               }}
             >
-              🎟 {ticketOpen ? 'Hide your ticket' : 'View your matchday ticket'}
+              🎟 {ticketOpen ? t.hideTicket : t.viewTicket}
             </button>
             <Link href="/tickets" style={{ float: 'right', fontSize: '12px', color: '#8a8278' }}>
-              All my tickets →
+              {t.allMyTickets}
             </Link>
 
             {/* Who did you watch it with? (optional, can be another 90X user) */}
@@ -576,7 +619,7 @@ export default function MatchActions({
                   <input
                     value={withInput}
                     onChange={e => setWithInput(e.target.value)}
-                    placeholder="Name or @username"
+                    placeholder={t.nameOrUsername}
                     maxLength={50}
                     autoFocus
                     style={{
@@ -592,18 +635,18 @@ export default function MatchActions({
                       padding: '4px 10px', fontSize: '11px', fontWeight: 700, cursor: 'pointer',
                     }}
                   >
-                    {withSaving ? '…' : 'Save'}
+                    {withSaving ? '…' : t.save}
                   </button>
                   <button
                     onClick={() => { setWithEditing(false); setWithInput('') }}
                     style={{ background: 'none', border: 'none', color: '#525050', fontSize: '11px', cursor: 'pointer' }}
                   >
-                    Cancel
+                    {t.cancel}
                   </button>
                 </span>
               ) : attendedWith ? (
                 <span>
-                  Watched with{' '}
+                  {t.watchedWith}{' '}
                   {attendedWith.isUser ? (
                     <Link href={`/members/${attendedWith.name}`} style={{ color: '#c8946a', fontWeight: 600 }}>
                       @{attendedWith.name}
@@ -616,7 +659,7 @@ export default function MatchActions({
                     onClick={() => { setWithEditing(true); setWithInput(attendedWith.name) }}
                     style={{ background: 'none', border: 'none', color: '#525050', fontSize: '12px', cursor: 'pointer', padding: 0 }}
                   >
-                    edit
+                    {t.edit}
                   </button>
                 </span>
               ) : (
@@ -624,7 +667,7 @@ export default function MatchActions({
                   onClick={() => setWithEditing(true)}
                   style={{ background: 'none', border: 'none', color: '#8a8278', fontSize: '12px', cursor: 'pointer', padding: 0 }}
                 >
-                  + Who did you watch it with?
+                  {t.addWatchedWith}
                 </button>
               )}
             </div>
@@ -641,7 +684,7 @@ export default function MatchActions({
         <textarea
           value={reviewText}
           onChange={e => setReviewText(e.target.value)}
-          placeholder="Write a review…"
+          placeholder={t.reviewPlaceholder}
           rows={3}
           style={{
             width: '100%',
@@ -673,7 +716,7 @@ export default function MatchActions({
               opacity: !reviewText.trim() || submitting ? 0.5 : 1,
             }}
           >
-            {submitting ? 'Posting…' : 'Post review'}
+            {submitting ? t.posting : t.postReview}
           </button>
         </div>
       </form>
@@ -683,12 +726,12 @@ export default function MatchActions({
   )
 }
 
-function CommentHeader({ c }: { c: Comment }) {
+function CommentHeader({ c, t }: { c: Comment; t: MatchActionsMessages }) {
   const stars = c.authorRating != null ? Math.round(c.authorRating / 2) : null
   return (
     <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px', marginBottom: '6px' }}>
       <Link href={`/members/${c.user?.username ?? ''}`} style={{ fontSize: '13px', fontWeight: 600, color: '#c8946a' }}>
-        {c.user?.username || 'anonymous'}
+        {c.user?.username || t.anonymous}
       </Link>
       {stars !== null && <StarRow stars={stars} />}
       <span style={{ fontSize: '11px', color: '#525050' }}>
@@ -738,6 +781,7 @@ function CommentList({
   onReplyTextChange,
   onReplySubmit,
   replySubmitting,
+  t,
 }: {
   comments: Comment[]
   isLoggedIn: boolean
@@ -749,11 +793,12 @@ function CommentList({
   onReplyTextChange: (v: string) => void
   onReplySubmit: (parentId: string) => void
   replySubmitting: boolean
+  t: MatchActionsMessages
 }) {
   if (comments.length === 0) {
     return (
       <div style={{ fontSize: '13px', color: '#525050', fontStyle: 'italic', padding: '8px 0' }}>
-        No reviews yet — be the first.
+        {t.noReviews}
       </div>
     )
   }
@@ -762,7 +807,7 @@ function CommentList({
     <div style={{ display: 'flex', flexDirection: 'column' }}>
       {comments.map(c => (
         <div key={c.id} style={{ padding: '16px 0', borderBottom: '1px solid #222' }}>
-          <CommentHeader c={c} />
+          <CommentHeader c={c} t={t} />
           <p style={{ fontSize: '14px', color: '#b8b4aa', lineHeight: 1.65, margin: 0 }}>
             {c.body}
           </p>
@@ -773,7 +818,7 @@ function CommentList({
                 onClick={() => onReplyToggle(replyingTo === c.id ? null : c.id)}
                 style={{ background: 'none', border: 'none', padding: 0, fontSize: '12px', color: '#6a6260', cursor: 'pointer' }}
               >
-                {replyingTo === c.id ? 'Cancel' : 'Reply'}
+                {replyingTo === c.id ? t.cancel : t.reply}
               </button>
             )}
           </div>
@@ -784,7 +829,7 @@ function CommentList({
               <textarea
                 value={replyText}
                 onChange={e => onReplyTextChange(e.target.value)}
-                placeholder={`Reply to ${c.user?.username ?? 'this comment'}…`}
+                placeholder={interpolate(t.replyToPlaceholder, { username: c.user?.username ?? t.replyToGeneric })}
                 rows={2}
                 autoFocus
                 style={{
@@ -805,7 +850,7 @@ function CommentList({
                     opacity: !replyText.trim() || replySubmitting ? 0.5 : 1,
                   }}
                 >
-                  {replySubmitting ? 'Posting…' : 'Reply'}
+                  {replySubmitting ? t.posting : t.reply}
                 </button>
               </div>
             </div>
@@ -816,7 +861,7 @@ function CommentList({
             <div style={{ marginTop: '10px', marginLeft: '16px', borderLeft: '2px solid #2a2a2a', paddingLeft: '14px' }}>
               {c.replies!.map(r => (
                 <div key={r.id} style={{ padding: '8px 0' }}>
-                  <CommentHeader c={r} />
+                  <CommentHeader c={r} t={t} />
                   <p style={{ fontSize: '13px', color: '#b8b4aa', lineHeight: 1.6, margin: 0 }}>
                     {r.body}
                   </p>
@@ -839,11 +884,13 @@ export function SidebarLogButton({
   initialLogged,
   initialWatchlisted,
   initialLiked,
+  t,
 }: {
   matchId: string
   initialLogged: boolean
   initialWatchlisted?: boolean
   initialLiked?: boolean
+  t: Pick<MatchActionsMessages, 'watched' | 'markAsWatched' | 'like' | 'liked' | 'watchlist' | 'saved'>
 }) {
   const [isLogged, setIsLogged] = useState(initialLogged)
   const [isWatchlisted, setIsWatchlisted] = useState(initialWatchlisted ?? false)
@@ -893,7 +940,7 @@ export function SidebarLogButton({
         }}
       >
         <CheckIcon checked={isLogged} />
-        {isLogged ? 'Watched' : 'Mark as watched'}
+        {isLogged ? t.watched : t.markAsWatched}
       </button>
 
       <div style={{ display: 'flex', gap: '8px' }}>
@@ -919,7 +966,7 @@ export function SidebarLogButton({
           }}
         >
           <HeartIcon filled={isLiked} />
-          {isLiked ? 'Liked' : 'Like'}
+          {isLiked ? t.liked : t.like}
         </button>
         <button
           onClick={() => toggle('/api/watchlist-match', 'watchlisted', setIsWatchlisted, setWatchlistLoading)}
@@ -943,7 +990,7 @@ export function SidebarLogButton({
           }}
         >
           <BookmarkIcon filled={isWatchlisted} />
-          {isWatchlisted ? 'Saved' : 'Watchlist'}
+          {isWatchlisted ? t.saved : t.watchlist}
         </button>
       </div>
     </div>
