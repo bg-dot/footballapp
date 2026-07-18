@@ -78,6 +78,10 @@ const tr = {
       statCompetitions: 'turnuva',
       statCountries: 'ülke',
     },
+    leagues: {
+      heading: 'Liglere göz at',
+      seeAll: 'Tümünü gör',
+    },
     features: {
       heading: 'Bir futbol taraftarının ihtiyacı olan her şey',
       sub: '90X, taraftarların kendileri için önemli olan maçları puanladığı, yorumladığı, tahmin ettiği ve tartıştığı yer.',
