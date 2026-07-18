@@ -4,6 +4,15 @@ import { clientIp, rateLimit, tooManyRequests } from '@/lib/rate-limit'
 
 const MAX_EVENT_LENGTH = 64
 const MAX_PROPERTIES_JSON_LENGTH = 2000
+const ALLOWED_EVENTS = new Set([
+  'signup_completed', 'first_log', 'log_match', 'rate_match',
+  'comment_added', 'daily_played', 'prediction_made', 'share_clicked',
+  'follow_user', 'post_created', 'post_replied', 'landing_viewed',
+  'signup_started', 'favorite_team_selected', 'first_follow_completed',
+  'feed_viewed', 'activation_completed', 'notification_opened',
+  'reply_received', 'composer_opened', 'match_tagged',
+  'post_detail_opened', 'daily_game_viewed',
+])
 
 // Best-effort analytics sink — persists lib/analytics.ts events to a
 // queryable table (see the analytics_events migration) instead of only
@@ -23,7 +32,7 @@ export async function POST(request: NextRequest) {
   }
 
   const { event, properties } = body
-  if (typeof event !== 'string' || !event.trim() || event.length > MAX_EVENT_LENGTH) {
+  if (typeof event !== 'string' || !event.trim() || event.length > MAX_EVENT_LENGTH || !ALLOWED_EVENTS.has(event)) {
     return NextResponse.json({ error: 'Invalid event' }, { status: 400 })
   }
   const safeProperties = properties && typeof properties === 'object' ? properties : {}
