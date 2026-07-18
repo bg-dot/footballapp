@@ -1,13 +1,23 @@
 'use client'
 import { useState } from 'react'
+import { track } from '@/lib/analytics'
+import { useMessages } from '@/lib/i18n/client'
 
 export default function FollowButton({
   userId,
   initialFollowing,
+  firstFollowSurface = false,
 }: {
   userId: string
   initialFollowing: boolean
+  // Set on surfaces whose whole purpose is getting a new user's first follow
+  // (onboarding suggestions) so that milestone is distinguishable from every
+  // other follow_user event in the funnel. A plain boolean, not a callback —
+  // this component is rendered from Server Components, which can't pass
+  // functions as props across the RSC boundary.
+  firstFollowSurface?: boolean
 }) {
+  const { common } = useMessages()
   const [following, setFollowing] = useState(initialFollowing)
   const [loading, setLoading] = useState(false)
   const [hovered, setHovered] = useState(false)
@@ -23,6 +33,10 @@ export default function FollowButton({
       if (res.ok) {
         const data = await res.json()
         setFollowing(data.following)
+        if (data.following) {
+          track('follow_user')
+          if (firstFollowSurface) track('first_follow_completed')
+        }
       }
     } finally {
       setLoading(false)
@@ -55,7 +69,7 @@ export default function FollowButton({
         whiteSpace: 'nowrap',
       }}
     >
-      {loading ? '…' : following ? (isUnfollow ? 'Unfollow' : 'Following') : 'Follow'}
+      {loading ? '…' : following ? (isUnfollow ? common.unfollow : common.following) : common.follow}
     </button>
   )
 }

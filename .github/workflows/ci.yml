@@ -33,6 +33,8 @@ jobs:
         run: npm test
       - name: Migration manifest
         run: npm run check:migrations
+      - name: Hardcoded string regression guard
+        run: npm run check:i18n
       - name: Production build
         run: npm run build
 

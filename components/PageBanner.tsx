@@ -1,6 +1,8 @@
 'use client'
 import { usePathname } from 'next/navigation'
 import { ACCENTS } from '@/lib/palette'
+import { useMessages } from '@/lib/i18n/client'
+import { splitLocale } from '@/lib/i18n/config'
 
 // Pages that render their own full-bleed hero (and handle the navbar
 // overlay themselves) skip the generic banner entirely.
@@ -8,35 +10,58 @@ const NO_BANNER_PREFIXES = ['/match/', '/login', '/signup', '/setup-profile', '/
 
 // Each section carries its own accent from the shared World Cup palette
 // so the banners stop being uniformly grey.
-const SECTIONS: Record<string, { title: string; accent: string }> = {
-  '/feed': { title: 'Feed', accent: '#f47c20' },
-  '/matches': { title: 'Matches', accent: '#3358e0' },
-  '/game': { title: 'Beat the Model', accent: '#7b61d6' },
-  '/leagues': { title: 'Leagues', accent: '#00b07c' },
-  '/members': { title: 'Members', accent: '#27c4c1' },
-  '/lists': { title: 'Lists', accent: '#c9b6f0' },
-  '/tickets': { title: 'My Tickets', accent: '#f47c20' },
-  '/settings': { title: 'Settings', accent: '#27c4c1' },
-  '/search': { title: 'Search', accent: '#3358e0' },
-  '/daily': { title: 'Daily Challenge', accent: '#e8112d' },
-  '/notifications': { title: 'Notifications', accent: '#f47c20' },
-  '/players': { title: 'Players', accent: '#00b07c' },
-  '/about': { title: 'About', accent: '#00b07c' },
-  '/contact': { title: 'Contact', accent: '#3358e0' },
-  '/privacy': { title: 'Privacy', accent: '#27c4c1' },
-  '/terms': { title: 'Terms', accent: '#7b61d6' },
+const ACCENT_BY_SECTION: Record<string, string> = {
+  '/feed': '#f47c20',
+  '/matches': '#3358e0',
+  '/game': '#7b61d6',
+  '/leagues': '#00b07c',
+  '/members': '#27c4c1',
+  '/lists': '#c9b6f0',
+  '/tickets': '#f47c20',
+  '/settings': '#27c4c1',
+  '/search': '#3358e0',
+  '/daily': '#e8112d',
+  '/notifications': '#f47c20',
+  '/players': '#00b07c',
+  '/about': '#00b07c',
+  '/contact': '#3358e0',
+  '/privacy': '#27c4c1',
+  '/terms': '#7b61d6',
 }
 
 export default function PageBanner() {
   const path = usePathname()
+  const { nav, footer, common } = useMessages()
+  // usePathname() returns the raw URL including the /tr prefix — strip it
+  // before matching sections, otherwise every Turkish route falls through to
+  // an unmatched segment and silently loses its title (the banner bar still
+  // rendered, just title-less).
+  const { path: purePath } = splitLocale(path)
 
-  if (path === '/') return null
-  if (NO_BANNER_PREFIXES.some((p) => path.startsWith(p))) return null
+  if (purePath === '/') return null
+  if (NO_BANNER_PREFIXES.some((p) => purePath.startsWith(p))) return null
 
-  const segment = '/' + path.split('/')[1]
-  const section = SECTIONS[segment]
-  const title = section?.title
-  const accent = section?.accent ?? '#c8782a'
+  const segment = '/' + purePath.split('/')[1]
+  const titleBySection: Record<string, string> = {
+    '/feed': nav.feed,
+    '/matches': nav.matches,
+    '/game': nav.game,
+    '/leagues': nav.leagues,
+    '/members': nav.members,
+    '/lists': nav.lists,
+    '/tickets': nav.myTickets,
+    '/settings': nav.settings,
+    '/search': common.search,
+    '/daily': common.dailyChallenge,
+    '/notifications': common.notifications,
+    '/players': nav.players,
+    '/about': footer.about,
+    '/contact': footer.contact,
+    '/privacy': footer.privacy,
+    '/terms': footer.terms,
+  }
+  const title = titleBySection[segment]
+  const accent = ACCENT_BY_SECTION[segment] ?? '#c8782a'
 
   return (
     <div style={{

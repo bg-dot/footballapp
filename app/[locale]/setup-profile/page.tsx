@@ -226,7 +226,7 @@ export default function SetupProfilePage() {
             {/* Favorite team */}
             <div style={{ marginBottom: '24px' }}>
               <label style={labelStyle}>{tr ? 'Favori takım' : 'Favorite team'} <span style={{ fontWeight: 400, textTransform: 'none', color: '#c8782a' }}>({tr ? 'gerekli' : 'required'})</span></label>
-              <TeamPicker value={favoriteTeam} onChange={setFavoriteTeam} />
+              <TeamPicker value={favoriteTeam} onChange={t => { setFavoriteTeam(t); if (t) track('favorite_team_selected') }} />
             </div>
 
             {/* Bio */}

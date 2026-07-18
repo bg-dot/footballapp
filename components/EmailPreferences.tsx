@@ -8,7 +8,15 @@ import { createSupabaseBrowserClient } from '@/lib/supabase-browser'
 // scripts/migrate-email.sql). Renders nothing until the row state is known;
 // if the migration hasn't run yet the reads fail silently and the section
 // simply doesn't appear.
-export default function EmailPreferences({ userId }: { userId: string }) {
+export type EmailPreferencesMessages = {
+  title: string
+  weeklyDigest: string
+  weeklyDigestHint: string
+  streakReminders: string
+  streakRemindersHint: string
+}
+
+export default function EmailPreferences({ userId, t }: { userId: string; t: EmailPreferencesMessages }) {
   const [supabase] = useState(createSupabaseBrowserClient)
   const [prefs, setPrefs] = useState<{ weekly_digest: boolean; streak_reminders: boolean } | null>(null)
   const [saving, setSaving] = useState(false)
@@ -62,10 +70,10 @@ export default function EmailPreferences({ userId }: { userId: string }) {
   return (
     <div style={{ marginTop: '36px', paddingTop: '28px', borderTop: '1px solid #2e2e2e' }}>
       <h2 style={{ fontFamily: 'Georgia, serif', fontSize: '17px', fontWeight: 700, color: '#eee8dc', marginBottom: '14px' }}>
-        Email notifications
+        {t.title}
       </h2>
-      {row('weekly_digest', 'Weekly digest', 'Your logs, likes and leaderboard rank, every Monday.')}
-      {row('streak_reminders', 'Streak reminders', "A nudge when your daily-game streak is about to end.")}
+      {row('weekly_digest', t.weeklyDigest, t.weeklyDigestHint)}
+      {row('streak_reminders', t.streakReminders, t.streakRemindersHint)}
     </div>
   )
 }

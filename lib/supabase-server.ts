@@ -4,6 +4,17 @@ import { createServerClient } from '@supabase/ssr'
 import { createClient } from '@supabase/supabase-js'
 import { cookies } from 'next/headers'
 
+// Anonymous server client for cached public pages. Unlike the admin client,
+ // this remains subject to RLS and therefore cannot leak rows that are later
+ // made private.
+export function createSupabasePublicClient() {
+  return createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    { auth: { autoRefreshToken: false, persistSession: false } }
+  )
+}
+
 // Bypasses RLS — server-side only, never expose to client
 export function createSupabaseAdminClient() {
   return createClient(
