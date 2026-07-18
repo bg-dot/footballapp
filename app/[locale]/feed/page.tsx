@@ -1,3 +1,5 @@
+import type { Metadata } from 'next'
+import { localizedAlternates } from '@/lib/i18n/metadata'
 import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/supabase-server'
 import PostComposer from '@/components/PostComposer'
 import FeedTimeline from '@/components/FeedTimeline'
@@ -11,6 +13,21 @@ import { getDictionary } from '@/lib/i18n/dictionaries'
 import Link from '@/components/LocaleLink'
 import TrackOnMount from '@/components/TrackOnMount'
 import ActivationChecklist from '@/components/ActivationChecklist'
+
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>
+}): Promise<Metadata> {
+  const { locale: rawLocale } = await params
+  const locale = hasLocale(rawLocale) ? rawLocale : defaultLocale
+  return {
+    title: locale === 'tr' ? 'Akış' : 'Feed',
+    alternates: localizedAlternates('/feed', locale),
+    
+  }
+}
 
 export const dynamic = 'force-dynamic'
 
@@ -50,10 +67,14 @@ export default async function FeedPage({
   }
   const hiddenUserIds = await getHiddenUserIds(user?.id ?? null)
 
+  const defaultTab: 'following' | 'discover' =
+    user && followedIds.length > 0 ? 'following' : 'discover'
   const tab: 'following' | 'discover' =
-    requestedTab !== 'discover' && user && followedIds.length > 0
+    requestedTab === 'following'
       ? 'following'
-      : 'discover'
+      : requestedTab === 'discover'
+        ? 'discover'
+        : defaultTab
 
   const initialPage = tab === 'following'
     ? await getFollowingFeedPage({
@@ -87,7 +108,7 @@ export default async function FeedPage({
 
           <nav className="feed-tabs" aria-label={f.title}>
             <Link
-              href="/feed"
+              href="/feed?tab=following"
               className={tab === 'following' ? 'is-active' : ''}
               aria-current={tab === 'following' ? 'page' : undefined}
             >
