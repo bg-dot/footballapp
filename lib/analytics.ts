@@ -1,6 +1,7 @@
 'use client'
 
 import type { AnalyticsEvent } from '@/lib/analytics-events'
+export type { AnalyticsEvent } from '@/lib/analytics-events'
 
 /**
  * Thin wrapper over the analytics provider so a future swap (e.g. PostHog for
