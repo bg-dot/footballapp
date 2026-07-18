@@ -20,22 +20,14 @@ export async function PUT(request: Request) {
   }
   const deduped = Array.from(new Set(matchIds)).slice(0, MAX_FAVORITES)
 
-  const { error: deleteError } = await supabase
-    .from('user_favorite_matches')
-    .delete()
-    .eq('user_id', user.id)
-  if (deleteError) {
-    console.error('[favorite-matches] delete failed:', deleteError.message)
-    return NextResponse.json({ error: 'Something went wrong' }, { status: 500 })
-  }
-
-  if (deduped.length > 0) {
-    const rows = deduped.map((match_id, i) => ({ user_id: user.id, match_id, position: i + 1 }))
-    const { error: insertError } = await supabase.from('user_favorite_matches').insert(rows)
-    if (insertError) {
-      console.error('[favorite-matches] insert failed:', insertError.message)
-      return NextResponse.json({ error: 'One or more matches could not be saved' }, { status: 400 })
-    }
+  // The database function performs replace-all in one transaction. A failed
+  // insert therefore cannot erase the previous favorites.
+  const { error } = await supabase.rpc('replace_my_favorite_matches', {
+    p_match_ids: deduped,
+  })
+  if (error) {
+    console.error('[favorite-matches] replace failed:', error.message)
+    return NextResponse.json({ error: 'One or more matches could not be saved' }, { status: 400 })
   }
 
   return NextResponse.json({ match_ids: deduped })
