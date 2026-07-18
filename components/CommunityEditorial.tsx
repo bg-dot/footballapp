@@ -87,7 +87,7 @@ async function getEditorialData() {
       .from('comments')
       .select(`
         id, body, likes_count, created_at,
-        user:users(username, avatar_url),
+        user:users!inner(username, avatar_url, is_test, is_editorial),
         match:matches(
           id,
           home_team:teams!matches_home_team_id_fkey(name),
@@ -95,14 +95,18 @@ async function getEditorialData() {
         )
       `)
       .is('parent_id', null)
+      .eq('user.is_test', false)
+      .eq('user.is_editorial', false)
       .gte('created_at', since)
       .order('likes_count', { ascending: false })
       .order('created_at', { ascending: false })
       .limit(5),
     supabase
       .from('posts')
-      .select('id, body, likes_count, created_at, user:users(username, avatar_url)')
+      .select('id, body, likes_count, created_at, user:users!inner(username, avatar_url, is_test, is_editorial)')
       .is('parent_id', null)
+      .eq('user.is_test', false)
+      .eq('user.is_editorial', false)
       .is('match_id', null)
       .gte('created_at', since)
       .order('likes_count', { ascending: false })
@@ -110,8 +114,10 @@ async function getEditorialData() {
       .limit(4),
     supabase
       .from('user_lists')
-      .select('id, name, description, created_at, user:users(username, avatar_url)')
+      .select('id, name, description, created_at, user:users!inner(username, avatar_url, is_test, is_editorial)')
       .eq('is_public', true)
+      .eq('user.is_test', false)
+      .eq('user.is_editorial', false)
       .order('created_at', { ascending: false })
       .limit(20),
   ])

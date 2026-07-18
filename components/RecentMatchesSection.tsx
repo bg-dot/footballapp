@@ -1,6 +1,7 @@
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
 import { teamJoins } from '@/lib/match-select'
-import Link from 'next/link'
+import Link from '@/components/LocaleLink'
+import type { Locale } from '@/lib/i18n/config'
 import MatchRow from './MatchRow'
 
 interface RecentMatch {
@@ -37,7 +38,13 @@ async function getRecentMatches(): Promise<RecentMatch[]> {
 }
 
 
-export default async function RecentMatchesSection() {
+export default async function RecentMatchesSection({
+  locale,
+  t,
+}: {
+  locale: Locale
+  t: { heading: string; viewAll: string }
+}) {
   const matches = await getRecentMatches()
   if (!matches.length) return null
 
@@ -60,16 +67,16 @@ export default async function RecentMatchesSection() {
           borderBottom: '1px solid #2e2e2e',
         }}>
           <span style={{ fontFamily: 'Georgia, serif', fontSize: '15px', fontWeight: 700, color: '#eee8dc' }}>
-            Recent Matches
+            {t.heading}
           </span>
           <Link href="/matches" style={{ fontSize: '12px', color: '#c8782a' }}>
-            View all →
+            {t.viewAll} →
           </Link>
         </div>
 
         <div>
           {matches.map((match) => (
-            <MatchRow key={match.id} match={{ ...match, status: 'finished' }} />
+            <MatchRow key={match.id} match={{ ...match, status: 'finished' }} locale={locale} />
           ))}
         </div>
       </div>

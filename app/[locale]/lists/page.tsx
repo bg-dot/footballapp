@@ -1,9 +1,26 @@
+import type { Metadata } from 'next'
+import { localizedAlternates } from '@/lib/i18n/metadata'
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
 import { hasLocale, defaultLocale } from '@/lib/i18n/config'
 import { getDictionary } from '@/lib/i18n/dictionaries'
 import Link from '@/components/LocaleLink'
 import { accent } from '@/lib/palette'
 import EmptyState from '@/components/EmptyState'
+
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>
+}): Promise<Metadata> {
+  const { locale: rawLocale } = await params
+  const locale = hasLocale(rawLocale) ? rawLocale : defaultLocale
+  return {
+    title: locale === 'tr' ? 'Listeler' : 'Lists',
+    alternates: localizedAlternates('/lists', locale),
+    
+  }
+}
 
 async function getPublicLists(page: number) {
   const supabase = createSupabaseAdminClient()

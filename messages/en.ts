@@ -71,6 +71,14 @@ const en = {
       statCompetitions: 'competitions',
       statCountries: 'countries',
     },
+    popular: {
+      heading: 'Popular this week',
+      sub: 'what the community is watching',
+    },
+    recent: {
+      heading: 'Recent matches',
+      viewAll: 'View all',
+    },
     leagues: {
       heading: 'Browse by league',
       seeAll: 'See all',
@@ -247,6 +255,11 @@ const en = {
     players: { title: 'Players' },
     members: {
       title: 'Members',
+      member: 'member',
+      members: 'members',
+      logged: 'logged',
+      previous: 'Previous',
+      next: 'Next',
       none: 'No members yet.',
       followersTitle: 'Followers',
       followingTitle: 'Following',
@@ -383,6 +396,7 @@ const en = {
       email: 'Email address',
       password: 'Password',
       passwordHint: 'At least 6 characters with uppercase, lowercase and a number',
+      usernameRequirements: 'Use 3–30 letters, numbers or underscores.',
       passwordRequirements: 'Use at least 6 characters, including one uppercase letter, one lowercase letter and one number.',
       creating: 'Creating account…',
       create: 'Create account',

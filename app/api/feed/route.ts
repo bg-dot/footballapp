@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/supabase-server'
 import { getDiscoverFeedPage, getFollowingFeedPage, getHiddenUserIds } from '@/lib/feed-server'
+import { clientIp, rateLimit, tooManyRequests } from '@/lib/rate-limit'
 
 export const dynamic = 'force-dynamic'
 
@@ -22,9 +23,9 @@ export async function GET(request: NextRequest) {
     followedIds = (data ?? []).map(row => row.following_id)
   }
 
-  const tab = requestedTab === 'following' && user && followedIds.length > 0
-    ? 'following'
-    : 'discover'
+  const tab = requestedTab === 'following' && user ? 'following' : 'discover'
+  const rateKey = `feed:${user?.id ?? clientIp(request)}`
+  if (!(await rateLimit(rateKey, 60, 60_000))) return tooManyRequests()
 
   try {
     const hiddenUserIds = await getHiddenUserIds(user?.id ?? null)

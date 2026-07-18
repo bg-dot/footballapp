@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/LocaleLink'
 import FollowButton from '@/components/FollowButton'
 import Avatar from '@/components/Avatar'
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
@@ -35,6 +35,8 @@ export async function getFollowSuggestions(
           .from('users')
           .select('id, username, avatar_url')
           .eq('favorite_team_id', favoriteTeamId)
+          .eq('is_test', false)
+          .eq('is_editorial', false)
           .neq('id', forUserId)
           .limit(limit)
       : Promise.resolve({ data: [] as { id: string; username: string; avatar_url: string | null }[] }),
@@ -72,6 +74,8 @@ export async function getFollowSuggestions(
       .from('users')
       .select('id, username, avatar_url')
       .in('id', popularIds)
+      .eq('is_test', false)
+      .eq('is_editorial', false)
     for (const u of popular ?? []) {
       if (!u.username) continue
       suggestions.push({ ...u, reason: REASONS[locale].popular })

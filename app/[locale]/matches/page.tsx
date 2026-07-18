@@ -1,3 +1,5 @@
+import type { Metadata } from 'next'
+import { localizedAlternates } from '@/lib/i18n/metadata'
 import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/supabase-server'
 import Link from '@/components/LocaleLink'
 import { unstable_cache } from 'next/cache'
@@ -15,6 +17,21 @@ import MatchPosterCard from '@/components/MatchPosterCard'
 import MatchViewToggle from '@/components/MatchViewToggle'
 import { getMatchStats } from '@/lib/match-stats'
 import { cookies } from 'next/headers'
+
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>
+}): Promise<Metadata> {
+  const { locale: rawLocale } = await params
+  const locale = hasLocale(rawLocale) ? rawLocale : defaultLocale
+  return {
+    title: locale === 'tr' ? 'Maçlar' : 'Matches',
+    alternates: localizedAlternates('/matches', locale),
+    
+  }
+}
 
 const PAGE_SIZE = 30
 

@@ -6,9 +6,8 @@ import Footer from '@/components/Footer'
 import PageBanner from '@/components/PageBanner'
 import { Analytics } from '@vercel/analytics/next'
 import { siteUrl, SITE_NAME } from '@/lib/site'
-import { locales, hasLocale, localeHref, type Locale } from '@/lib/i18n/config'
+import { locales, hasLocale, type Locale } from '@/lib/i18n/config'
 import { getDictionary } from '@/lib/i18n/dictionaries'
-import { localizedAlternates } from '@/lib/i18n/metadata'
 import { I18nProvider } from '@/lib/i18n/client'
 
 export function generateStaticParams() {
@@ -33,13 +32,11 @@ export async function generateMetadata({
       template: `%s | ${SITE_NAME}`,
     },
     description: dict.meta.siteDescription,
-    alternates: localizedAlternates('/', locale),
     openGraph: {
       type: 'website',
       siteName: SITE_NAME,
       title: dict.meta.siteTitle,
       description: dict.meta.siteDescription,
-      url: localeHref(locale, '/'),
       locale: locale === 'tr' ? 'tr_TR' : 'en_GB',
     },
     twitter: {
