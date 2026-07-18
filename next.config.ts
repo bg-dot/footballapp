@@ -40,6 +40,8 @@ const cspDirectives = [
   `object-src 'none'`,
   `base-uri 'self'`,
   `form-action 'self'`,
+  `frame-ancestors 'none'`,
+  `report-uri /api/csp-report`,
 ].join("; ");
 
 // Baseline security headers applied to every response.
