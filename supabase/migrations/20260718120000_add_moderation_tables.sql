@@ -59,7 +59,7 @@ begin
      or (follower_id = new.blocked_id and following_id = new.blocker_id);
   return new;
 end;
-$;
+$$;
 
 revoke all on function public.enforce_block_unfollow() from public, anon, authenticated;
 
