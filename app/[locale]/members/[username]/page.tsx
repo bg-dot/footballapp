@@ -9,10 +9,13 @@ import { hasLocale, defaultLocale } from '@/lib/i18n/config'
 import { localizedAlternates } from '@/lib/i18n/metadata'
 import FollowButton from '@/components/FollowButton'
 import ShareButton from '@/components/ShareButton'
+import Avatar from '@/components/Avatar'
+import MatchPosterCard from '@/components/MatchPosterCard'
+import FavoriteMatchesSection from '@/components/FavoriteMatchesSection'
+import type { MatchRowData } from '@/components/MatchRow'
 import { computeBadges, computeStreak, BadgeLog } from '@/lib/badges'
-import { getMatchStats } from '@/lib/match-stats'
-
-type MatchStats = { watchers: number; likes: number; avgRating: number | null }
+import { getMatchStats, type MatchStats } from '@/lib/match-stats'
+import { MATCH_ROW_SELECT, teamJoins } from '@/lib/match-select'
 
 // unstable_cache: the profile is identical for every visitor, so the ~14
 // queries behind it are shared across requests for 60s instead of re-run
@@ -31,12 +34,7 @@ const getMemberProfile = cache(unstable_cache(async (username: string, locale: '
 
   const matchSelect = `
     match_id,
-    match:matches(
-      id, home_score, away_score, status, kickoff_at, round,
-      home_team:teams!matches_home_team_id_fkey(name),
-      away_team:teams!matches_away_team_id_fkey(name),
-      season:seasons(year, competition:competitions(name, slug))
-    )
+    match:matches(${MATCH_ROW_SELECT})
   `
 
   const [
@@ -44,16 +42,14 @@ const getMemberProfile = cache(unstable_cache(async (username: string, locale: '
     logCountResult, reviewCountResult,
     ratingsResult, watchlistResult, likedResult,
     followerCountResult, followingCountResult,
-    badgeLogsResult, postsResult,
+    badgeLogsResult, postsResult, favoritesResult,
   ] = await Promise.all([
     supabase.from('user_match_logs')
       .select(`${matchSelect}, watched_at`)
       .eq('user_id', user.id).order('watched_at', { ascending: false }).limit(12),
     supabase.from('comments')
       .select(`id, body, created_at, likes_count,
-        match:matches(id, home_score, away_score, kickoff_at, status,
-          home_team:teams!matches_home_team_id_fkey(name),
-          away_team:teams!matches_away_team_id_fkey(name))`)
+        match:matches(id, home_score, away_score, kickoff_at, status, ${teamJoins()})`)
       .eq('user_id', user.id).is('parent_id', null)
       .order('created_at', { ascending: false }).limit(10),
     supabase.from('user_lists')
@@ -78,12 +74,20 @@ const getMemberProfile = cache(unstable_cache(async (username: string, locale: '
       .eq('user_id', user.id).order('watched_at', { ascending: false }).limit(1000),
     supabase.from('posts')
       .select(`id, body, created_at, likes_count,
-        match:matches(id, home_score, away_score, status,
-          home_team:teams!matches_home_team_id_fkey(name),
-          away_team:teams!matches_away_team_id_fkey(name))`)
+        match:matches(id, home_score, away_score, status, ${teamJoins()})`)
       .eq('user_id', user.id).is('parent_id', null)
       .order('created_at', { ascending: false }).limit(10),
+    supabase.from('user_favorite_matches')
+      .select(`match:matches(${MATCH_ROW_SELECT})`)
+      .eq('user_id', user.id).order('position', { ascending: true }).limit(4),
   ])
+
+  if (favoritesResult.error) {
+    console.error('[member-profile] favorites query failed:', favoritesResult.error.message)
+  }
+  const favorites = ((favoritesResult.data ?? []) as any[])
+    .map(r => r.match)
+    .filter((m): m is MatchRowData => !!m)
 
   // Batched stats from the three trigger-maintained summary tables
   // (lib/match-stats.ts) — replaces a raw user_match_likes row scan that
@@ -93,20 +97,14 @@ const getMemberProfile = cache(unstable_cache(async (username: string, locale: '
     ...(logsResult.data ?? []).map((r: any) => r.match_id),
     ...(watchlistResult.data ?? []).map((r: any) => r.match_id),
     ...(likedResult.data ?? []).map((r: any) => r.match_id),
+    ...favorites.map(m => m.id),
   ]))
 
-  const rawStats = await getMatchStats(allMatchIds)
-  const statsMap: Record<string, MatchStats> = {}
-  for (const id of allMatchIds) {
-    const s = rawStats[id]
-    statsMap[id] = {
-      watchers: s?.watchers ?? 0,
-      likes: s?.likes ?? 0,
-      // lib/match-stats returns the DB's 10-point average; this page's cards
-      // render the 5-star scale
-      avgRating: s?.avgRating != null ? Number(s.avgRating) / 2 : null,
-    }
-  }
+  // MatchPosterCard/PosterStatsOverlay expect the DB's raw 10-point average
+  // and halve it themselves — pass rawStats straight through, not halved
+  // here (this page's own StarDistribution sidebar computes its own avg
+  // separately, below, from the 1-5 display scale it actually needs).
+  const statsMap = await getMatchStats(allMatchIds)
 
   // Build rating distribution (stored as 2–10, display as 1–5)
   const ratingDist: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }
@@ -135,6 +133,7 @@ const getMemberProfile = cache(unstable_cache(async (username: string, locale: '
     lists: (listsResult.data ?? []) as any[],
     watchlist: (watchlistResult.data ?? []) as any[],
     liked: (likedResult.data ?? []) as any[],
+    favorites,
     logCount: logCountResult.count ?? 0,
     reviewCount: reviewCountResult.count ?? 0,
     followerCount: followerCountResult.count ?? 0,
@@ -176,75 +175,6 @@ function formatDate(dateStr: string) {
   return new Date(dateStr).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
-
-function fmt(n: number) {
-  if (n >= 1000) return `${(n / 1000).toFixed(1)}K`
-  return String(n)
-}
-
-function MatchCard({ matchId, match: m, sub, stats }: {
-  matchId: string
-  match: any
-  sub?: string
-  stats?: MatchStats
-}) {
-  if (!m) return null
-  const isFinished = m.status === 'finished'
-  return (
-    <Link href={`/match/${m.id}`} style={{ textDecoration: 'none' }}>
-      <div style={{
-        background: '#1a1a1a',
-        border: '1px solid #242424',
-        borderRadius: '8px',
-        padding: '14px 16px',
-        height: '100%',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '4px',
-      }}>
-        <div style={{ fontSize: '11px', color: '#525050' }}>
-          {m.season?.competition?.name} · {formatDate(m.kickoff_at)}
-        </div>
-        <div style={{ fontSize: '13px', fontWeight: 600, color: '#ddd8cc', flex: 1, lineHeight: 1.4 }}>
-          {m.home_team?.name} {isFinished ? `${m.home_score} – ${m.away_score}` : 'vs'} {m.away_team?.name}
-        </div>
-        {sub && (
-          <div style={{ fontSize: '11px', color: '#525050' }}>{sub}</div>
-        )}
-        {stats && (stats.watchers > 0 || stats.likes > 0 || stats.avgRating !== null) && (
-          <div style={{
-            display: 'flex',
-            gap: '12px',
-            marginTop: '8px',
-            paddingTop: '8px',
-            borderTop: '1px solid #222',
-            fontSize: '11px',
-            color: '#525050',
-          }}>
-            {stats.watchers > 0 && (
-              <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-                {fmt(stats.watchers)}
-              </span>
-            )}
-            {stats.likes > 0 && (
-              <span style={{ display: 'flex', alignItems: 'center', gap: '4px', color: '#c86070' }}>
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
-                {fmt(stats.likes)}
-              </span>
-            )}
-            {stats.avgRating !== null && (
-              <span style={{ display: 'flex', alignItems: 'center', gap: '3px', color: '#c8a040' }}>
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-                {stats.avgRating.toFixed(1)}
-              </span>
-            )}
-          </div>
-        )}
-      </div>
-    </Link>
-  )
-}
 
 function StarDistribution({ dist, total, avg }: {
   dist: Record<number, number>
@@ -333,7 +263,7 @@ function SectionGrid({ title, count, children }: { title: string; count?: string
       </div>
       <div style={{
         display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))',
+        gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))',
         gap: '10px',
       }}>
         {children}
@@ -370,7 +300,7 @@ export default async function MemberProfilePage({
     isFollowing = !!followRow
   }
 
-  const { user, logs, reviews, posts, lists, watchlist, liked, logCount, reviewCount,
+  const { user, logs, reviews, posts, lists, watchlist, liked, favorites, logCount, reviewCount,
           followerCount, followingCount, ratingDist, ratingTotal, avgRating, statsMap, badges, streak } = profile
 
   const joinedDate = new Date(user.created_at).toLocaleDateString(locale === 'tr' ? 'tr-TR' : 'en-GB', { month: 'long', year: 'numeric' })
@@ -383,17 +313,8 @@ export default async function MemberProfilePage({
       <div style={{ borderBottom: '1px solid #2e2e2e', background: '#1a1a1a', padding: '40px 0 32px' }}>
         <div className="container">
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: '20px' }}>
-            <div style={{
-              width: '72px', height: '72px', borderRadius: '50%',
-              background: '#2e2e2e', display: 'flex', alignItems: 'center',
-              justifyContent: 'center', fontSize: '28px', color: '#525050',
-              flexShrink: 0, overflow: 'hidden',
-            }}>
-              {user.avatar_url
-                ? <img src={user.avatar_url} alt={user.username} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                : user.username[0].toUpperCase()
-              }
-            </div>
+            <Avatar url={user.avatar_url} username={user.username} size={72} background="#2e2e2e" color="#525050" style={{ fontSize: '28px' }} />
+
 
             <div style={{ flex: 1 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '6px', flexWrap: 'wrap' }}>
@@ -493,6 +414,10 @@ export default async function MemberProfilePage({
       </div>
 
       <div className="container" style={{ padding: '36px 20px' }}>
+        {(isOwn || favorites.length > 0) && (
+          <FavoriteMatchesSection favorites={favorites} statsMap={statsMap} isOwn={isOwn} locale={locale} />
+        )}
+
         <div className="profile-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 260px', gap: '48px', alignItems: 'start' }}>
 
           {/* Left: all sections */}
@@ -500,14 +425,8 @@ export default async function MemberProfilePage({
             {/* Watchlist */}
             {watchlist.length > 0 && (
               <SectionGrid title={locale === 'tr' ? 'İzleme listesi' : 'Watchlist'} count={`${watchlist.length} ${locale === 'tr' ? 'kayıtlı' : 'saved'}`}>
-                {watchlist.map((item: any) => (
-                  <MatchCard
-                    key={item.match_id}
-                    matchId={item.match_id}
-                    match={item.match}
-                    sub={item.match?.status === 'scheduled' ? 'Upcoming' : item.match?.status === 'finished' ? 'Finished' : undefined}
-                    stats={statsMap[item.match_id]}
-                  />
+                {watchlist.filter((item: any) => item.match).map((item: any) => (
+                  <MatchPosterCard key={item.match_id} match={item.match} stats={statsMap[item.match_id]} />
                 ))}
               </SectionGrid>
             )}
@@ -515,14 +434,8 @@ export default async function MemberProfilePage({
             {/* Liked matches */}
             {liked.length > 0 && (
               <SectionGrid title={locale === 'tr' ? 'Beğenilen maçlar' : 'Liked matches'} count={`${liked.length} ${locale === 'tr' ? 'beğeni' : 'liked'}`}>
-                {liked.map((item: any) => (
-                  <MatchCard
-                    key={item.match_id}
-                    matchId={item.match_id}
-                    match={item.match}
-                    sub={`Liked ${timeAgo(item.created_at)}`}
-                    stats={statsMap[item.match_id]}
-                  />
+                {liked.filter((item: any) => item.match).map((item: any) => (
+                  <MatchPosterCard key={item.match_id} match={item.match} stats={statsMap[item.match_id]} />
                 ))}
               </SectionGrid>
             )}
@@ -530,14 +443,8 @@ export default async function MemberProfilePage({
             {/* Recently logged */}
             {logs.length > 0 && (
               <SectionGrid title={locale === 'tr' ? 'Son kaydedilenler' : 'Recently logged'} count={`${logCount} ${locale === 'tr' ? 'toplam' : 'total'}`}>
-                {logs.map((log: any) => (
-                  <MatchCard
-                    key={log.match_id}
-                    matchId={log.match_id}
-                    match={log.match}
-                    sub={`Logged ${timeAgo(log.watched_at)}`}
-                    stats={statsMap[log.match_id]}
-                  />
+                {logs.filter((log: any) => log.match).map((log: any) => (
+                  <MatchPosterCard key={log.match_id} match={log.match} stats={statsMap[log.match_id]} />
                 ))}
               </SectionGrid>
             )}

@@ -144,6 +144,12 @@ const tr = {
     seeFullMatch: 'Maç detayına git →',
     signIn: 'Giriş yap',
     signInSuffix: ' — oyna ve serini oluştur.',
+    howOthersDid: 'Bugün herkes nasıl tahmin etti',
+    distributionExact: '{n} tam isabet',
+    distributionClose: '{n} yakın',
+    distributionMiss: '{n} isabetsiz',
+    noPlaysYet: 'Bugün ilk oynayan sensin.',
+    beatTheModel: 'Bu haftaki Modeli Yen →',
   },
   leagues: {
     breadcrumbHome: 'Ana sayfa',

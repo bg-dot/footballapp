@@ -1,5 +1,6 @@
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
 import { getMatchStats } from '@/lib/match-stats'
+import { teamJoins } from '@/lib/match-select'
 import MatchPosterCard from './MatchPosterCard'
 import type { MatchRowData } from './MatchRow'
 
@@ -20,8 +21,7 @@ type SummaryRow = {
 const MATCH_EMBED = `
   match:matches!inner(
     id, home_score, away_score, kickoff_at, status,
-    home_team:teams!matches_home_team_id_fkey(name),
-    away_team:teams!matches_away_team_id_fkey(name),
+    ${teamJoins()},
     season:seasons(competition:competitions(name, slug))
   )
 `

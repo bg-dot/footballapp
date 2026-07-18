@@ -1,4 +1,5 @@
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
+import { teamJoins } from '@/lib/match-select'
 import Link from 'next/link'
 import MatchRow from './MatchRow'
 
@@ -21,8 +22,7 @@ async function getRecentMatches(): Promise<RecentMatch[]> {
     .from('matches')
     .select(`
       id, home_score, away_score, kickoff_at, round,
-      home_team:teams!matches_home_team_id_fkey(name),
-      away_team:teams!matches_away_team_id_fkey(name),
+      ${teamJoins()},
       season:seasons(competition:competitions(name, slug))
     `)
     .eq('status', 'finished')

@@ -1,5 +1,6 @@
 import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/supabase-server'
 import Link from '@/components/LocaleLink'
+import Avatar from '@/components/Avatar'
 import PredictionForm, { GameMatch } from './PredictionForm'
 import { hasLocale, defaultLocale } from '@/lib/i18n/config'
 import { getDictionary } from '@/lib/i18n/dictionaries'
@@ -338,16 +339,7 @@ export default async function GamePage({
                       href={`/members/${row.username}`}
                       style={{ fontSize: '13px', fontWeight: 600, color: row.isYou ? '#c8782a' : '#c8946a', flex: 1, display: 'flex', alignItems: 'center', gap: '8px' }}
                     >
-                      {row.avatar_url ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={row.avatar_url} alt="" style={{ width: 24, height: 24, borderRadius: '50%', objectFit: 'cover' }} />
-                      ) : (
-                        <span style={{
-                          width: 24, height: 24, borderRadius: '50%', background: '#2a2a2a',
-                          display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                          fontSize: '11px', color: '#8a8278', fontWeight: 700,
-                        }}>{row.username?.[0]?.toUpperCase()}</span>
-                      )}
+                      <Avatar url={row.avatar_url} username={row.username} size={24} />
                       <span>{row.username}{row.isYou ? g.you : ''}</span>
                     </Link>
                   )}

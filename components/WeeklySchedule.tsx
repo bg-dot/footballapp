@@ -1,4 +1,5 @@
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
+import { teamJoins } from '@/lib/match-select'
 import { unstable_cache } from 'next/cache'
 import Link from 'next/link'
 
@@ -85,8 +86,7 @@ async function fetchWeeklyMatches(from: string, to: string, competitionSlug?: st
     .from('matches')
     .select(`
       id, home_score, away_score, kickoff_at, status, round,
-      home_team:teams!matches_home_team_id_fkey(name),
-      away_team:teams!matches_away_team_id_fkey(name),
+      ${teamJoins()},
       season:seasons(competition:competitions(name))
     `)
     .gte('kickoff_at', from)

@@ -83,6 +83,28 @@ export function dailyPoints(guessH: number, guessA: number, actualH: number, act
   return 0
 }
 
+export type DailyDistribution = { total: number; exact: number; close: number; miss: number }
+
+// "How everyone else did today" — read with the admin client since
+// user_daily_plays' RLS policy ("daily: own all") restricts normal clients
+// to their own rows; this needs every player's row for the day.
+export async function getDailyDistribution(day: string): Promise<DailyDistribution> {
+  const supabase = createSupabaseAdminClient()
+  const { data } = await supabase
+    .from('user_daily_plays')
+    .select('points')
+    .eq('day', day)
+
+  const dist: DailyDistribution = { total: 0, exact: 0, close: 0, miss: 0 }
+  for (const row of data ?? []) {
+    dist.total++
+    if (row.points === 2) dist.exact++
+    else if (row.points === 1) dist.close++
+    else dist.miss++
+  }
+  return dist
+}
+
 /** Consecutive played days ending today or yesterday. */
 export function computeDailyStreak(days: string[], today: string): number {
   const played = new Set(days)

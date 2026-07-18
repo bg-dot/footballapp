@@ -1,6 +1,7 @@
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
 import { timeAgo } from '@/lib/format'
 import { accentFor } from '@/lib/palette'
+import { teamJoins } from '@/lib/match-select'
 import Image from 'next/image'
 import Link from 'next/link'
 
@@ -45,8 +46,7 @@ async function getRecentReviews(): Promise<Review[]> {
       user:users(username, avatar_url),
       match:matches(
         id, kickoff_at,
-        home_team:teams!matches_home_team_id_fkey(name),
-        away_team:teams!matches_away_team_id_fkey(name),
+        ${teamJoins()},
         season:seasons(competition:competitions(name))
       )
     `)

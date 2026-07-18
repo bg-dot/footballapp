@@ -3,6 +3,7 @@ import { createSupabaseAdminClient } from '@/lib/supabase-server'
 import { requireCronSecret } from '@/lib/cron-auth'
 import { sendEmail } from '@/lib/email'
 import { weeklyDigestEmail } from '@/lib/email-templates'
+import { teamJoins } from '@/lib/match-select'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
@@ -88,8 +89,7 @@ export async function GET(req: NextRequest) {
         .from('matches')
         .select(`
           kickoff_at,
-          home_team:teams!matches_home_team_id_fkey(name),
-          away_team:teams!matches_away_team_id_fkey(name)
+          ${teamJoins()}
         `)
         .or(`home_team_id.eq.${u.favorite_team_id},away_team_id.eq.${u.favorite_team_id}`)
         .eq('status', 'scheduled')

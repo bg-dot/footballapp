@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { timeAgo } from '@/lib/format'
 import Link from '@/components/LocaleLink'
 import { useLocale } from '@/lib/i18n/client'
+import Avatar from '@/components/Avatar'
 import { createSupabaseBrowserClient } from '@/lib/supabase-browser'
 
 type Notification = {
@@ -165,18 +166,7 @@ export default function NotificationsBell({ userId }: { userId: string }) {
                     background: n.read ? 'transparent' : 'rgba(200,120,42,0.06)',
                   }}
                 >
-                  {n.actor?.avatar_url ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={n.actor.avatar_url} alt="" style={{ width: 28, height: 28, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} />
-                  ) : (
-                    <span style={{
-                      width: 28, height: 28, borderRadius: '50%', background: '#2a2a2a', flexShrink: 0,
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      fontSize: '12px', color: '#8a8278', fontWeight: 700,
-                    }}>
-                      {n.actor?.username?.[0]?.toUpperCase() ?? '?'}
-                    </span>
-                  )}
+                  <Avatar url={n.actor?.avatar_url} username={n.actor?.username} size={28} style={{ flexShrink: 0 }} />
                   <span style={{ flex: 1, fontSize: '13px', color: '#b8b4aa', lineHeight: 1.4 }}>
                     <span style={{ color: '#c8946a', fontWeight: 600 }}>{n.actor?.username ?? (locale === 'tr' ? 'Birisi' : 'Someone')}</span>
                     {' '}{label(n, locale)}

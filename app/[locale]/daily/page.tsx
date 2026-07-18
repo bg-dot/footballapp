@@ -1,5 +1,5 @@
 import { createSupabaseServerClient } from '@/lib/supabase-server'
-import { getDailyMatch, todayUTC, computeDailyStreak } from '@/lib/daily'
+import { getDailyMatch, todayUTC, computeDailyStreak, getDailyDistribution, type DailyDistribution } from '@/lib/daily'
 import { hasLocale, defaultLocale } from '@/lib/i18n/config'
 import { getDictionary } from '@/lib/i18n/dictionaries'
 import { t } from '@/lib/i18n/interpolate'
@@ -25,6 +25,7 @@ export default async function DailyPage({
   // Streak the user is defending today (yesterday's streak, before playing) —
   // shown as a "play today to keep it" nudge.
   let streakAtRisk = 0
+  let distribution: DailyDistribution | null = null
   if (user && match) {
     const [{ data: play }, { data: plays }] = await Promise.all([
       authClient
@@ -50,6 +51,9 @@ export default async function DailyPage({
         points: play.points,
         streak: computeDailyStreak(days, day),
       }
+      // "How others did today" only means anything once you've played
+      // yourself — matches the reveal-after-guess UX everywhere else here.
+      distribution = await getDailyDistribution(day)
     } else {
       streakAtRisk = computeDailyStreak(days, day)
     }
@@ -88,6 +92,7 @@ export default async function DailyPage({
             venue: match.venue,
           }}
           played={played}
+          distribution={distribution}
           isLoggedIn={!!user}
           locale={locale}
           messages={dict.daily}

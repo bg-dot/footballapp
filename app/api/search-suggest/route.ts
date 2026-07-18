@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
 import { rateLimit, clientIp, tooManyRequests } from '@/lib/rate-limit'
 import { slugifyPlayerName } from '@/lib/slugify'
+import { teamJoins } from '@/lib/match-select'
 
 const MAX_QUERY_LENGTH = 60
 
@@ -74,8 +75,7 @@ export async function GET(request: Request) {
       .from('matches')
       .select(`
         id, home_score, away_score, status, kickoff_at,
-        home_team:teams!matches_home_team_id_fkey(name),
-        away_team:teams!matches_away_team_id_fkey(name),
+        ${teamJoins()},
         season:seasons(competition:competitions(name))
       `)
       .or(`home_team_id.eq.${teams[0].id},away_team_id.eq.${teams[0].id}`)
