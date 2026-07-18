@@ -54,6 +54,7 @@ export type SignupLabels = {
   haveAccount: string
   signIn: string
   failed: string
+  usernameRequirements: string
   passwordRequirements: string
 }
 
@@ -91,6 +92,11 @@ export default function SignupClient({ labels }: { labels: SignupLabels }) {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setError(null)
+    const normalizedUsername = username.trim()
+    if (!/^[a-zA-Z0-9_]{3,30}$/.test(normalizedUsername)) {
+      setError(labels.usernameRequirements)
+      return
+    }
     if (!/(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{6,}/.test(password)) {
       setError(labels.passwordRequirements)
       return
@@ -106,7 +112,7 @@ export default function SignupClient({ labels }: { labels: SignupLabels }) {
 
     const { error: insertError } = await supabase
       .from('users')
-      .insert({ id: data.user.id, username })
+      .insert({ id: data.user.id, username: normalizedUsername })
 
     if (insertError) {
       setError(insertError.message)
@@ -205,7 +211,7 @@ export default function SignupClient({ labels }: { labels: SignupLabels }) {
                 value={username}
                 onChange={e => setUsername(e.target.value)}
                 required
-                minLength={2}
+                minLength={3}
                 maxLength={30}
                 autoComplete="username"
                 placeholder="e.g. kerem_utd"
