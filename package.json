@@ -16,16 +16,16 @@
     "check:i18n": "node scripts/check-hardcoded-strings.mjs"
   },
   "dependencies": {
-    "@formatjs/intl-localematcher": "^0.8.12",
-    "@supabase/ssr": "^0.10.2",
+    "@formatjs/intl-localematcher": "^0.8.13",
+    "@supabase/ssr": "^0.12.3",
     "@supabase/supabase-js": "^2.105.1",
     "@vercel/analytics": "^2.0.1",
     "d3-geo": "^3.1.1",
     "dotenv": "^17.4.2",
     "negotiator": "^1.0.0",
     "next": "16.2.10",
-    "react": "19.2.4",
-    "react-dom": "19.2.4",
+    "react": "19.2.7",
+    "react-dom": "19.2.7",
     "server-only": "^0.0.1",
     "topojson-client": "^3.1.0",
     "world-atlas": "^2.0.2"
