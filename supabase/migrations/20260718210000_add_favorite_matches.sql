@@ -50,8 +50,8 @@ begin
     raise exception 'at most four favorite matches are allowed' using errcode = '22023';
   end if;
   if (
-    select count(*) <> count(distinct match_id)
-    from unnest(coalesce(p_match_ids, array[]::uuid[])) as match_id
+    select count(*) <> count(distinct item.match_id)
+    from unnest(coalesce(p_match_ids, array[]::uuid[])) as item(match_id)
   ) then
     raise exception 'favorite matches must be unique' using errcode = '22023';
   end if;
@@ -59,7 +59,7 @@ begin
   delete from public.user_favorite_matches where user_id = v_user_id;
 
   insert into public.user_favorite_matches (user_id, match_id, position)
-  select v_user_id, match_id, ordinality::smallint
+  select v_user_id, item.match_id, item.ordinality::smallint
   from unnest(coalesce(p_match_ids, array[]::uuid[])) with ordinality as item(match_id, ordinality);
 end;
 $$;
