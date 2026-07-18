@@ -15,8 +15,10 @@ export type MatchRowData = BlurbMatch & {
   prediction?: BlurbPrediction[] | null
 }
 
-function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+function formatDate(iso: string, locale: Locale) {
+  return new Date(iso).toLocaleDateString(locale === 'tr' ? 'tr-TR' : 'en-GB', {
+    day: 'numeric', month: 'short', year: 'numeric',
+  })
 }
 
 export default function MatchRow({
@@ -49,7 +51,7 @@ export default function MatchRow({
               </div>
               <div style={{ fontSize: '10px', marginTop: '1px' }}>
                 <span className="live-dot" />
-                <span style={{ color: 'var(--red)', fontWeight: 600 }}>LIVE</span>
+                <span style={{ color: 'var(--red)', fontWeight: 600 }}>{locale === 'tr' ? 'CANLI' : 'LIVE'}</span>
               </div>
             </>
           ) : match.status === 'finished' ? (
@@ -64,7 +66,7 @@ export default function MatchRow({
           ) : (
             <>
               <div className="font-display" style={{ fontSize: '13px', color: 'var(--text2)' }}>
-                vs
+                {locale === 'tr' ? '–' : 'vs'}
               </div>
               <div style={{ fontSize: '10px', color: 'var(--text3)', marginTop: '1px' }}>
                 {match.season?.competition?.name ?? ''}
@@ -100,7 +102,7 @@ export default function MatchRow({
           </div>
           {showDate && (
             <div style={{ fontSize: '10px', color: 'var(--text3)', marginTop: '1px' }}>
-              {formatDate(match.kickoff_at)}
+              {formatDate(match.kickoff_at, locale)}
             </div>
           )}
         </div>
