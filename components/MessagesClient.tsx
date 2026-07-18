@@ -33,7 +33,7 @@ type VisibleMessage = MessageRow & { plaintext: string; locked: boolean }
 const copy = {
   en: {
     title: 'Messages',
-    subtitle: 'Private, encrypted and gone after 24 hours.',
+    subtitle: 'Encrypted between registered browser devices and unavailable after 24 hours.',
     search: 'Find a member',
     searchAction: 'Search',
     empty: 'Choose a conversation or find someone to message.',
@@ -41,9 +41,9 @@ const copy = {
     placeholder: 'Write an encrypted message…',
     send: 'Send',
     sending: 'Encrypting…',
-    secure: 'End-to-end encrypted on this device',
-    expiry: 'Messages are removed 24 hours after sending.',
-    key: 'Safety number',
+    secure: 'Encrypted for this browser and the recipient’s active browser',
+    expiry: 'Messages become unreadable after 24 hours; encrypted data is deleted within 5 minutes.',
+    key: 'Device fingerprints',
     unavailable: 'This member must open Messages once before you can write to them.',
     locked: 'Encrypted on another one of your devices',
     failed: 'The secure message could not be opened.',
@@ -52,7 +52,7 @@ const copy = {
   },
   tr: {
     title: 'Mesajlar',
-    subtitle: 'Özel, şifreli ve 24 saat sonra tamamen silinir.',
+    subtitle: 'Kayıtlı tarayıcı cihazları arasında şifrelenir ve 24 saat sonra erişilemez olur.',
     search: 'Üye ara',
     searchAction: 'Ara',
     empty: 'Bir konuşma seç veya mesaj göndermek için bir üye bul.',
@@ -60,9 +60,9 @@ const copy = {
     placeholder: 'Şifreli bir mesaj yaz…',
     send: 'Gönder',
     sending: 'Şifreleniyor…',
-    secure: 'Bu cihazda uçtan uca şifreli',
-    expiry: 'Mesajlar gönderildikten 24 saat sonra silinir.',
-    key: 'Güvenlik numarası',
+    secure: 'Bu tarayıcı ile alıcının etkin tarayıcısı arasında şifreli',
+    expiry: 'Mesajlar 24 saat sonra erişilemez olur; şifreli veri en geç 5 dakika içinde silinir.',
+    key: 'Cihaz parmak izleri',
     unavailable: 'Mesaj gönderebilmen için bu üyenin Mesajlar sayfasını bir kez açması gerekiyor.',
     locked: 'Diğer cihazlarından birinde şifrelendi',
     failed: 'Güvenli mesaj açılamadı.',
@@ -347,10 +347,10 @@ export default function MessagesClient() {
           <h1 className="font-display">{t.title}</h1>
           <p>{t.subtitle}</p>
         </div>
-        {deviceKey && (
+        {deviceKey && recipientDevice && active && (
           <div className="messages-safety" title={t.key}>
             <span aria-hidden="true">◆</span>
-            <span>{deviceKey.fingerprint}</span>
+            <span>{deviceKey.fingerprint} ↔ {recipientDevice.fingerprint}</span>
           </div>
         )}
       </header>
