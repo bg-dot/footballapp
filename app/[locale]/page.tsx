@@ -28,7 +28,8 @@ export default async function HomePage({
   params: Promise<{ locale: string }>
 }) {
   const { locale } = await params
-  const dict = await getDictionary(hasLocale(locale) ? locale : defaultLocale)
+  const resolvedLocale = hasLocale(locale) ? locale : defaultLocale
+  const dict = await getDictionary(resolvedLocale)
 
   return (
     <>
@@ -71,7 +72,11 @@ export default async function HomePage({
           <CommunityEditorial locale={hasLocale(locale) ? locale : defaultLocale} />
         </Suspense>
       </SectionErrorBoundary>
-      <LeaguesSection />
+      <LeaguesSection
+        locale={resolvedLocale}
+        title={dict.home.leagues.heading}
+        seeAll={dict.home.leagues.seeAll}
+      />
       <FeaturesSection t={dict.home.features} />
     </>
   )
