@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from '@/components/LocaleLink'
 import { useLocaleHref } from '@/lib/i18n/client'
+import { track } from '@/lib/analytics'
 
 const inputStyle: React.CSSProperties = {
   width: '100%',
@@ -73,6 +74,8 @@ export default function SignupClient({ labels }: { labels: SignupLabels }) {
       if (session) router.replace(localeHref('/'))
     })
   }, [supabase, router, localeHref])
+
+  useEffect(() => { track('signup_started') }, [])
 
   async function handleGoogle() {
     setOauthLoading(true)
