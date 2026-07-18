@@ -7,6 +7,7 @@ const MAX_LENGTH = 280
 
 export type ComposerMessages = {
   placeholder: string
+  composerPrompts?: string[]
   post: string
   tagMatch: string
   removeTag: string
@@ -17,6 +18,8 @@ export type ComposerMessages = {
   stats?: string
   lineups?: string
 }
+
+const PROMPT_ROTATION_MS = 4000
 
 type MatchHit = {
   id: string
@@ -57,6 +60,22 @@ export default function PostComposer({
   const [error, setError] = useState<string | null>(null)
   const boxRef = useRef<HTMLDivElement>(null)
   const abortRef = useRef<AbortController | null>(null)
+  const [promptIndex, setPromptIndex] = useState(0)
+  const openedTracked = useRef(false)
+
+  // Empty-composer placeholder rotates through editorial prompts (see
+  // docs/product-review-roadmap.md P1 1.2) so a blank box tells the user
+  // what to write, not just that they can. Top-level posts only — a reply
+  // already has context (what it's replying to).
+  const prompts = !parentId ? t.composerPrompts : undefined
+  useEffect(() => {
+    if (!prompts || prompts.length <= 1) return
+    const interval = setInterval(() => {
+      setPromptIndex(i => (i + 1) % prompts.length)
+    }, PROMPT_ROTATION_MS)
+    return () => clearInterval(interval)
+  }, [prompts])
+  const rotatingPlaceholder = prompts && prompts.length > 0 ? prompts[promptIndex % prompts.length] : t.placeholder
 
   useEffect(() => {
     const q = tagQuery.trim()
@@ -143,7 +162,13 @@ export default function PostComposer({
         autoFocus={autoFocus}
         value={body}
         onChange={e => setBody(e.target.value)}
-        placeholder={parentId ? (t.replyPlaceholder ?? t.placeholder) : t.placeholder}
+        onFocus={() => {
+          if (!openedTracked.current) {
+            openedTracked.current = true
+            track('composer_opened')
+          }
+        }}
+        placeholder={parentId ? (t.replyPlaceholder ?? t.placeholder) : rotatingPlaceholder}
         rows={2}
         maxLength={MAX_LENGTH * 2}
         style={{
@@ -202,7 +227,7 @@ export default function PostComposer({
                 <button
                   key={m.id}
                   type="button"
-                  onClick={() => { setTagged({ id: m.id, label: hitLabel(m) }); setMatchReference(null); setTagOpen(false) }}
+                  onClick={() => { setTagged({ id: m.id, label: hitLabel(m) }); setMatchReference(null); setTagOpen(false); track('match_tagged') }}
                   style={{
                     display: 'block', width: '100%', textAlign: 'left',
                     background: 'none', border: 'none', borderBottom: '1px solid #282828',
