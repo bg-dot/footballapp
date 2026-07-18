@@ -78,6 +78,14 @@ const tr = {
       statCompetitions: 'turnuva',
       statCountries: 'ülke',
     },
+    popular: {
+      heading: 'Bu hafta popüler',
+      sub: 'topluluğun izledikleri',
+    },
+    recent: {
+      heading: 'Son maçlar',
+      viewAll: 'Tümünü gör',
+    },
     leagues: {
       heading: 'Liglere göz at',
       seeAll: 'Tümünü gör',
@@ -254,6 +262,11 @@ const tr = {
     players: { title: 'Oyuncular' },
     members: {
       title: 'Üyeler',
+      member: 'üye',
+      members: 'üye',
+      logged: 'kayıt',
+      previous: 'Önceki',
+      next: 'Sonraki',
       none: 'Henüz üye yok.',
       followersTitle: 'Takipçiler',
       followingTitle: 'Takip edilenler',
@@ -390,6 +403,7 @@ const tr = {
       email: 'E-posta adresi',
       password: 'Şifre',
       passwordHint: 'En az 6 karakter; bir büyük harf, bir küçük harf ve bir rakam',
+      usernameRequirements: '3–30 karakter kullan; yalnızca harf, rakam ve alt çizgi.',
       passwordRequirements: 'En az 6 karakter kullan; bir büyük harf, bir küçük harf ve bir rakam ekle.',
       creating: 'Hesap oluşturuluyor…',
       create: 'Hesap oluştur',
