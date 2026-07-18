@@ -12,7 +12,8 @@
     "test": "node --experimental-strip-types --test tests/unit/*.test.ts",
     "pilot:bsd": "node scripts/bsd-pilot.js",
     "sync:bsd": "node scripts/bsd-sync.js",
-    "check:migrations": "node scripts/check-migrations.mjs"
+    "check:migrations": "node scripts/check-migrations.mjs",
+    "check:i18n": "node scripts/check-hardcoded-strings.mjs"
   },
   "dependencies": {
     "@formatjs/intl-localematcher": "^0.8.12",
