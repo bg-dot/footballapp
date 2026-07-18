@@ -108,6 +108,7 @@ export default async function FeedPage({
                 autoFocus={compose === '1'}
                 t={{
                   placeholder: f.composerPlaceholder,
+                  composerPrompts: f.composerPrompts,
                   post: f.composerPost,
                   tagMatch: f.composerTagMatch,
                   removeTag: f.composerRemoveTag,

@@ -25,6 +25,12 @@ export type AnalyticsEvent =
   | 'first_follow_completed'
   | 'feed_viewed'
   | 'activation_completed'
+  | 'notification_opened'
+  | 'reply_received'
+  | 'composer_opened'
+  | 'match_tagged'
+  | 'post_detail_opened'
+  | 'daily_game_viewed'
 
 /**
  * Thin wrapper over the analytics provider so a future swap (e.g. PostHog for

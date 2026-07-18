@@ -1,5 +1,6 @@
 import { ImageResponse } from 'next/og'
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
+import { hasLocale, defaultLocale } from '@/lib/i18n/config'
 
 export const alt = 'Match card on 90X'
 export const size = { width: 1200, height: 630 }
@@ -56,8 +57,9 @@ function Crest({ team }: { team: TeamSide | null }) {
   )
 }
 
-export default async function Image({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params
+export default async function Image({ params }: { params: Promise<{ id: string; locale: string }> }) {
+  const { id, locale: rawLocale } = await params
+  const locale = hasLocale(rawLocale) ? rawLocale : defaultLocale
   let match = null
   try {
     match = await getMatchForCard(id)
@@ -69,10 +71,12 @@ export default async function Image({ params }: { params: Promise<{ id: string }
   const centre = finished ? `${match!.home_score}–${match!.away_score}` : 'vs'
   const competition = match?.season?.competition?.name ?? ''
   const date = match?.kickoff_at
-    ? new Date(match.kickoff_at).toLocaleDateString('en-GB', {
+    ? new Date(match.kickoff_at).toLocaleDateString(locale === 'tr' ? 'tr-TR' : 'en-GB', {
         day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
       })
     : ''
+  const homeFallback = locale === 'tr' ? 'Ev sahibi' : 'Home'
+  const awayFallback = locale === 'tr' ? 'Deplasman' : 'Away'
 
   return new ImageResponse(
     (
@@ -115,7 +119,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
           >
             <Crest team={home} />
             <div style={{ display: 'flex', fontSize: 40, fontWeight: 700, textAlign: 'center' }}>
-              {home?.name ?? 'Home'}
+              {home?.name ?? homeFallback}
             </div>
           </div>
 
@@ -141,7 +145,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
           >
             <Crest team={away} />
             <div style={{ display: 'flex', fontSize: 40, fontWeight: 700, textAlign: 'center' }}>
-              {away?.name ?? 'Away'}
+              {away?.name ?? awayFallback}
             </div>
           </div>
         </div>

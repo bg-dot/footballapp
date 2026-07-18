@@ -7,6 +7,7 @@ import PostComposer from '@/components/PostComposer'
 import ShareButton from '@/components/ShareButton'
 import ReportButton, { type ReportButtonMessages } from '@/components/ReportButton'
 import EditorialBadge from '@/components/EditorialBadge'
+import TrackOnMount from '@/components/TrackOnMount'
 import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/supabase-server'
 import { defaultLocale, hasLocale } from '@/lib/i18n/config'
 import { getDictionary } from '@/lib/i18n/dictionaries'
@@ -205,6 +206,7 @@ export default async function PostPage({
   return (
     <main style={{ minHeight: '70vh', padding: '42px 0 72px', background: 'linear-gradient(180deg, #111820 0%, #14181c 45%)' }}>
       <div className="container" style={{ maxWidth: 720 }}>
+        <TrackOnMount event="post_detail_opened" props={{ post_id: post.id }} />
         <Link href="/feed" style={{ display: 'inline-block', marginBottom: 18, color: '#79c7c7', fontSize: 13 }}>← {f.title}</Link>
         <PostCard
           post={post}
@@ -226,6 +228,7 @@ export default async function PostPage({
               parentId={post.id}
               t={{
                 placeholder: f.composerPlaceholder,
+                composerPrompts: f.composerPrompts,
                 post: f.composerPost,
                 tagMatch: f.composerTagMatch,
                 removeTag: f.composerRemoveTag,

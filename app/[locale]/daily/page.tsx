@@ -4,6 +4,7 @@ import { hasLocale, defaultLocale } from '@/lib/i18n/config'
 import { getDictionary } from '@/lib/i18n/dictionaries'
 import { t } from '@/lib/i18n/interpolate'
 import DailyGame, { DailyPlayed } from './DailyGame'
+import TrackOnMount from '@/components/TrackOnMount'
 
 export const dynamic = 'force-dynamic'
 
@@ -57,6 +58,7 @@ export default async function DailyPage({
 
   return (
     <div className="container" style={{ padding: '48px 20px', maxWidth: '640px' }}>
+      <TrackOnMount event="daily_game_viewed" />
       <h1 style={{ fontFamily: 'Georgia, serif', fontSize: '28px', fontWeight: 700, color: '#eee8dc', marginBottom: '8px' }}>
         {dict.daily.title}
       </h1>

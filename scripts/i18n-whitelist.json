@@ -13,7 +13,6 @@
   "app/[locale]/not-found.tsx",
   "app/[locale]/setup-profile/page.tsx",
   "app/opengraph-image.tsx",
-  "app/[locale]/match/[id]/opengraph-image.tsx",
   "components/MatchTicket.tsx",
   "components/MatchTimeline.tsx",
   "components/MatchLineups.tsx",

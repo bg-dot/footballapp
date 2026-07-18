@@ -4,6 +4,7 @@ import { timeAgo } from '@/lib/format'
 import Link from '@/components/LocaleLink'
 import { useLocale } from '@/lib/i18n/client'
 import { createSupabaseBrowserClient } from '@/lib/supabase-browser'
+import { track } from '@/lib/analytics'
 
 type Notification = {
   id: string
@@ -144,7 +145,8 @@ export default function NotificationsBell({ userId }: { userId: string }) {
               {locale === 'tr' ? 'Henüz bildirim yok. Biri seni takip ettiğinde, gönderini beğendiğinde veya yanıtladığında burada görünür.' : 'Nothing yet. Follows, likes and replies will appear here.'}
             </div>
           ) : (
-            items.map(n => {
+            <>
+            {items.map(n => {
               const href = n.type === 'follow'
                 ? `/members/${n.actor?.username ?? ''}`
                 : n.type === 'post_like' || n.type === 'post_reply'
@@ -154,7 +156,11 @@ export default function NotificationsBell({ userId }: { userId: string }) {
                 <Link
                   key={n.id}
                   href={href}
-                  onClick={() => setOpen(false)}
+                  onClick={() => {
+                    setOpen(false)
+                    track('notification_opened', { type: n.type })
+                    if (n.type === 'reply' || n.type === 'post_reply') track('reply_received')
+                  }}
                   style={{
                     display: 'flex',
                     alignItems: 'center',
@@ -184,7 +190,18 @@ export default function NotificationsBell({ userId }: { userId: string }) {
                   <span style={{ fontSize: '11px', color: '#525050', flexShrink: 0 }}>{timeAgo(n.created_at)}</span>
                 </Link>
               )
-            })
+            })}
+            <Link
+              href="/notifications"
+              onClick={() => setOpen(false)}
+              style={{
+                display: 'block', textAlign: 'center', padding: '10px 14px',
+                fontSize: '12px', fontWeight: 600, color: '#c8782a',
+              }}
+            >
+              {locale === 'tr' ? 'Tüm bildirimleri gör →' : 'View all notifications →'}
+            </Link>
+            </>
           )}
         </div>
       )}
