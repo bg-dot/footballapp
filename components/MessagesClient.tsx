@@ -49,6 +49,8 @@ const copy = {
     failed: 'The secure message could not be opened.',
     searchEmpty: 'No members found.',
     browserWarning: 'This browser does not support the encryption required for messages.',
+    notAllowed: 'Messages are available after this member follows you.',
+    rateLimited: 'Too many messages. Please wait before sending another.',
   },
   tr: {
     title: 'Mesajlar',
@@ -68,6 +70,8 @@ const copy = {
     failed: 'Güvenli mesaj açılamadı.',
     searchEmpty: 'Üye bulunamadı.',
     browserWarning: 'Bu tarayıcı mesajlar için gereken şifrelemeyi desteklemiyor.',
+    notAllowed: 'Bu üyeye mesaj gönderebilmen için önce seni takip etmesi gerekir.',
+    rateLimited: 'Çok fazla mesaj gönderdin. Lütfen biraz bekle.',
   },
 } as const
 
@@ -295,6 +299,7 @@ export default function MessagesClient() {
       .select('id,username,avatar_url')
       .ilike('username', `%${query.trim()}%`)
       .neq('id', userId)
+      .eq('is_test', false)
       .limit(8)
     setResults((data ?? []) as Profile[])
     setSearched(true)
@@ -321,16 +326,22 @@ export default function MessagesClient() {
         deviceKey.privateKey,
         recipientDevice.public_key_jwk
       )
-      const { error } = await supabase.from('direct_messages').insert({
-        id,
-        sender_id: userId,
-        recipient_id: active.id,
-        sender_device_id: deviceKey.id,
-        recipient_device_id: recipientDevice.id,
-        ciphertext: encrypted.ciphertext,
-        iv: encrypted.iv,
+      const response = await fetch('/api/messages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id,
+          recipientId: active.id,
+          senderDeviceId: deviceKey.id,
+          recipientDeviceId: recipientDevice.id,
+          ciphertext: encrypted.ciphertext,
+          iv: encrypted.iv,
+        }),
       })
-      if (error) throw error
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({ code: 'message_not_allowed' }))
+        throw new Error(result.code === 'rate_limited' ? t.rateLimited : t.notAllowed)
+      }
       setBody('')
       await loadMessages(userId, deviceKey)
     } catch (error) {
