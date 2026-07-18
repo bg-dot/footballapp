@@ -10,6 +10,11 @@ import CommunityEditorial from '@/components/CommunityEditorial'
 import PopularThisWeek from '@/components/PopularThisWeek'
 import SectionSkeleton from '@/components/SectionSkeleton'
 import SectionErrorBoundary from '@/components/SectionErrorBoundary'
+import TrackOnMount from '@/components/TrackOnMount'
+import DailyGameHomeWidget from '@/components/DailyGameHomeWidget'
+import FollowingPreview from '@/components/FollowingPreview'
+import ActivationChecklist from '@/components/ActivationChecklist'
+import SharePromptLink from '@/components/SharePromptLink'
 import { hasLocale, defaultLocale } from '@/lib/i18n/config'
 import { getDictionary } from '@/lib/i18n/dictionaries'
 
@@ -29,13 +34,20 @@ export default async function HomePage({
 
   return (
     <>
+      <TrackOnMount event="landing_viewed" />
       <HeroSection t={dict.home.hero} />
       <SectionErrorBoundary>
         <Suspense fallback={<SectionSkeleton height={56} padding="16px 0" />}>
           <WorldCupBanner />
         </Suspense>
       </SectionErrorBoundary>
+      <div className="container" style={{ display: 'flex', flexDirection: 'column', gap: '12px', padding: '20px 0 0' }}>
+        <ActivationChecklist t={dict.pages.activation} />
+        <DailyGameHomeWidget t={dict.daily} />
+        <SharePromptLink label={dict.pages.feed.composerPlaceholder} />
+      </div>
       <YourTeamSection />
+      <FollowingPreview t={dict.home.followingPreview} />
       <SectionErrorBoundary>
         <Suspense fallback={<SectionSkeleton height={200} />}>
           <PopularThisWeek />
