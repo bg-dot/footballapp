@@ -20,7 +20,7 @@ create or replace function public.get_popular_real_match_ids(
 returns table (match_id uuid, watcher_count bigint)
 language sql
 stable
-security definer
+security invoker
 set search_path = ''
 as $$
   select logs.match_id, count(distinct logs.user_id)::bigint
@@ -38,39 +38,3 @@ revoke all on function public.get_popular_real_match_ids(integer, integer)
   from public, anon, authenticated;
 grant execute on function public.get_popular_real_match_ids(integer, integer)
   to service_role;
-
--- Avoid re-evaluating auth.uid() once per row. Policy semantics are unchanged.
-do $$
-declare
-  policy_row record;
-  using_expression text;
-  check_expression text;
-  clauses text;
-begin
-  for policy_row in
-    select schemaname, tablename, policyname, qual, with_check
-    from pg_policies
-    where schemaname = 'public'
-      and (
-        coalesce(qual, '') like '%auth.uid()%'
-        or coalesce(with_check, '') like '%auth.uid()%'
-      )
-      and (
-        coalesce(qual, '') not like '%SELECT auth.uid()%'
-        or coalesce(with_check, '') not like '%SELECT auth.uid()%'
-      )
-  loop
-    using_expression := case when policy_row.qual is null then null
-      else replace(policy_row.qual, 'auth.uid()', '( SELECT auth.uid() AS uid)') end;
-    check_expression := case when policy_row.with_check is null then null
-      else replace(policy_row.with_check, 'auth.uid()', '( SELECT auth.uid() AS uid)') end;
-    clauses := '';
-    if using_expression is not null then clauses := clauses || ' using (' || using_expression || ')'; end if;
-    if check_expression is not null then clauses := clauses || ' with check (' || check_expression || ')'; end if;
-    execute format(
-      'alter policy %I on %I.%I%s',
-      policy_row.policyname, policy_row.schemaname, policy_row.tablename, clauses
-    );
-  end loop;
-end
-$$;
