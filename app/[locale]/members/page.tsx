@@ -1,8 +1,25 @@
+import type { Metadata } from 'next'
+import { localizedAlternates } from '@/lib/i18n/metadata'
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
 import { hasLocale, defaultLocale } from '@/lib/i18n/config'
 import { getDictionary } from '@/lib/i18n/dictionaries'
-import Link from 'next/link'
+import Link from '@/components/LocaleLink'
 import { accentFor } from '@/lib/palette'
+
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ locale: string }>
+}): Promise<Metadata> {
+  const { locale: rawLocale } = await params
+  const locale = hasLocale(rawLocale) ? rawLocale : defaultLocale
+  return {
+    title: locale === 'tr' ? 'Üyeler' : 'Members',
+    alternates: localizedAlternates('/members', locale),
+    
+  }
+}
 
 async function getMembers(page: number) {
   const supabase = createSupabaseAdminClient()
@@ -47,8 +64,8 @@ async function getMembers(page: number) {
   }
 }
 
-function formatJoined(dateStr: string) {
-  return new Date(dateStr).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })
+function formatJoined(dateStr: string, locale: 'en' | 'tr') {
+  return new Date(dateStr).toLocaleDateString(locale === 'tr' ? 'tr-TR' : 'en-GB', { month: 'short', year: 'numeric' })
 }
 
 export default async function MembersPage({
@@ -59,7 +76,8 @@ export default async function MembersPage({
   searchParams: Promise<{ page?: string }>
 }) {
   const { locale: rawLocale } = await params
-  const dict = await getDictionary(hasLocale(rawLocale) ? rawLocale : defaultLocale)
+  const locale = hasLocale(rawLocale) ? rawLocale : defaultLocale
+  const dict = await getDictionary(locale)
   const { page: pageParam } = await searchParams
   const page = Math.max(1, parseInt(pageParam ?? '1'))
   const { members, total } = await getMembers(page)
@@ -78,7 +96,7 @@ export default async function MembersPage({
           {dict.pages.members.title}
         </h1>
         <p style={{ fontSize: '14px', color: '#8a8278' }}>
-          {total.toLocaleString()} {total === 1 ? 'member' : 'members'}
+          {total.toLocaleString(locale === 'tr' ? 'tr-TR' : 'en-GB')} {total === 1 ? dict.pages.members.member : dict.pages.members.members}
         </p>
       </div>
 
@@ -137,7 +155,7 @@ export default async function MembersPage({
                   {member.username}
                 </div>
                 <div style={{ fontSize: '11px', color: '#525050', marginTop: '2px' }}>
-                  {member.log_count} logged · {formatJoined(member.created_at)}
+                  {member.log_count} {dict.pages.members.logged} · {formatJoined(member.created_at, locale)}
                 </div>
               </div>
             </div>
@@ -159,7 +177,7 @@ export default async function MembersPage({
               padding: '6px 14px', fontSize: '13px', color: '#8a8278',
               border: '1px solid #2e2e2e', borderRadius: '4px',
             }}>
-              ← Prev
+              ← {dict.pages.members.previous}
             </Link>
           )}
           <span style={{ padding: '6px 14px', fontSize: '13px', color: '#525050' }}>
@@ -170,7 +188,7 @@ export default async function MembersPage({
               padding: '6px 14px', fontSize: '13px', color: '#8a8278',
               border: '1px solid #2e2e2e', borderRadius: '4px',
             }}>
-              Next →
+              {dict.pages.members.next} →
             </Link>
           )}
         </div>
