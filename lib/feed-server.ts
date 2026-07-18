@@ -141,6 +141,10 @@ export async function getFollowingFeedPage({
   const [logs, ratings, reviews, posts] = await Promise.all([
     logsQuery, ratingsQuery, reviewsQuery, postsQuery,
   ])
+  if (logs.error) console.error('[feed] logs query failed:', logs.error.message)
+  if (ratings.error) console.error('[feed] ratings query failed:', ratings.error.message)
+  if (reviews.error) console.error('[feed] reviews query failed:', reviews.error.message)
+  if (posts.error) console.error('[feed] posts query failed:', posts.error.message)
   const items: FeedItem[] = []
 
   for (const row of (logs.data ?? []) as unknown as {
@@ -199,7 +203,6 @@ export async function getFollowingFeedPage({
     })
   }
 
-  if (posts.error) console.error('[feed] posts query failed:', posts.error.message)
   for (const row of (posts.data ?? []) as unknown as {
     id: string
     body: string
