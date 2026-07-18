@@ -11,10 +11,8 @@ import PopularThisWeek from '@/components/PopularThisWeek'
 import SectionSkeleton from '@/components/SectionSkeleton'
 import SectionErrorBoundary from '@/components/SectionErrorBoundary'
 import TrackOnMount from '@/components/TrackOnMount'
-import DailyGameHomeWidget from '@/components/DailyGameHomeWidget'
 import FollowingPreview from '@/components/FollowingPreview'
-import ActivationChecklist from '@/components/ActivationChecklist'
-import SharePromptLink from '@/components/SharePromptLink'
+import NextBestAction from '@/components/NextBestAction'
 import { hasLocale, defaultLocale } from '@/lib/i18n/config'
 import { getDictionary } from '@/lib/i18n/dictionaries'
 
@@ -41,11 +39,12 @@ export default async function HomePage({
           <WorldCupBanner />
         </Suspense>
       </SectionErrorBoundary>
-      <div className="container" style={{ display: 'flex', flexDirection: 'column', gap: '12px', padding: '20px 0 0' }}>
-        <ActivationChecklist t={dict.pages.activation} />
-        <DailyGameHomeWidget t={dict.daily} />
-        <SharePromptLink label={dict.pages.feed.composerPlaceholder} />
-      </div>
+      <NextBestAction
+        teamLabel={dict.pages.activation.favoriteTeam}
+        matchLabel={dict.pages.activation.logMatch}
+        dailyLabel={dict.daily.homeWidgetCTA}
+        shareLabel={dict.pages.feed.composerPlaceholder}
+      />
       <YourTeamSection />
       <FollowingPreview t={dict.home.followingPreview} />
       <SectionErrorBoundary>
