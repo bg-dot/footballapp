@@ -2,7 +2,6 @@ import { createSupabaseAdminClient } from '@/lib/supabase-server'
 import type { FeedItem, FeedPageResult } from '@/lib/feed-types'
 import { buildFeedPage } from '@/lib/feed-ranking'
 
-const PAGE_SIZE = 20
 const SOURCE_LIMIT = 28
 
 const MATCH_SELECT = `
