@@ -27,6 +27,40 @@ revoke all on function public.notify_on_post_reply() from public, anon, authenti
 
 create index if not exists direct_messages_sender_created_idx
   on public.direct_messages (sender_id, created_at desc);
+create index if not exists direct_messages_sender_recipient_created_idx
+  on public.direct_messages (sender_id, recipient_id, created_at desc);
+
+create or replace function public.enforce_message_device_quota()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $
+begin
+  -- Clearing browser storage can create abandoned device records. Removing only
+  -- devices unseen for 30 days cannot delete a live 24-hour conversation.
+  delete from public.message_devices
+  where user_id = new.user_id
+    and last_seen_at < now() - interval '30 days';
+
+  if (
+    select count(*) from public.message_devices
+    where user_id = new.user_id
+  ) >= 5 then
+    raise exception 'message device limit exceeded' using errcode = '23514';
+  end if;
+
+  return new;
+end;
+$;
+
+revoke all on function public.enforce_message_device_quota()
+  from public, anon, authenticated;
+
+drop trigger if exists message_devices_quota on public.message_devices;
+create trigger message_devices_quota
+before insert on public.message_devices
+for each row execute function public.enforce_message_device_quota();
 
 create or replace function public.enforce_direct_message_admission()
 returns trigger
@@ -58,6 +92,11 @@ begin
     where sender_id = new.sender_id
       and created_at >= now() - interval '1 minute'
   ) >= 20 or (
+    select count(*) from public.direct_messages
+    where sender_id = new.sender_id
+      and recipient_id = new.recipient_id
+      and created_at >= now() - interval '1 minute'
+  ) >= 10 or (
     select count(*) from public.direct_messages
     where sender_id = new.sender_id
       and created_at >= now() - interval '1 day'
