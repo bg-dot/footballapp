@@ -63,9 +63,12 @@ export async function PATCH(request: Request) {
     typeof avatar_url === 'string' && !avatar_url.startsWith('/avatars/')
 
   if (avatar_url !== undefined && avatar_url !== null) {
+    if (typeof avatar_url !== 'string' || avatar_url.length > 500) {
+      return NextResponse.json({ error: 'Invalid avatar URL' }, { status: 400 })
+    }
     // Only a built-in preset path or an https URL — blocks javascript:/data: etc.
     const okScheme = avatar_url.startsWith('/avatars/') || avatar_url.startsWith('https://')
-    if (typeof avatar_url !== 'string' || avatar_url.length > 500 || !okScheme) {
+    if (!okScheme) {
       return NextResponse.json({ error: 'Invalid avatar URL' }, { status: 400 })
     }
     if (isUploadedAvatar) {
