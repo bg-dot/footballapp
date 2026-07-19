@@ -130,8 +130,8 @@ async function getEditorialData() {
   const listIds = lists.map(list => list.id)
   const [likeResult, matchResult] = listIds.length
     ? await Promise.all([
-        supabase.from('list_likes').select('list_id').in('list_id', listIds),
-        supabase.from('user_list_matches').select('list_id').in('list_id', listIds),
+        supabase.from('list_like_counts').select('list_id,like_count').in('list_id', listIds),
+        supabase.from('list_match_counts').select('list_id,match_count').in('list_id', listIds),
       ])
     : [{ data: [], error: null }, { data: [], error: null }]
 
@@ -140,8 +140,8 @@ async function getEditorialData() {
 
   const likes = new Map<string, number>()
   const matches = new Map<string, number>()
-  for (const row of likeResult.data ?? []) likes.set(row.list_id, (likes.get(row.list_id) ?? 0) + 1)
-  for (const row of matchResult.data ?? []) matches.set(row.list_id, (matches.get(row.list_id) ?? 0) + 1)
+  for (const row of likeResult.data ?? []) likes.set(row.list_id, row.like_count)
+  for (const row of matchResult.data ?? []) matches.set(row.list_id, row.match_count)
 
   const rankedLists = lists
     .map(list => ({ ...list, likeCount: likes.get(list.id) ?? 0, matchCount: matches.get(list.id) ?? 0 }))
