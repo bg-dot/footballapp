@@ -114,13 +114,17 @@ async function getEditorialData() {
       .limit(4),
     supabase
       .from('user_lists')
-      .select('id, name, description, created_at, user:users!inner(username, avatar_url, is_test, is_editorial)')
+      .select('id, name, description, created_at, user:users!user_lists_user_profile_fkey!inner(username, avatar_url, is_test, is_editorial)')
       .eq('is_public', true)
       .eq('user.is_test', false)
       .eq('user.is_editorial', false)
       .order('created_at', { ascending: false })
       .limit(20),
   ])
+
+  if (reviewResult.error) console.error('[home] popular reviews failed:', reviewResult.error.message)
+  if (postResult.error) console.error('[home] talking points failed:', postResult.error.message)
+  if (listResult.error) console.error('[home] community lists failed:', listResult.error.message)
 
   const lists = (listResult.data ?? []) as unknown as ListRow[]
   const listIds = lists.map(list => list.id)
@@ -130,6 +134,13 @@ async function getEditorialData() {
         supabase.from('user_list_matches').select('list_id').in('list_id', listIds),
       ])
     : [{ data: [] }, { data: [] }]
+
+  if ('error' in likeResult && likeResult.error) {
+    console.error('[home] list likes failed:', likeResult.error.message)
+  }
+  if ('error' in matchResult && matchResult.error) {
+    console.error('[home] list matches failed:', matchResult.error.message)
+  }
 
   const likes = new Map<string, number>()
   const matches = new Map<string, number>()
