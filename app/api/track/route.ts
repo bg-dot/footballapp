@@ -26,16 +26,27 @@ export async function POST(request: NextRequest) {
   if (typeof event !== 'string' || !event.trim() || event.length > MAX_EVENT_LENGTH || !isAnalyticsEvent(event)) {
     return NextResponse.json({ error: 'Invalid event' }, { status: 400 })
   }
-  const safeProperties = properties && typeof properties === 'object' ? properties : {}
+  const safeProperties = properties && typeof properties === 'object' && !Array.isArray(properties)
+    ? properties
+    : {}
   if (JSON.stringify(safeProperties).length > MAX_PROPERTIES_JSON_LENGTH) {
     return NextResponse.json({ error: 'Properties too large' }, { status: 400 })
   }
 
-  const authClient = await createSupabaseServerClient()
-  const { data: { user } } = await authClient.auth.getUser()
+  // Anonymous landing events are the majority before launch. Avoid an Auth
+  // network round-trip when the request has no Supabase session cookie.
+  const hasAuthCookie = request.cookies.getAll().some(({ name }) =>
+    name.startsWith('sb-') && name.includes('-auth-token')
+  )
+  let userId: string | null = null
+  if (hasAuthCookie) {
+    const authClient = await createSupabaseServerClient()
+    const { data: { user } } = await authClient.auth.getUser()
+    userId = user?.id ?? null
+  }
 
   const { error } = await createSupabaseAdminClient().from('analytics_events').insert({
-    user_id: user?.id ?? null,
+    user_id: userId,
     event,
     properties: safeProperties,
   })
