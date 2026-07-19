@@ -1,5 +1,5 @@
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
-import type { FeedItem, FeedPageResult } from '@/lib/feed-types'
+import type { ContentAnchor, FeedItem, FeedPageResult, LineupPlayerAnchor, MatchStatAnchor } from '@/lib/feed-types'
 import { buildFeedPage } from '@/lib/feed-ranking'
 
 const SOURCE_LIMIT = 28
@@ -19,6 +19,35 @@ type EmbeddedMatch = {
   home_team: { name: string } | null
   away_team: { name: string } | null
   season: { competition: { name: string } | null } | null
+}
+
+type EmbeddedAnchor = {
+  kind: 'match_stat' | 'lineup_player'
+  source_key: string | null
+  player_id: string | null
+  snapshot: unknown
+}
+
+function toAnchor(value: EmbeddedAnchor | EmbeddedAnchor[] | null): ContentAnchor | null {
+  const anchor = Array.isArray(value) ? value[0] : value
+  if (!anchor || !anchor.snapshot || typeof anchor.snapshot !== 'object') return null
+  if (anchor.kind === 'match_stat' && anchor.source_key) {
+    return {
+      kind: 'match_stat',
+      sourceKey: anchor.source_key,
+      playerId: null,
+      snapshot: anchor.snapshot as MatchStatAnchor['snapshot'],
+    }
+  }
+  if (anchor.kind === 'lineup_player' && anchor.player_id) {
+    return {
+      kind: 'lineup_player',
+      sourceKey: null,
+      playerId: anchor.player_id,
+      snapshot: anchor.snapshot as LineupPlayerAnchor['snapshot'],
+    }
+  }
+  return null
 }
 
 function toMatch(match: EmbeddedMatch | null): FeedItem['match'] {
@@ -115,7 +144,7 @@ export async function getFollowingFeedPage({
     .limit(SOURCE_LIMIT)
   let postsQuery = supabase
     .from('posts')
-    .select(`id, body, created_at, likes_count, match_reference, user:users(id, username, avatar_url, is_editorial), match:matches(${MATCH_SELECT})`)
+    .select(`id, body, created_at, likes_count, match_reference, anchor:content_anchors(kind, source_key, player_id, snapshot), user:users(id, username, avatar_url, is_editorial), match:matches(${MATCH_SELECT})`)
     .in('user_id', visibleFollowedIds)
     .is('parent_id', null)
     .order('created_at', { ascending: false })
@@ -202,6 +231,7 @@ export async function getFollowingFeedPage({
     created_at: string
     likes_count: number
     match_reference: 'stats' | 'lineups' | null
+    anchor: EmbeddedAnchor | EmbeddedAnchor[] | null
     user: EmbeddedUser | null
     match: EmbeddedMatch | null
   }[]) {
@@ -216,6 +246,7 @@ export async function getFollowingFeedPage({
       likes: row.likes_count,
       postId: row.id,
       matchReference: row.match_reference,
+      anchor: toAnchor(row.anchor),
       likedByMe: false,
     })
   }
@@ -245,7 +276,7 @@ export async function getDiscoverFeedPage({
     .limit(SOURCE_LIMIT)
   let postsQuery = supabase
     .from('posts')
-    .select(`id, body, created_at, likes_count, match_reference, user_id, user:users!inner(id, username, avatar_url, is_editorial, is_test), match:matches(${MATCH_SELECT})`)
+    .select(`id, body, created_at, likes_count, match_reference, anchor:content_anchors(kind, source_key, player_id, snapshot), user_id, user:users!inner(id, username, avatar_url, is_editorial, is_test), match:matches(${MATCH_SELECT})`)
     .is('parent_id', null)
     .eq('user.is_test', false)
     .order('created_at', { ascending: false })
@@ -294,6 +325,7 @@ export async function getDiscoverFeedPage({
     created_at: string
     likes_count: number
     match_reference: 'stats' | 'lineups' | null
+    anchor: EmbeddedAnchor | EmbeddedAnchor[] | null
     user_id: string
     user: EmbeddedUser | null
     match: EmbeddedMatch | null
@@ -309,6 +341,7 @@ export async function getDiscoverFeedPage({
       likes: row.likes_count,
       postId: row.id,
       matchReference: row.match_reference,
+      anchor: toAnchor(row.anchor),
       likedByMe: false,
     })
   }
