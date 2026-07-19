@@ -1,3 +1,33 @@
+export type MatchStatAnchor = {
+  kind: 'match_stat'
+  sourceKey: string
+  playerId: null
+  snapshot: {
+    label: string
+    home: number | string
+    away: number | string
+    home_team: string
+    away_team: string
+    captured_at: string
+  }
+}
+
+export type LineupPlayerAnchor = {
+  kind: 'lineup_player'
+  sourceKey: null
+  playerId: string
+  snapshot: {
+    player: string
+    team?: string
+    position?: string
+    number?: number
+    started?: boolean
+    captured_at: string
+  }
+}
+
+export type ContentAnchor = MatchStatAnchor | LineupPlayerAnchor
+
 export type FeedItem = {
   key: string
   type: 'watched' | 'rated' | 'review' | 'post'
@@ -22,6 +52,7 @@ export type FeedItem = {
   commentId?: string
   postId?: string
   matchReference?: 'stats' | 'lineups' | null
+  anchor?: ContentAnchor | null
   likedByMe: boolean
 }
 
