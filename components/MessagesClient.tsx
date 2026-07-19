@@ -127,7 +127,7 @@ export default function MessagesClient() {
       `)
       .or(`sender_id.eq.${me},recipient_id.eq.${me}`)
       .gt('expires_at', new Date().toISOString())
-      .order('created_at', { ascending: true })
+      .order('created_at', { ascending: false })
       .limit(200)
 
     if (error) {
@@ -135,7 +135,9 @@ export default function MessagesClient() {
       return
     }
 
-    const rows = (data ?? []) as unknown as MessageRow[]
+    // Fetch the newest bounded window, then restore chronological display.
+    // Ascending + limit would pin a long conversation to its oldest 200 rows.
+    const rows = ((data ?? []) as unknown as MessageRow[]).reverse()
     const deviceIds = [...new Set(rows.flatMap(row => [row.sender_device_id, row.recipient_device_id]))]
     const { data: deviceRows } = deviceIds.length
       ? await supabase.from('message_devices').select('id,user_id,public_key_jwk,fingerprint').in('id', deviceIds)
@@ -230,18 +232,40 @@ export default function MessagesClient() {
 
   useEffect(() => {
     if (!userId || !deviceKey) return
-    const channel = supabase
-      .channel(`secure-messages-${userId}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'direct_messages' }, () => {
-        loadMessages(userId, deviceKey)
-      })
+
+    let reloadTimer: number | null = null
+    const scheduleReload = () => {
+      if (reloadTimer !== null) window.clearTimeout(reloadTimer)
+      reloadTimer = window.setTimeout(() => {
+        void loadMessages(userId, deviceKey)
+      }, 120)
+    }
+    const sentChannel = supabase
+      .channel(`secure-messages-sent-${userId}`)
+      .on('postgres_changes', {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'direct_messages',
+        filter: `sender_id=eq.${userId}`,
+      }, scheduleReload)
+      .subscribe()
+    const receivedChannel = supabase
+      .channel(`secure-messages-received-${userId}`)
+      .on('postgres_changes', {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'direct_messages',
+        filter: `recipient_id=eq.${userId}`,
+      }, scheduleReload)
       .subscribe()
     const expiryTimer = window.setInterval(() => {
       setMessages(current => current.filter(message => new Date(message.expires_at).getTime() > Date.now()))
     }, 30_000)
     return () => {
+      if (reloadTimer !== null) window.clearTimeout(reloadTimer)
       window.clearInterval(expiryTimer)
-      supabase.removeChannel(channel)
+      void supabase.removeChannel(sentChannel)
+      void supabase.removeChannel(receivedChannel)
     }
   }, [deviceKey, loadMessages, supabase, userId])
 
@@ -340,7 +364,8 @@ export default function MessagesClient() {
       })
       if (!response.ok) {
         const result = await response.json().catch(() => ({ code: 'message_not_allowed' }))
-        throw new Error(result.code === 'rate_limited' ? t.rateLimited : t.notAllowed)
+        const rateLimited = response.status === 429 || result.code === 'rate_limited'
+        throw new Error(rateLimited ? t.rateLimited : t.notAllowed)
       }
       setBody('')
       await loadMessages(userId, deviceKey)
