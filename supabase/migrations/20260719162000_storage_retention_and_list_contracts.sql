@@ -114,10 +114,10 @@ as $$
 begin
   insert into public.analytics_daily (day, event, total_count, unique_users)
   select
-    (created_at at time zone 'UTC')::date,
-    event,
+    (event_row.created_at at time zone 'UTC')::date,
+    event_row.event,
     count(*),
-    count(distinct user_id)
+    count(distinct event_row.user_id)
   from public.analytics_events event_row
   left join public.users actor on actor.id = event_row.user_id
   where event_row.created_at >= current_date - interval '31 days'
