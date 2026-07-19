@@ -1,7 +1,7 @@
 import { createSupabaseAdminClient } from '@/lib/supabase-server'
 import type { FeedItem, FeedPageResult } from '@/lib/feed-types'
+import { buildFeedPage } from '@/lib/feed-ranking'
 
-const PAGE_SIZE = 20
 const SOURCE_LIMIT = 28
 
 const MATCH_SELECT = `
@@ -30,16 +30,6 @@ function toMatch(match: EmbeddedMatch | null): FeedItem['match'] {
     home_score: match.home_score,
     away_score: match.away_score,
     competition: match.season?.competition?.name ?? null,
-  }
-}
-
-function finishPage(items: FeedItem[]): FeedPageResult {
-  const sorted = items
-    .sort((a, b) => b.at.localeCompare(a.at) || ((b.likes ?? 0) - (a.likes ?? 0)))
-    .slice(0, PAGE_SIZE)
-  return {
-    items: sorted,
-    nextCursor: sorted.length === PAGE_SIZE ? sorted[sorted.length - 1].at : null,
   }
 }
 
@@ -145,6 +135,9 @@ export async function getFollowingFeedPage({
   if (ratings.error) console.error('[feed] ratings query failed:', ratings.error.message)
   if (reviews.error) console.error('[feed] reviews query failed:', reviews.error.message)
   if (posts.error) console.error('[feed] posts query failed:', posts.error.message)
+  if ([logs, ratings, reviews, posts].every(result => result.error)) {
+    throw new Error('All following feed sources are unavailable')
+  }
   const items: FeedItem[] = []
 
   for (const row of (logs.data ?? []) as unknown as {
@@ -227,7 +220,7 @@ export async function getFollowingFeedPage({
     })
   }
 
-  const page = finishPage(items)
+  const page = buildFeedPage(items, 'chronological')
   return { ...page, items: await markLikes(page.items, userId) }
 }
 
@@ -245,14 +238,16 @@ export async function getDiscoverFeedPage({
   const supabase = createSupabaseAdminClient()
   let reviewsQuery = supabase
     .from('comments')
-    .select(`id, body, created_at, likes_count, user_id, user:users(id, username, avatar_url, is_editorial), match:matches(${MATCH_SELECT})`)
+    .select(`id, body, created_at, likes_count, user_id, user:users!inner(id, username, avatar_url, is_editorial, is_test), match:matches(${MATCH_SELECT})`)
     .is('parent_id', null)
+    .eq('user.is_test', false)
     .order('created_at', { ascending: false })
     .limit(SOURCE_LIMIT)
   let postsQuery = supabase
     .from('posts')
-    .select(`id, body, created_at, likes_count, match_reference, user_id, user:users(id, username, avatar_url, is_editorial), match:matches(${MATCH_SELECT})`)
+    .select(`id, body, created_at, likes_count, match_reference, user_id, user:users!inner(id, username, avatar_url, is_editorial, is_test), match:matches(${MATCH_SELECT})`)
     .is('parent_id', null)
+    .eq('user.is_test', false)
     .order('created_at', { ascending: false })
     .limit(SOURCE_LIMIT)
 
@@ -262,7 +257,11 @@ export async function getDiscoverFeedPage({
   }
 
   const [reviews, posts] = await Promise.all([reviewsQuery, postsQuery])
+  if (reviews.error) console.error('[feed] discover reviews query failed:', reviews.error.message)
   if (posts.error) console.error('[feed] discover posts query failed:', posts.error.message)
+  if (reviews.error && posts.error) {
+    throw new Error('All discover feed sources are unavailable')
+  }
   const excluded = new Set([...excludeIds, ...hiddenUserIds])
   const items: FeedItem[] = []
 
@@ -314,6 +313,6 @@ export async function getDiscoverFeedPage({
     })
   }
 
-  const page = finishPage(items)
+  const page = buildFeedPage(items, 'discover')
   return { ...page, items: await markLikes(page.items, userId) }
 }

@@ -114,7 +114,7 @@ async function getEditorialData() {
       .limit(4),
     supabase
       .from('user_lists')
-      .select('id, name, description, created_at, user:users!inner(username, avatar_url, is_test, is_editorial)')
+      .select('id, name, description, created_at, user:users!user_lists_user_profile_fkey!inner(username, avatar_url, is_test, is_editorial)')
       .eq('is_public', true)
       .eq('user.is_test', false)
       .eq('user.is_editorial', false)
@@ -122,19 +122,26 @@ async function getEditorialData() {
       .limit(20),
   ])
 
+  if (reviewResult.error) console.error('[home] popular reviews failed:', reviewResult.error.message)
+  if (postResult.error) console.error('[home] talking points failed:', postResult.error.message)
+  if (listResult.error) console.error('[home] community lists failed:', listResult.error.message)
+
   const lists = (listResult.data ?? []) as unknown as ListRow[]
   const listIds = lists.map(list => list.id)
   const [likeResult, matchResult] = listIds.length
     ? await Promise.all([
-        supabase.from('list_likes').select('list_id').in('list_id', listIds),
-        supabase.from('user_list_matches').select('list_id').in('list_id', listIds),
+        supabase.from('list_like_counts').select('list_id,like_count').in('list_id', listIds),
+        supabase.from('list_match_counts').select('list_id,match_count').in('list_id', listIds),
       ])
-    : [{ data: [] }, { data: [] }]
+    : [{ data: [], error: null }, { data: [], error: null }]
+
+  if (likeResult.error) console.error('[home] list likes failed:', likeResult.error.message)
+  if (matchResult.error) console.error('[home] list matches failed:', matchResult.error.message)
 
   const likes = new Map<string, number>()
   const matches = new Map<string, number>()
-  for (const row of likeResult.data ?? []) likes.set(row.list_id, (likes.get(row.list_id) ?? 0) + 1)
-  for (const row of matchResult.data ?? []) matches.set(row.list_id, (matches.get(row.list_id) ?? 0) + 1)
+  for (const row of likeResult.data ?? []) likes.set(row.list_id, row.like_count)
+  for (const row of matchResult.data ?? []) matches.set(row.list_id, row.match_count)
 
   const rankedLists = lists
     .map(list => ({ ...list, likeCount: likes.get(list.id) ?? 0, matchCount: matches.get(list.id) ?? 0 }))

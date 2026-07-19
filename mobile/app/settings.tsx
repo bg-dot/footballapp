@@ -170,8 +170,8 @@ export default function SettingsScreen() {
     const usernameChanged = name !== profile?.username
 
     if (usernameChanged) {
-      if (name.length < 2 || name.length > 30 || !/^[a-zA-Z0-9_]+$/.test(name)) {
-        setError('Username must be 2-30 characters (letters, numbers, underscores).')
+      if (name.length < 3 || name.length > 30 || !/^[a-zA-Z0-9_]+$/.test(name)) {
+        setError('Username must be 3-30 characters (letters, numbers, underscores).')
         return
       }
       if (usernameCooldownLeft > 0) {

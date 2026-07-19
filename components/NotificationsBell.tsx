@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { timeAgo } from '@/lib/format'
 import Link from '@/components/LocaleLink'
 import { useLocale } from '@/lib/i18n/client'
@@ -37,7 +37,7 @@ export default function NotificationsBell({ userId }: { userId: string }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
 
-  async function load() {
+  const load = useCallback(async () => {
     const { data, error } = await supabase
       .from('notifications')
       .select('id, type, match_id, post_id, read, created_at, actor:users!notifications_actor_id_fkey(username, avatar_url)')
@@ -48,7 +48,7 @@ export default function NotificationsBell({ userId }: { userId: string }) {
     const rows = (data as unknown as Notification[]) ?? []
     setItems(rows)
     setUnread(rows.filter(n => !n.read).length)
-  }
+  }, [supabase, userId])
 
   useEffect(() => {
     // defer the first load so the effect itself stays side-effect free
@@ -58,8 +58,7 @@ export default function NotificationsBell({ userId }: { userId: string }) {
       clearTimeout(initial)
       clearInterval(interval)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId])
+  }, [load])
 
   useEffect(() => {
     function onClickOutside(e: MouseEvent) {
@@ -69,17 +68,28 @@ export default function NotificationsBell({ userId }: { userId: string }) {
     return () => document.removeEventListener('mousedown', onClickOutside)
   }, [open])
 
-  async function toggleOpen() {
-    const next = !open
-    setOpen(next)
-    if (next && unread > 0) {
-      setUnread(0)
-      setItems(prev => prev.map(n => ({ ...n, read: true })))
-      await supabase
-        .from('notifications')
-        .update({ read: true })
-        .eq('user_id', userId)
-        .eq('read', false)
+  function toggleOpen() {
+    setOpen(current => !current)
+  }
+
+  async function markRead(notification: Notification) {
+    if (notification.read) return
+
+    setItems(current => current.map(item =>
+      item.id === notification.id ? { ...item, read: true } : item
+    ))
+    setUnread(current => Math.max(0, current - 1))
+
+    const { error } = await supabase
+      .from('notifications')
+      .update({ read: true })
+      .eq('id', notification.id)
+      .eq('user_id', userId)
+      .eq('read', false)
+
+    if (error) {
+      console.error('[notifications] mark-read failed:', error.message)
+      await load()
     }
   }
 
@@ -88,6 +98,7 @@ export default function NotificationsBell({ userId }: { userId: string }) {
       <button
         onClick={toggleOpen}
         aria-label={locale === 'tr' ? 'Bildirimler' : 'Notifications'}
+        aria-expanded={open}
         style={{
           position: 'relative',
           background: 'none',
@@ -159,6 +170,7 @@ export default function NotificationsBell({ userId }: { userId: string }) {
                   href={href}
                   onClick={() => {
                     setOpen(false)
+                    void markRead(n)
                     track('notification_opened', { type: n.type })
                     if (n.type === 'reply' || n.type === 'post_reply') track('reply_received')
                   }}

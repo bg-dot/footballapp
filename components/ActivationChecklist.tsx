@@ -8,7 +8,6 @@ export type ActivationChecklistMessages = {
   title: string
   favoriteTeam: string
   logMatch: string
-  followThree: string
   shareContent: string
   dismiss: string
 }
@@ -32,38 +31,35 @@ export default function ActivationChecklist({ t }: { t: ActivationChecklistMessa
     async function load() {
       const { data: { session } } = await supabase.auth.getSession()
       if (!session) { setHidden(true); return }
-      const userId = session.user.id
-
-      const { data: userRow } = await supabase
-        .from('users')
-        .select('favorite_team_id, onboarding_dismissed_at, activated_at')
-        .eq('id', userId)
+      const { data, error } = await supabase
+        .rpc('get_my_activation_state')
         .maybeSingle()
-      if (!userRow || userRow.onboarding_dismissed_at) { setHidden(true); return }
-
-      const [logs, ratings, follows, posts, comments] = await Promise.all([
-        supabase.from('user_match_logs').select('id', { count: 'exact', head: true }).eq('user_id', userId),
-        supabase.from('user_match_ratings').select('id', { count: 'exact', head: true }).eq('user_id', userId),
-        supabase.from('user_follows').select('id', { count: 'exact', head: true }).eq('follower_id', userId),
-        supabase.from('posts').select('id', { count: 'exact', head: true }).eq('user_id', userId),
-        supabase.from('comments').select('id', { count: 'exact', head: true }).eq('user_id', userId),
-      ])
+      const state = data as {
+        has_favorite_team: boolean
+        has_match_activity: boolean
+        has_shared_content: boolean
+        onboarding_dismissed_at: string | null
+        activated_at: string | null
+      } | null
+      if (error || !state || state.onboarding_dismissed_at) {
+        setHidden(true)
+        return
+      }
 
       const computedSteps: Step[] = [
-        { done: !!userRow.favorite_team_id, label: t.favoriteTeam },
-        { done: (logs.count ?? 0) + (ratings.count ?? 0) > 0, label: t.logMatch },
-        { done: (follows.count ?? 0) >= 3, label: t.followThree },
-        { done: (posts.count ?? 0) + (comments.count ?? 0) > 0, label: t.shareContent },
+        { done: state.has_favorite_team, label: t.favoriteTeam },
+        { done: state.has_match_activity, label: t.logMatch },
+        { done: state.has_shared_content, label: t.shareContent },
       ]
       setSteps(computedSteps)
 
       const allDone = computedSteps.every(step => step.done)
       if (allDone) {
         setHidden(true)
-        if (!userRow.activated_at && !markedActivated.current) {
+        if (!state.activated_at && !markedActivated.current) {
           markedActivated.current = true
-          track('activation_completed')
-          await supabase.from('users').update({ activated_at: new Date().toISOString() }).eq('id', userId)
+          const { data: completed } = await supabase.rpc('complete_my_activation')
+          if (completed) track('activation_completed')
         }
       }
     }

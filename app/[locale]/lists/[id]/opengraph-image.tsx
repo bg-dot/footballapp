@@ -14,7 +14,8 @@ async function getListForCard(id: string) {
       .from('user_lists')
       .select('name, description, user:users(username)')
       .eq('id', id)
-      .single(),
+      .eq('is_public', true)
+      .maybeSingle(),
     supabase
       .from('user_list_matches')
       .select('id', { count: 'exact', head: true })
@@ -22,7 +23,8 @@ async function getListForCard(id: string) {
   ])
   return {
     list: list as unknown as { name: string; description: string | null; user: { username: string } | null } | null,
-    matchCount: count ?? 0,
+    // Never disclose the size of a private or missing list through its OG image.
+    matchCount: list ? (count ?? 0) : 0,
   }
 }
 

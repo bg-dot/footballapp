@@ -23,20 +23,22 @@ export default function FollowButton({
   const [hovered, setHovered] = useState(false)
 
   async function toggle() {
+    if (loading) return
+    const desiredFollowing = !following
     setLoading(true)
     try {
       const res = await fetch('/api/follow-user', {
-        method: 'POST',
+        method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId }),
+        body: JSON.stringify({ userId, following: desiredFollowing }),
       })
-      if (res.ok) {
-        const data = await res.json()
-        setFollowing(data.following)
-        if (data.following) {
-          track('follow_user')
-          if (firstFollowSurface) track('first_follow_completed')
-        }
+      if (!res.ok) return
+
+      const data = await res.json() as { following: boolean; changed: boolean }
+      setFollowing(data.following)
+      if (data.changed && data.following) {
+        track('follow_user')
+        if (firstFollowSurface) track('first_follow_completed')
       }
     } finally {
       setLoading(false)
@@ -49,6 +51,7 @@ export default function FollowButton({
     <button
       onClick={toggle}
       disabled={loading}
+      aria-pressed={following}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       style={{

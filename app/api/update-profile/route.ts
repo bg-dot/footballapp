@@ -19,8 +19,8 @@ export async function PATCH(request: Request) {
   const now = Date.now()
 
   if (username !== undefined) {
-    if (typeof username !== 'string' || username.length < 2 || username.length > 30) {
-      return NextResponse.json({ error: 'Username must be 2–30 characters' }, { status: 400 })
+    if (typeof username !== 'string' || username.length < 3 || username.length > 30) {
+      return NextResponse.json({ error: 'Username must be 3–30 characters' }, { status: 400 })
     }
     if (!/^[a-zA-Z0-9_]+$/.test(username)) {
       return NextResponse.json({ error: 'Username can only contain letters, numbers and underscores' }, { status: 400 })
@@ -60,12 +60,15 @@ export async function PATCH(request: Request) {
   // allowed — only uploaded photos carry the once-a-day cooldown, so a failed
   // upload never leaves you stuck.
   const isUploadedAvatar =
-    avatar_url !== undefined && avatar_url !== null && !avatar_url.startsWith('/avatars/')
+    typeof avatar_url === 'string' && !avatar_url.startsWith('/avatars/')
 
   if (avatar_url !== undefined && avatar_url !== null) {
+    if (typeof avatar_url !== 'string' || avatar_url.length > 500) {
+      return NextResponse.json({ error: 'Invalid avatar URL' }, { status: 400 })
+    }
     // Only a built-in preset path or an https URL — blocks javascript:/data: etc.
     const okScheme = avatar_url.startsWith('/avatars/') || avatar_url.startsWith('https://')
-    if (typeof avatar_url !== 'string' || avatar_url.length > 500 || !okScheme) {
+    if (!okScheme) {
       return NextResponse.json({ error: 'Invalid avatar URL' }, { status: 400 })
     }
     if (isUploadedAvatar) {

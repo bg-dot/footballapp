@@ -1,19 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createSupabaseAdminClient, createSupabaseServerClient } from '@/lib/supabase-server'
 import { clientIp, rateLimit, tooManyRequests } from '@/lib/rate-limit'
+import { isAnalyticsEvent } from '@/lib/analytics-events'
 
 const MAX_EVENT_LENGTH = 64
 const MAX_PROPERTIES_JSON_LENGTH = 2000
-const ALLOWED_EVENTS = new Set([
-  'signup_completed', 'first_log', 'log_match', 'rate_match',
-  'comment_added', 'daily_played', 'prediction_made', 'share_clicked',
-  'follow_user', 'post_created', 'post_replied', 'landing_viewed',
-  'signup_started', 'favorite_team_selected', 'first_follow_completed',
-  'feed_viewed', 'activation_completed', 'notification_opened',
-  'reply_received', 'composer_opened', 'match_tagged',
-  'post_detail_opened', 'daily_game_viewed',
-])
-
 // Best-effort analytics sink — persists lib/analytics.ts events to a
 // queryable table (see the analytics_events migration) instead of only
 // Vercel's dashboard. Anonymous (pre-login) events are allowed on purpose:
@@ -32,19 +23,30 @@ export async function POST(request: NextRequest) {
   }
 
   const { event, properties } = body
-  if (typeof event !== 'string' || !event.trim() || event.length > MAX_EVENT_LENGTH || !ALLOWED_EVENTS.has(event)) {
+  if (typeof event !== 'string' || !event.trim() || event.length > MAX_EVENT_LENGTH || !isAnalyticsEvent(event)) {
     return NextResponse.json({ error: 'Invalid event' }, { status: 400 })
   }
-  const safeProperties = properties && typeof properties === 'object' ? properties : {}
+  const safeProperties = properties && typeof properties === 'object' && !Array.isArray(properties)
+    ? properties
+    : {}
   if (JSON.stringify(safeProperties).length > MAX_PROPERTIES_JSON_LENGTH) {
     return NextResponse.json({ error: 'Properties too large' }, { status: 400 })
   }
 
-  const authClient = await createSupabaseServerClient()
-  const { data: { user } } = await authClient.auth.getUser()
+  // Anonymous landing events are the majority before launch. Avoid an Auth
+  // network round-trip when the request has no Supabase session cookie.
+  const hasAuthCookie = request.cookies.getAll().some(({ name }) =>
+    name.startsWith('sb-') && name.includes('-auth-token')
+  )
+  let userId: string | null = null
+  if (hasAuthCookie) {
+    const authClient = await createSupabaseServerClient()
+    const { data: { user } } = await authClient.auth.getUser()
+    userId = user?.id ?? null
+  }
 
   const { error } = await createSupabaseAdminClient().from('analytics_events').insert({
-    user_id: user?.id ?? null,
+    user_id: userId,
     event,
     properties: safeProperties,
   })

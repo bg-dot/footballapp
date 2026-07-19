@@ -11,17 +11,20 @@ import LikeListButton from '@/components/LikeListButton'
 import ShareButton from '@/components/ShareButton'
 
 // cache() shares the result between generateMetadata and the page render
-const getList = cache(async (id: string) => {
+const getList = cache(async (id: string, publicOnly = false) => {
   const supabase = createSupabaseAdminClient()
 
-  const { data: list } = await supabase
+  let listQuery = supabase
     .from('user_lists')
     .select(`
       id, name, description, is_public, created_at, user_id,
       user:users(username)
     `)
     .eq('id', id)
-    .single()
+
+  if (publicOnly) listQuery = listQuery.eq('is_public', true)
+
+  const { data: list } = await listQuery.maybeSingle()
 
   if (!list) return null
 
@@ -47,7 +50,8 @@ export async function generateMetadata(
 ): Promise<Metadata> {
   const { id, locale: rawLocale } = await params
   const locale = hasLocale(rawLocale) ? rawLocale : defaultLocale
-  const result = await getList(id)
+  // Metadata is public output. Private list names and counts must never be embedded.
+  const result = await getList(id, true)
   if (!result) return {}
 
   const { list, entries } = result
@@ -79,7 +83,7 @@ export default async function ListDetailPage({
   params: Promise<{ id: string }>
 }) {
   const { id } = await params
-  const result = await getList(id)
+  const result = await getList(id, false)
   if (!result) notFound()
 
   const { list, entries } = result
@@ -95,6 +99,10 @@ export default async function ListDetailPage({
       isOwner = user.id === list.user_id
     }
   } catch { /* not logged in */ }
+
+  // The admin client is needed for the embedded profile and counts, but must not
+  // turn a guessed UUID into access to a private list.
+  if (!list.is_public && !isOwner) notFound()
 
   // List likes (table added in scripts/migrate-engagement.sql)
   let likeCount = 0

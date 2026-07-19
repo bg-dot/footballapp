@@ -80,5 +80,5 @@ export function clientIp(request: Request): string {
 }
 
 export function tooManyRequests(message = 'Too many requests, slow down.') {
-  return NextResponse.json({ error: message }, { status: 429 })
+  return NextResponse.json({ error: message, code: 'rate_limited' }, { status: 429 })
 }
