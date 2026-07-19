@@ -37,6 +37,10 @@ security definer
 set search_path = ''
 as $device_quota$
 begin
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(new.user_id::text, 1)
+  );
+
   -- Clearing browser storage can create abandoned device records. Removing only
   -- devices unseen for 30 days cannot delete a live 24-hour conversation.
   delete from public.message_devices
