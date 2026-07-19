@@ -35,7 +35,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $device_quota$
 begin
   -- Clearing browser storage can create abandoned device records. Removing only
   -- devices unseen for 30 days cannot delete a live 24-hour conversation.
@@ -52,7 +52,7 @@ begin
 
   return new;
 end;
-$;
+$device_quota$;
 
 revoke all on function public.enforce_message_device_quota()
   from public, anon, authenticated;
