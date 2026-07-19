@@ -69,17 +69,28 @@ export default function NotificationsBell({ userId }: { userId: string }) {
     return () => document.removeEventListener('mousedown', onClickOutside)
   }, [open])
 
-  async function toggleOpen() {
-    const next = !open
-    setOpen(next)
-    if (next && unread > 0) {
-      setUnread(0)
-      setItems(prev => prev.map(n => ({ ...n, read: true })))
-      await supabase
-        .from('notifications')
-        .update({ read: true })
-        .eq('user_id', userId)
-        .eq('read', false)
+  function toggleOpen() {
+    setOpen(current => !current)
+  }
+
+  async function markRead(notification: Notification) {
+    if (notification.read) return
+
+    setItems(current => current.map(item =>
+      item.id === notification.id ? { ...item, read: true } : item
+    ))
+    setUnread(current => Math.max(0, current - 1))
+
+    const { error } = await supabase
+      .from('notifications')
+      .update({ read: true })
+      .eq('id', notification.id)
+      .eq('user_id', userId)
+      .eq('read', false)
+
+    if (error) {
+      console.error('[notifications] mark-read failed:', error.message)
+      await load()
     }
   }
 
@@ -88,6 +99,7 @@ export default function NotificationsBell({ userId }: { userId: string }) {
       <button
         onClick={toggleOpen}
         aria-label={locale === 'tr' ? 'Bildirimler' : 'Notifications'}
+        aria-expanded={open}
         style={{
           position: 'relative',
           background: 'none',
@@ -159,6 +171,7 @@ export default function NotificationsBell({ userId }: { userId: string }) {
                   href={href}
                   onClick={() => {
                     setOpen(false)
+                    void markRead(n)
                     track('notification_opened', { type: n.type })
                     if (n.type === 'reply' || n.type === 'post_reply') track('reply_received')
                   }}
