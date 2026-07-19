@@ -67,8 +67,26 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $$
+as $
 begin
+  -- Serialize each sender's quota check and insert. Without this lock,
+  -- concurrent requests could all observe a count below the threshold.
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(new.sender_id::text, 0)
+  );
+
+  -- The API validates these relationships for a friendly response. Repeat the
+  -- check here because service-role callers bypass RLS.
+  if not exists (
+    select 1 from public.message_devices
+    where id = new.sender_device_id and user_id = new.sender_id
+  ) or not exists (
+    select 1 from public.message_devices
+    where id = new.recipient_device_id and user_id = new.recipient_id
+  ) then
+    raise exception 'invalid message devices' using errcode = '42501';
+  end if;
+
   if exists (
     select 1 from public.users
     where id = new.recipient_id and is_test = true
@@ -81,8 +99,11 @@ begin
     where follower_id = new.recipient_id and following_id = new.sender_id
   ) and not exists (
     select 1 from public.direct_messages
-    where (sender_id = new.sender_id and recipient_id = new.recipient_id)
-       or (sender_id = new.recipient_id and recipient_id = new.sender_id)
+    where expires_at > now()
+      and (
+        (sender_id = new.sender_id and recipient_id = new.recipient_id)
+        or (sender_id = new.recipient_id and recipient_id = new.sender_id)
+      )
   ) then
     raise exception 'recipient does not accept messages' using errcode = '42501';
   end if;
