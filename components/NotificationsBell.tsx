@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { timeAgo } from '@/lib/format'
 import Link from '@/components/LocaleLink'
 import { useLocale } from '@/lib/i18n/client'
@@ -37,7 +37,7 @@ export default function NotificationsBell({ userId }: { userId: string }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
 
-  async function load() {
+  const load = useCallback(async () => {
     const { data, error } = await supabase
       .from('notifications')
       .select('id, type, match_id, post_id, read, created_at, actor:users!notifications_actor_id_fkey(username, avatar_url)')
@@ -48,7 +48,7 @@ export default function NotificationsBell({ userId }: { userId: string }) {
     const rows = (data as unknown as Notification[]) ?? []
     setItems(rows)
     setUnread(rows.filter(n => !n.read).length)
-  }
+  }, [supabase, userId])
 
   useEffect(() => {
     // defer the first load so the effect itself stays side-effect free
@@ -58,8 +58,7 @@ export default function NotificationsBell({ userId }: { userId: string }) {
       clearTimeout(initial)
       clearInterval(interval)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId])
+  }, [load])
 
   useEffect(() => {
     function onClickOutside(e: MouseEvent) {
