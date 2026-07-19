@@ -79,6 +79,65 @@ function MatchContext({ match }: { match: NonNullable<FeedItem['match']> }) {
   )
 }
 
+function ContextCard({
+  anchor,
+  match,
+  locale,
+  t,
+}: {
+  anchor: NonNullable<FeedItem['anchor']>
+  match: NonNullable<FeedItem['match']>
+  locale: 'en' | 'tr'
+  t: FeedTimelineMessages
+}) {
+  const snapshotLabel = locale === 'tr'
+    ? 'Gönderi anındaki veri'
+    : 'Snapshot when posted'
+  const href = anchor.kind === 'match_stat'
+    ? `/match/${match.id}?tab=stats&stat=${encodeURIComponent(anchor.sourceKey)}`
+    : `/match/${match.id}?tab=lineups&player=${anchor.playerId}`
+
+  if (anchor.kind === 'match_stat') {
+    return (
+      <Link href={href} className="feed-context-card">
+        <span className="feed-context-card-kicker">
+          <span aria-hidden="true">▥</span> {t.statsReference}
+        </span>
+        <strong>{anchor.snapshot.label}</strong>
+        <span className="feed-context-score">
+          <span>
+            <small>{anchor.snapshot.home_team}</small>
+            <b>{anchor.snapshot.home}</b>
+          </span>
+          <i aria-hidden="true" />
+          <span>
+            <small>{anchor.snapshot.away_team}</small>
+            <b>{anchor.snapshot.away}</b>
+          </span>
+        </span>
+        <small className="feed-context-card-foot">{snapshotLabel} · <span aria-hidden="true">↗</span></small>
+      </Link>
+    )
+  }
+
+  const detail = [
+    anchor.snapshot.team,
+    anchor.snapshot.position,
+    anchor.snapshot.number !== undefined ? `#${anchor.snapshot.number}` : null,
+  ].filter(Boolean).join(' · ')
+
+  return (
+    <Link href={href} className="feed-context-card">
+      <span className="feed-context-card-kicker">
+        <span aria-hidden="true">☷</span> {t.lineupsReference}
+      </span>
+      <strong>{anchor.snapshot.player}</strong>
+      {detail && <span className="feed-context-player-detail">{detail}</span>}
+      <small className="feed-context-card-foot">{snapshotLabel} · <span aria-hidden="true">↗</span></small>
+    </Link>
+  )
+}
+
 function FeedTimelineItem({
   item,
   locale,
@@ -134,7 +193,11 @@ function FeedTimelineItem({
 
         {item.match && <MatchContext match={item.match} />}
 
-        {item.match && item.matchReference && (
+        {item.match && item.anchor && (
+          <ContextCard anchor={item.anchor} match={item.match} locale={locale} t={t} />
+        )}
+
+        {item.match && !item.anchor && item.matchReference && (
           <Link
             href={`/match/${item.match.id}?tab=${item.matchReference}`}
             className="feed-match-context"
