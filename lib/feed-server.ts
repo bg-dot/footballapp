@@ -135,6 +135,9 @@ export async function getFollowingFeedPage({
   if (ratings.error) console.error('[feed] ratings query failed:', ratings.error.message)
   if (reviews.error) console.error('[feed] reviews query failed:', reviews.error.message)
   if (posts.error) console.error('[feed] posts query failed:', posts.error.message)
+  if ([logs, ratings, reviews, posts].every(result => result.error)) {
+    throw new Error('All following feed sources are unavailable')
+  }
   const items: FeedItem[] = []
 
   for (const row of (logs.data ?? []) as unknown as {
@@ -256,6 +259,9 @@ export async function getDiscoverFeedPage({
   const [reviews, posts] = await Promise.all([reviewsQuery, postsQuery])
   if (reviews.error) console.error('[feed] discover reviews query failed:', reviews.error.message)
   if (posts.error) console.error('[feed] discover posts query failed:', posts.error.message)
+  if (reviews.error && posts.error) {
+    throw new Error('All discover feed sources are unavailable')
+  }
   const excluded = new Set([...excludeIds, ...hiddenUserIds])
   const items: FeedItem[] = []
 
