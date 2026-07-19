@@ -1,5 +1,6 @@
 # 90X
-
+# The codes are totally written by AI's especially Claude Code and Codex. I didnt want to edit any part because my main goal was to seeing skills of AI.
+# You can check the website from the address: https://ninetyplusarchive.vercel.app/
 90X is a personal football archive with a social layer. People can log and rate
 matches, write match reviews or general football posts, build lists, play the
 daily prediction game, follow other members, and exchange device-bound encrypted
