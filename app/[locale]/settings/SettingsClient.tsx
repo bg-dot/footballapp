@@ -404,7 +404,7 @@ export default function SettingsClient({
                 value={username}
                 onChange={e => { setUsername(e.target.value); setSuccess(false) }}
                 required
-                minLength={2}
+                minLength={3}
                 maxLength={30}
                 style={inputStyle}
               />
