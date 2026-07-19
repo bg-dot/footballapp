@@ -18,17 +18,17 @@ as $$
     users.favorite_team_id is not null,
     exists (
       select 1 from public.user_match_logs
-      where user_id = (select auth.uid())
+      where user_id = caller_id
     ) or exists (
       select 1 from public.user_match_ratings
-      where user_id = (select auth.uid())
+      where user_id = caller_id
     ),
     exists (
       select 1 from public.posts
-      where user_id = (select auth.uid())
+      where user_id = caller_id
     ) or exists (
       select 1 from public.comments
-      where user_id = (select auth.uid())
+      where user_id = caller_id
     ),
     users.onboarding_dismissed_at,
     users.activated_at
@@ -40,28 +40,37 @@ create or replace function public.complete_my_activation()
 returns boolean
 language plpgsql
 volatile
-security invoker
+security definer
 set search_path = ''
-as $$
+as $
 declare
+  caller_id uuid := (select auth.uid());
   completed boolean := false;
 begin
+  if caller_id is null then
+    raise exception 'authentication required' using errcode = '42501';
+  end if;
+
   update public.users
   set activated_at = coalesce(activated_at, now())
-  where id = (select auth.uid())
+  where id = caller_id
     and favorite_team_id is not null
     and (
-      exists (select 1 from public.user_match_logs where user_id = (select auth.uid()))
-      or exists (select 1 from public.user_match_ratings where user_id = (select auth.uid()))
+      exists (select 1 from public.user_match_logs where user_id = caller_id)
+      or exists (select 1 from public.user_match_ratings where user_id = caller_id)
     )
     and (
-      exists (select 1 from public.posts where user_id = (select auth.uid()))
-      or exists (select 1 from public.comments where user_id = (select auth.uid()))
+      exists (select 1 from public.posts where user_id = caller_id)
+      or exists (select 1 from public.comments where user_id = caller_id)
     );
   completed := found;
   return completed;
 end;
 $$;
+
+-- Completion is the only write path for activated_at. Other profile fields
+-- retain their existing column-level grants.
+revoke update (activated_at) on public.users from authenticated;
 
 revoke all on function public.get_my_activation_state() from public, anon;
 revoke all on function public.complete_my_activation() from public, anon;
