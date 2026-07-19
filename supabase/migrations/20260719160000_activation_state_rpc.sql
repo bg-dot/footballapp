@@ -13,28 +13,28 @@ language sql
 stable
 security invoker
 set search_path = ''
-as $$
+as $activation_state$
   select
     users.favorite_team_id is not null,
     exists (
       select 1 from public.user_match_logs
-      where user_id = caller_id
+      where user_id = (select auth.uid())
     ) or exists (
       select 1 from public.user_match_ratings
-      where user_id = caller_id
+      where user_id = (select auth.uid())
     ),
     exists (
       select 1 from public.posts
-      where user_id = caller_id
+      where user_id = (select auth.uid())
     ) or exists (
       select 1 from public.comments
-      where user_id = caller_id
+      where user_id = (select auth.uid())
     ),
     users.onboarding_dismissed_at,
     users.activated_at
   from public.users
   where users.id = (select auth.uid());
-$$;
+$activation_state$;
 
 create or replace function public.complete_my_activation()
 returns boolean
@@ -42,7 +42,7 @@ language plpgsql
 volatile
 security definer
 set search_path = ''
-as $
+as $activation_complete$
 declare
   caller_id uuid := (select auth.uid());
   completed boolean := false;
@@ -66,7 +66,7 @@ begin
   completed := found;
   return completed;
 end;
-$$;
+$activation_complete$;
 
 -- Completion is the only write path for activated_at. Other profile fields
 -- retain their existing column-level grants.
