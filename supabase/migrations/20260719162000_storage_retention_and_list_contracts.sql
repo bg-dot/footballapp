@@ -118,9 +118,11 @@ begin
     event,
     count(*),
     count(distinct user_id)
-  from public.analytics_events
-  where created_at >= current_date - interval '31 days'
-    and created_at < current_date
+  from public.analytics_events event_row
+  left join public.users actor on actor.id = event_row.user_id
+  where event_row.created_at >= current_date - interval '31 days'
+    and event_row.created_at < current_date
+    and (event_row.user_id is null or actor.is_test = false)
   group by 1, 2
   on conflict (day, event) do update
   set total_count = excluded.total_count,
