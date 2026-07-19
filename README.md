@@ -1,35 +1,108 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# 90X
 
-## Getting Started
+90X is a personal football archive with a social layer. People can log and rate
+matches, write match reviews or general football posts, build lists, play the
+daily prediction game, follow other members, and exchange device-bound encrypted
+messages that expire after 24 hours.
 
-First, run the development server:
+The product is designed to provide value before a social graph exists: a user's
+archive, ratings and writing are useful even when the community is small.
+
+## Stack
+
+- Next.js 16 App Router and React 19
+- TypeScript
+- Supabase Auth, Postgres, Storage, Realtime and Cron
+- Vercel
+- Expo/React Native mobile client in `mobile/`
+
+## Repository map
+
+| Path | Responsibility |
+| --- | --- |
+| `app/[locale]` | English/Turkish web routes |
+| `app/api` | Authenticated and public HTTP contracts |
+| `components` | Web interaction and presentation components |
+| `lib` | Product algorithms, data access, auth, crypto and shared contracts |
+| `supabase/migrations` | Canonical additive database changes |
+| `tests/unit` | Deterministic algorithm and validation tests |
+| `mobile` | Expo mobile application |
+| `docs/engineering` | Product and engineering operating system |
+| `docs/adr` | Accepted architecture and algorithm decisions |
+| `docs/runbooks` | Operational response procedures |
+
+## Local verification
+
+Use Node.js 22 or newer.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm ci
+npm run lint
+npm run typecheck
+npm test
+npm run check:migrations
+npm run check:i18n
+npm run build
 ```
 
+For the mobile client:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+cd mobile
+npm ci --legacy-peer-deps
+npx tsc --noEmit
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Environment
 
-## Learn More
+Create a local `.env.local` without committing secrets:
 
-To learn more about Next.js, take a look at the following resources:
+```text
+NEXT_PUBLIC_SUPABASE_URL=
+NEXT_PUBLIC_SUPABASE_ANON_KEY=
+SUPABASE_SERVICE_ROLE_KEY=
+NEXT_PUBLIC_SITE_URL=http://localhost:3000
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Optional integrations must degrade safely when absent. Do not add a paid
+dependency without a measured scaling gate and an explicit decision.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Never expose `SUPABASE_SERVICE_ROLE_KEY` or any other secret through a
+`NEXT_PUBLIC_` variable.
 
-## Deploy on Vercel
+## Database changes
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+1. Add an ordered, idempotent file under `supabase/migrations/`.
+2. Review RLS, grants, retention, indexes and rollback implications.
+3. Run the migration manifest check and CI.
+4. Apply the reviewed migration once to the linked Supabase project.
+5. Verify the resulting schema, policies and query behavior.
+6. Deploy application code only after additive database changes are compatible.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Destructive cleanup is a separate, later operation after the new application
+version is stable.
+
+## Delivery
+
+All work lands through a scoped branch and pull request. A change is not done
+because it builds; it must satisfy the interaction, security, i18n,
+accessibility, analytics, performance, test and rollback checks in the PR
+template.
+
+Vercel previews are automatic for branches. Avoid repeated no-op commits: the
+Hobby plan has an hourly build limit. Production is promoted only from reviewed
+`main` code, then smoke-tested on the Turkish home, feed, matches and signup
+routes.
+
+## Engineering source of truth
+
+- [Product and engineering operating system](docs/engineering/operating-system.md)
+- [Feed ranking ADR](docs/adr/0001-feed-ranking-v1.md)
+- [Analytics event catalog](docs/analytics/event-catalog.md)
+- [Incident response runbook](docs/runbooks/incident-response.md)
+- [Moderation runbook](docs/runbooks/moderation.md)
+- [Scale readiness review](docs/scale-readiness-2026-07.md)
+
+`AUDIT.md` and the product review roadmap are dated evidence. Executable tests,
+database constraints and accepted ADRs take precedence when historical documents
+become stale.
