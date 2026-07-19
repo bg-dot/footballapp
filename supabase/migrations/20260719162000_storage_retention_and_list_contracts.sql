@@ -22,6 +22,46 @@ $$;
 alter table public.user_lists
   validate constraint user_lists_user_profile_fkey;
 
+-- Private list children must follow the parent list's visibility. The previous
+-- public-read policies exposed match membership and like activity for a list
+-- whose UUID was guessed.
+drop policy if exists "list_matches: public read" on public.user_list_matches;
+create policy "list_matches: visible list read"
+on public.user_list_matches for select
+using (
+  exists (
+    select 1 from public.user_lists parent
+    where parent.id = user_list_matches.list_id
+      and (parent.is_public or parent.user_id = (select auth.uid()))
+  )
+);
+
+drop policy if exists "list_likes: public read" on public.list_likes;
+create policy "list_likes: visible list read"
+on public.list_likes for select
+using (
+  exists (
+    select 1 from public.user_lists parent
+    where parent.id = list_likes.list_id
+      and (parent.is_public or parent.user_id = (select auth.uid()))
+  )
+);
+
+drop policy if exists "list_likes: owner insert" on public.list_likes;
+create policy "list_likes: visible list insert"
+on public.list_likes for insert to authenticated
+with check (
+  user_id = (select auth.uid())
+  and exists (
+    select 1 from public.user_lists parent
+    where parent.id = list_likes.list_id
+      and (parent.is_public or parent.user_id = (select auth.uid()))
+  )
+);
+
+alter view if exists public.list_match_counts set (security_invoker = true);
+alter view if exists public.list_like_counts set (security_invoker = true);
+
 -- Public buckets make downloads public, not writes. Keep direct authenticated
 -- uploads for the web onboarding and mobile client, but make the cost envelope
 -- finite: three known names per user, 2 MiB each, image MIME types only.
@@ -120,7 +160,7 @@ begin
     count(distinct event_row.user_id)
   from public.analytics_events event_row
   left join public.users actor on actor.id = event_row.user_id
-  where event_row.created_at >= current_date - interval '31 days'
+  where event_row.created_at >= current_date - interval '29 days'
     and event_row.created_at < current_date
     and (event_row.user_id is null or actor.is_test = false)
   group by 1, 2
