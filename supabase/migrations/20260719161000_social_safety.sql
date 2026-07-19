@@ -71,7 +71,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $message_admission$
 begin
   -- Serialize each sender's quota check and insert. Without this lock,
   -- concurrent requests could all observe a count below the threshold.
@@ -131,7 +131,7 @@ begin
 
   return new;
 end;
-$$;
+$message_admission$;
 
 revoke all on function public.enforce_direct_message_admission()
   from public, anon, authenticated;
