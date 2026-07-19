@@ -133,14 +133,10 @@ async function getEditorialData() {
         supabase.from('list_likes').select('list_id').in('list_id', listIds),
         supabase.from('user_list_matches').select('list_id').in('list_id', listIds),
       ])
-    : [{ data: [] }, { data: [] }]
+    : [{ data: [], error: null }, { data: [], error: null }]
 
-  if ('error' in likeResult && likeResult.error) {
-    console.error('[home] list likes failed:', likeResult.error.message)
-  }
-  if ('error' in matchResult && matchResult.error) {
-    console.error('[home] list matches failed:', matchResult.error.message)
-  }
+  if (likeResult.error) console.error('[home] list likes failed:', likeResult.error.message)
+  if (matchResult.error) console.error('[home] list matches failed:', matchResult.error.message)
 
   const likes = new Map<string, number>()
   const matches = new Map<string, number>()
