@@ -32,7 +32,10 @@ export async function POST(request: NextRequest) {
   }
 
   const supabase = createSupabaseAdminClient()
-  const [{ data: recipient }, { data: devices }] = await Promise.all([
+  const [
+    { data: recipient, error: recipientError },
+    { data: devices, error: devicesError },
+  ] = await Promise.all([
     supabase
       .from('users')
       .select('id')
@@ -44,6 +47,14 @@ export async function POST(request: NextRequest) {
       .select('id,user_id')
       .in('id', [envelope.senderDeviceId, envelope.recipientDeviceId]),
   ])
+
+  if (recipientError || devicesError) {
+    console.error('[messages] admission lookup failed:', recipientError?.code ?? devicesError?.code)
+    return NextResponse.json(
+      { error: 'Unable to send message', code: 'message_service_error' },
+      { status: 500 }
+    )
+  }
 
   const deviceOwners = new Map((devices ?? []).map(device => [device.id, device.user_id]))
   if (
@@ -66,13 +77,26 @@ export async function POST(request: NextRequest) {
 
   if (error) {
     const rateLimited = error.message.includes('rate limit')
+    const forbidden =
+      error.message.includes('recipient does not accept')
+      || error.message.includes('message device')
     console.error('[messages] encrypted insert rejected:', error.code)
+
+    if (rateLimited) {
+      return NextResponse.json(
+        { error: 'Too many messages', code: 'rate_limited' },
+        { status: 429 }
+      )
+    }
+    if (forbidden) {
+      return NextResponse.json(
+        { error: 'Message is not allowed', code: 'message_not_allowed' },
+        { status: 403 }
+      )
+    }
     return NextResponse.json(
-      {
-        error: rateLimited ? 'Too many messages' : 'Message is not allowed',
-        code: rateLimited ? 'rate_limited' : 'message_not_allowed',
-      },
-      { status: rateLimited ? 429 : 403 }
+      { error: 'Unable to send message', code: 'message_service_error' },
+      { status: 500 }
     )
   }
 
